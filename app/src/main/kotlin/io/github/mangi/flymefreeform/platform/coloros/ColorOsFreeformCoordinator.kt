@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.SharedSettings
@@ -33,6 +34,7 @@ import io.github.mangi.flymefreeform.hook.CornerSuppressionProbe
 import io.github.mangi.flymefreeform.hook.ModuleEnvironmentState
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.hook.zoom.MiniWindowMute
+import io.github.mangi.flymefreeform.hook.zoom.PillTouchMuteHook
 import io.github.mangi.flymefreeform.window.CornerRadialOverlayView
 import java.lang.reflect.Proxy
 import java.util.concurrent.ArrayBlockingQueue
@@ -41,6 +43,7 @@ import java.util.concurrent.TimeUnit
 
 /** system_server 中的唯一长期所有者：WMS 指针监听、Overlay、目录缓存与启动适配。 */
 internal class ColorOsFreeformCoordinator(
+    private val module: XposedModule,
     private val controller: Any,
     private val classLoader: ClassLoader,
     private val configuration: ProcessConfiguration,
@@ -160,6 +163,11 @@ internal class ColorOsFreeformCoordinator(
                 handler = handler,
                 logger = logger,
             )
+            // @author bomo 贴边浮标的触摸在 system_server 自己加的 View 上（窗口表实测），
+            // 所以这条也要在本进程挂，直接走同一套静音台账，不用设置项中转。
+            PillTouchMuteHook(module, configuration) { packageName, taskId ->
+                miniWindowMute?.toggleFromPill(packageName, taskId)
+            }.install(classLoader)
             registerToolRequestReceiver()
             registerConfigPushReceiver()
             // 开机主动拉目录：Settings 副本不再依赖"用户先开一次面板"。

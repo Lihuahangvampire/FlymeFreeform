@@ -551,6 +551,21 @@ internal class MiniWindowMute(
     }
 
     /**
+     * 贴边浮标的长按：本进程内直接落账（[PillTouchMuteHook] 就在 system_server 里挂的钩）。
+     *
+     * 与走 `Settings.Global` 的那条是同一套台账，只是省掉了跨进程那一跳。
+     */
+    fun toggleFromPill(packageName: String, taskId: Int) {
+        if (!isEnabled()) return
+        applyToggle(packageName, taskId, "PILL_LONG_PRESS")
+    }
+
+    private fun isEnabled(): Boolean {
+        val settings = configuration.snapshot
+        return settings.enabled && settings.miniLongPressMuteActive
+    }
+
+    /**
      * 侧边小条（贴边浮标）的长按静音：宿主在 SystemUI 进程，够不到 `AudioService`，
      * 所以那边只写一条请求到 `Settings.Global`，这里监听到就落账执行。
      *

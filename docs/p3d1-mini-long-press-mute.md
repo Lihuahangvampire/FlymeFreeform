@@ -222,3 +222,32 @@ SystemUI 拿到的 `audio` 只是 BinderProxy，`setVolumeForUid` 在这种调�
 
 已用 `settings put global flymefreeform_mute_request '包名|任务号|序号'` 单独验证过后半段：
 对正在播放的抖音精选写请求 → `dumpsys audio` 的 `appVolume Map` 该包变 0.0，再写一次恢复原值。
+
+## 7. 贴边浮标真正该挂的位置（p3.17）
+
+上一版挂在 SystemUI 的 `com.oplus.zoom.ui.floathandle.FloatHandleTouchHandler`，装机后连我自己用
+`adb shell input` 长按都没有任何日志。查窗口表才定位到原因：
+
+```
+Window #11 Window{... u0 OplusOSZoomFloatHandleView#97}:
+  mSession=Session{... 9896:1000}   ← 9896 就是 system_server
+  ty=2314 fl=NOT_FOCUSABLE NOT_TOUCH_MODAL ...
+```
+
+也就是说这条小条是 **system_server 自己用 WindowManager 加的 View**，
+SystemUI 里那套同名类在这个 ROM 上收不到触摸。真正的实现类在 `oplus-services.jar`：
+
+| | 类 | 进程 |
+| --- | --- | --- |
+| 迷你窗/浮标窗口 | `com.android.server.wm.floathandle.FloatHandleView` | system_server |
+| 触摸入口 | `FloatHandleView#processTouchEvent(MotionEvent)` | system_server |
+| 目标信息 | `getFloatHandleInfoList()` → `FloatHandleInfo{packageName,taskId}` | system_server |
+
+所以 p3.17 把钩子改挂在这里，并直接在本进程落账（`MiniWindowMute.toggleFromPill`），
+不再经过 `Settings.Global` 中转。查这张表的过程也顺手留下了一条经验：
+**判断一个窗口归谁，只看 `dumpsys window windows` 里的 `mSession`，不要看类名。**
+
+### 为什么 adb 验不了这条
+
+`input` 注入的事件被 system_server 自己的窗口拒收（同一个窗口，真手指有效，注入了没反应），
+所以「拖动小条 / 长按小条」这两步只能由人在屏幕上做。这条链路的验证必须靠一次真实长按。

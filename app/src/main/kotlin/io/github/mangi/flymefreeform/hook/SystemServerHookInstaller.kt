@@ -60,6 +60,7 @@ internal class SystemServerHookInstaller(
                     val controller = chain.thisObject
                     if (controller != null && bound.compareAndSet(false, true)) {
                         ColorOsFreeformCoordinator(
+                            module = module,
                             controller = controller,
                             classLoader = classLoader,
                             configuration = configuration,
