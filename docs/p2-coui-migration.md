@@ -90,3 +90,49 @@ COUITheme(controller = remember { ThemeController(colorSchemeMode = ColorSchemeM
 - 总闸关闭后本页其余卡片整体置灰（当前只有占位说明卡）。
 - `CategoryMasterCard` 里重复的四个大类开关随迁移一并删掉。
 - 迁完后移除 Miuix 依赖与 `FlymeFreeformTheme` 桥接。
+
+
+## 5. p2.2 / p2.3：剩余三个设置页 + 编排页全部 COUI 化
+
+### 5.1 新增行级零件 `ui/coui/CouiRows.kt`
+
+一张卡装多行的写法，避免每个调用点重复处理圆角与分割线：
+
+```kotlin
+CouiRowGroup {           // Card + CardListGroup
+    item { CouiSwitch(...) }
+    item { CouiSlider(...) }
+}
+```
+
+零件：`CouiRowGroup` / `CouiIcon`（24dp，禁用时 `labelTertiary`）/ `CouiValueText` / `CouiSwitch` / `CouiArrow` / `CouiInfo` / `CouiSlider` / `CouiSpinner`。
+
+`CouiSlider` 里显式 `showKeyPoints = false`：我们的步进动辄几十上百档，COUI 默认会在轨道上画等量圆点，直接变成一串珠子。
+
+### 5.2 三个设置卡片文件重写
+
+- `SettingsCards.kt`：删掉重复的 `CategoryMasterCard`（四类总闸已在各页首卡）与未使用的 `MorePanelCustomCard`，其余卡片逐个换成 `CouiRowGroup` 行。
+- `RadialSettingsCard.kt`：单卡装左右角开关、形状 spinner、四个滑条、扇形应用箭头行；删掉与通用页重复的模块总闸；新增 `RingColorSwatch` / `SwatchEndRow` 复用件。
+- `SettingsPickers.kt`：选中圈颜色行 + 展开的 HSV 色盘（`LocalDensity` 换算指示圈半径）+ 「跟随系统」哨兵行。
+- `PinnedAppsScreen.kt`：顶栏 `SmallTopAppBar`、分节 `PreferenceCategory`、两圈各自 `CouiRowGroup`、行 `BasicComponent`（保留 `onSizeChanged` + `graphicsLayer` 拖动位移与 `zIndex`）、红色圆形移除钮、选择器换 COUI `OverlayBottomSheet` + `TextField`、跨圈冲突弹窗换 COUI `Card` + `Button`/`TextButton`。至此全工程 `ui/` 下不再有 Miuix 组件（`window/` 侧的自绘面板仍保留 Miuix 图标与基础件）。
+
+### 5.3 踩坑：`OverlayBottomSheet` 必须写在 `Scaffold` 内容里
+
+COUI 的浮层宿主（`LocalDialogStates`）是由 `Scaffold` **向下**提供的。把 `OverlayBottomSheet(show = ...)` 放在 `Scaffold` 之后作为兄弟节点，它拿不到宿主，`show = true` 也不会画出任何东西——表现是"点『选择应用』毫无反应"，`uiautomator` dump 里也看不到弹层节点（2026-12-01 真机复现，改成 `Scaffold { Box { LazyColumn(...); OverlayBottomSheet(...) } }` 后正常）。
+
+另外弹层默认按内容撑高，列表是 `LazyColumn` 时会一路顶到状态栏；用 `Column(Modifier.fillMaxHeight(0.75f))` + 列表 `weight(1f)` 限高。
+
+### 5.4 真机验收（0.3.0-p2.3）
+
+| 检查项 | 结论 |
+| --- | --- |
+| 扇形应用页整体 COUI 观感（顶栏/分节/首尾圆角/行分割线/44dp 图标/红色移除钮） | 通过，见 `docs/evidence/p2.3-pinned-apps.png` |
+| 「选择应用」底部选择器可打开、可搜索、点外部可关 | 通过，见 `docs/evidence/p2.3-app-picker-sheet.png` |
+| 小窗页遗留的「该页还在迁移中」占位卡 | 已删除（该页设置项早已全 COUI） |
+| 菜单/小窗/通用三页滑条、色块、箭头行 | 通过（原生滑条无珠点，色块行在尾端） |
+
+### 5.5 附带修掉：覆盖安装后设置页变只读
+
+`adb install -r` / 应用内升级的瞬间，旧进程的服务 binder 还没走完死亡回调，新进程又注册一个，`liveServices.size` 变成 2；旧逻辑一见 2 个就判 `MultipleServices` 并整页只读，而且回落成**模块默认值**（面板缩放变 80%、选中圈厚度变 100%、角落范围变 84dp），看起来像"配置被重置"，必须重启应用进程才恢复。
+
+修法：`FrameworkConnectionRepository.hasDistinctFrameworks()` 按「框架名 + 框架版本」去重——同源的多实例只当一次，继续连第一个并打 `MULTI_SERVICE_SAME_FRAMEWORK` 日志；只有真出现两套不同框架（会争抢同一份配置）才拦。验证：装完立即打开，通用页直接显示 `LSPosed 2.2.2 · Service API 102 已连接`，`50 dp / 90% / 100% / 250%` 原值全部保留。

@@ -85,14 +85,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
-import io.github.mangi.flymefreeform.ui.coui.CouiCardSpacing
-import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
-import io.github.mangi.flymefreeform.ui.coui.CouiScreenMargin
-import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
-import io.github.suqi8.coui.kmp.basic.NavigationBar
-import io.github.suqi8.coui.kmp.basic.NavigationBarItem
-import io.github.suqi8.coui.kmp.basic.Scaffold
-import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
@@ -100,16 +92,18 @@ import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.DropdownItem
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
-import top.yukonga.miuix.kmp.preference.SliderPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.mangi.flymefreeform.ui.coui.CouiCardSpacing
+import io.github.mangi.flymefreeform.ui.coui.CouiIcon
+import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
+import io.github.mangi.flymefreeform.ui.coui.CouiScreenMargin
+import io.github.mangi.flymefreeform.ui.coui.CouiSlider
+import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
+import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
+import io.github.suqi8.coui.kmp.basic.NavigationBar
+import io.github.suqi8.coui.kmp.basic.NavigationBarItem
+import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.roundToInt
 
 @Composable
@@ -213,7 +207,6 @@ internal fun ControlScreen(
                         item(key = "settings") {
                             SettingsCard(
                                 state,
-                                onModuleEnabledChange,
                                 onLeftCornerEnabledChange,
                                 onRightCornerEnabledChange,
                                 onCornerTriggerRangeChange,
@@ -263,12 +256,6 @@ internal fun ControlScreen(
                                 onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
                                 onHandleSwipeUpToMiniEnabledChange =
                                     onHandleSwipeUpToMiniEnabledChange,
-                            )
-                        }
-                        item(key = "zoom_pending") {
-                            CouiNoteCard(
-                                title = stringResource(R.string.coui_page_pending_title),
-                                summary = stringResource(R.string.coui_page_pending_summary),
                             )
                         }
                     }
@@ -379,20 +366,18 @@ internal fun TriggerShapePreference(
     enabled: Boolean,
     onShapeChange: (TriggerShape) -> Unit,
 ) {
-    val shapes = TriggerShape.entries
-    val items =
-        listOf(
-            DropdownItem(text = stringResource(R.string.trigger_shape_sector)),
-            DropdownItem(text = stringResource(R.string.trigger_shape_triangle)),
-        )
-    OverlaySpinnerPreference(
-        items = items,
-        selectedIndex = shapes.indexOf(shape),
+    CouiSpinner(
+        icon = Icons.Rounded.Category,
         title = stringResource(R.string.trigger_shape_title),
         summary = stringResource(R.string.trigger_shape_summary),
+        entries =
+            listOf(
+                stringResource(R.string.trigger_shape_sector),
+                stringResource(R.string.trigger_shape_triangle),
+            ),
+        selectedIndex = TriggerShape.entries.indexOf(shape),
         enabled = enabled,
-        startAction = { PreferenceIcon(Icons.Rounded.Category, enabled) },
-        onSelectedIndexChange = { index -> shapes.getOrNull(index)?.let(onShapeChange) },
+        onSelectedIndexChange = { index -> TriggerShape.entries.getOrNull(index)?.let(onShapeChange) },
     )
 }
 
@@ -423,21 +408,21 @@ internal fun RemoteDpSliderPreference(
         }
         if (!isDragging && !isUpdating) draftValue = confirmedValue.toFloat()
     }
-    SliderPreference(
+    CouiSlider(
+        icon = icon,
+        title = title,
+        summary = summary,
+        valueText = stringResource(R.string.dp_value, draftValue.roundToInt()),
         value = draftValue,
+        valueRange = minDp.toFloat()..maxDp.toFloat(),
+        steps = (maxDp - minDp - 1).coerceAtLeast(0),
+        enabled = enabled,
         onValueChange = { value ->
             isDragging = true
             val draft = coerce(value.roundToInt())
             draftValue = draft.toFloat()
             onPreviewChange(draft)
         },
-        title = title,
-        summary = summary,
-        valueText = stringResource(R.string.dp_value, draftValue.roundToInt()),
-        enabled = enabled,
-        startAction = { PreferenceIcon(icon, enabled) },
-        valueRange = minDp.toFloat()..maxDp.toFloat(),
-        steps = (maxDp - minDp - 1).coerceAtLeast(0),
         onValueChangeFinished = {
             isDragging = false
             onPreviewChange(null)
@@ -472,19 +457,19 @@ internal fun RemotePercentSliderPreference(
     LaunchedEffect(confirmedValue, isUpdating, enabled) {
         if (!isDragging && !isUpdating) draftValue = confirmedValue.toFloat()
     }
-    SliderPreference(
+    CouiSlider(
+        icon = icon,
+        title = title,
+        summary = summary,
+        valueText = stringResource(R.string.percent_value, draftValue.roundToInt()),
         value = draftValue,
+        valueRange = valueRange,
+        steps = valueRange.endInclusive.toInt() - valueRange.start.toInt() - 1,
+        enabled = enabled,
         onValueChange = { value ->
             isDragging = true
             draftValue = coerceValue(value.roundToInt()).toFloat()
         },
-        title = title,
-        summary = summary,
-        valueText = stringResource(R.string.percent_value, draftValue.roundToInt()),
-        enabled = enabled,
-        startAction = { PreferenceIcon(icon, enabled) },
-        valueRange = valueRange,
-        steps = valueRange.endInclusive.toInt() - valueRange.start.toInt() - 1,
         onValueChangeFinished = {
             isDragging = false
             val committed = coerceValue(draftValue.roundToInt())
@@ -516,8 +501,8 @@ internal fun CornerRangePreview(
     leftEnabled: Boolean,
     rightEnabled: Boolean,
 ) {
-    val activeColor = MiuixTheme.colorScheme.primary
-    val inactiveColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val activeColor = COUITheme.colorScheme.primary
+    val inactiveColor = COUITheme.colorScheme.labelTertiary
     Canvas(modifier = Modifier.fillMaxSize()) {
         val radius = rangeDp.dp.toPx()
         val horizontal = horizontalDp.dp.toPx()
@@ -590,14 +575,7 @@ internal fun CornerRangePreview(
 
 @Composable
 internal fun PreferenceIcon(imageVector: ImageVector, enabled: Boolean = true) {
-    Icon(
-        imageVector = imageVector,
-        contentDescription = null,
-        modifier = Modifier.padding(end = 6.dp).size(24.dp),
-        tint =
-            if (enabled) MiuixTheme.colorScheme.onBackground
-            else MiuixTheme.colorScheme.disabledOnSecondaryVariant,
-    )
+    CouiIcon(icon = imageVector, enabled = enabled)
 }
 
 /**

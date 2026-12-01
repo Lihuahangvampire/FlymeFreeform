@@ -471,7 +471,7 @@ internal class FrameworkConnectionRepository(
     }
 
     private fun reconcileServices() {
-        if (liveServices.size > 1) {
+        if (liveServices.size > 1 && hasDistinctFrameworks()) {
             mutableState.value = multipleServicesState()
             return
         }
@@ -612,6 +612,31 @@ internal class FrameworkConnectionRepository(
             )
         activeConnection = connection.copy(confirmedState = failed)
         mutableState.value = if (liveServices.size > 1) multipleServicesState() else failed
+    }
+
+    /**
+     * @author bomo 多个服务实例是否来自**不同**框架。
+     *
+     * 覆盖安装（`adb install -r` / 应用内升级）时会短暂同时存在新旧两个服务 binder：旧进程的
+     * binder 还没走完死亡回调，新进程又注册了一个，`liveServices.size` 就到 2。旧逻辑一见 2 个
+     * 就判 `MultipleServices` 并回落成只读默认值 —— 表现为"更新完打开设置，所有开关滑条都不能动、
+     * 数值还变成默认"（2026-12-01 真机复现，重启应用进程才恢复）。
+     *
+     * 这里按「框架名 + 框架版本」去重：完全同源的多实例只当一次，继续连第一个；只有真出现两套
+     * 不同框架（会争抢同一份配置，才可能分叉）才拦下来。
+     */
+    private fun hasDistinctFrameworks(): Boolean {
+        val identities =
+            liveServices.keys.mapNotNull { service ->
+                runCatching { service.frameworkName.normalizedMetadata() to service.frameworkVersion.normalizedMetadata() }
+                    .getOrNull()
+            }.toSet()
+        // 全是同一框架的多实例（含只剩一个可读身份的退化情况）→ 不算分叉
+        if (identities.size <= 1) {
+            Log.i(TAG, "MULTI_SERVICE_SAME_FRAMEWORK count=${liveServices.size}")
+            return false
+        }
+        return true
     }
 
     private fun multipleServicesState() =
