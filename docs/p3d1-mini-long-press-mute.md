@@ -39,7 +39,32 @@
 所以菜单大类关闸时监听器必须留着——为此把 `registerPointerListener()` 的条件改成
 「呼出菜单可用 **或** 长按静音可用」，角区链路自己在后面按 `categoryRadialEnabled` 再判一次。
 
-## 3. 真机验证（PKJ110 / ColorOS 17）
+## 3. 首轮真机反馈与两处修正（p3.8）
+
+用户实测：抖音精选开视频 → 右滑变迷你窗 → 长按，声音照旧。日志给出现场：
+
+```
+03:18:19.712 MONITOR_DOWN
+03:18:19.713 MINI_LONG_PRESS_ARMED_apitrue_zoom2_vb348x619_tb1440x2560
+03:18:19.806 MONITOR_UP          ← 按住只有 94ms
+```
+
+定位到两个真问题：
+
+1. **抢不过系统的长按**。迷你窗自己也吃长按（弹菜单），按系统长按阈值（约 400ms）等，
+   手势已经被它收走，我们只能收到 94ms 就结束的一段。改为 **280ms** 判定，
+   并在 `ACTION_UP / ACTION_CANCEL` 时按实际按住时长兜底补判（系统先收手势也认）。
+2. **按 uid 静音这条路径原本是坏的**。`ServiceManager.getService("audio")` 拿到的是
+   BinderProxy，上面根本没有 `mPlaybackMonitor`（Free 的实现就是这样读，读到的必然是 null，
+   所以它那版静音在本 ROM 上其实不生效）。改为反射 `com.android.server.audio.AudioService`
+   的静态实例字段拿真对象，日志会打 `MINI_MUTE_AUDIO_SRC_<字段名>`；拿不到再逐层报
+   `MINI_MUTE_AUDIO_NO_SERVICE / NO_MONITOR / NO_METHOD`，不再静默失败。
+
+同时把静音路径上原本静默的早退全部补了日志：`MINI_LONG_PRESS_NO_PACKAGE_*`、
+`MINI_LONG_PRESS_NO_UID_*`、`MINI_LONG_PRESS_FIRED_after<ms>`、`MINI_TOUCH_UP_hold<ms>_fired<0/1>`，
+包名解析也加了 `getRootActivity` / `mRealActivity` / `getBaseIntent` 三级兜底。
+
+## 4. 真机验证（PKJ110 / ColorOS 17）
 
 已确认：
 
@@ -48,12 +73,12 @@
   `MINI_LONG_PRESS_NOT_MINI_apifalse_zoom1_vb1164x2069_tb1440x2560_task85_com.google.android.gm`
   ——普通小窗上长按被正确拒绝（`zoom1` = ORDINARY），`vb` 是可见矩形、`tb` 是 task 矩形，
   两者不等，说明可见矩形这一层确实生效；`apifalse` 说明 `isTaskInFlexibleState` 读得到。
+- 迷你窗命中：`MINI_LONG_PRESS_ARMED_apitrue_zoom2_vb348x619_tb1440x2560`
+  ——`apitrue` + `zoom2` 双判据一致，可见矩形 348×619，形态判定正确。
 
-未亲测到底：**迷你窗上的静音与恢复**。本轮用 adb 合成手势没能稳定把窗口压成迷你窗
-（快速上滑手柄、拖角缩放两种方式都没在合成事件下生效，需要真实手指的按下坐标系），
-所以这一段留给用户实测一次——开关打开后长按一个迷你窗，日志应出现
-`MINI_LONG_PRESS_ARMED_api*_zoom2_*` 与 `MINI_LONG_PRESS_MUTE_<包名>`；再长按出现
-`MINI_LONG_PRESS_UNMUTE_<包名>`；把窗口划掉应出现 `MINI_LONG_PRESS_AUTO_UNMUTE_<包名>`。
+待确认（p3.8 之后需要一次人工实测）：真实按住 300ms 以上时，日志应依次出现
+`MINI_LONG_PRESS_FIRED_after*` → `MINI_MUTE_AUDIO_SRC_*` → `MINI_LONG_PRESS_MUTE_<包名>`；
+再长按出现 `UNMUTE`；把窗口划掉出现 `AUTO_UNMUTE`。
 
 证据图：`docs/evidence/p3.7-mute-card.png`（设置卡，默认关）、
 `docs/evidence/p3.7-mute-zoom-window.png`（测试用的普通小窗）。

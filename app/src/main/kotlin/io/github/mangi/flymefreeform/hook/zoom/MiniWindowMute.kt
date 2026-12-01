@@ -4,9 +4,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.os.Handler
+import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
-import android.view.ViewConfiguration
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import java.util.concurrent.ConcurrentHashMap
@@ -35,12 +35,13 @@ internal class MiniWindowMute(
     private val handler: Handler,
     private val logger: (priority: Int, code: String, throwable: Throwable?) -> Unit,
 ) {
-    private val longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
+    private val longPressTimeout = MUTE_HOLD_MS
 
     private var pressedTask: Any? = null
     private var armed = false
     private var downX = 0f
     private var downY = 0f
+    private var downAt = 0L
     private var fired = false
 
     /** 静音时按下的窗口：任务号用来匹配「这个窗口没了」的事件。 */
@@ -86,6 +87,7 @@ internal class MiniWindowMute(
                 fired = false
                 downX = event.x
                 downY = event.y
+                downAt = SystemClock.uptimeMillis()
                 val task = miniWindowAt(event.x, event.y) ?: return false
                 pressedTask = task
                 armed = true
@@ -98,9 +100,18 @@ internal class MiniWindowMute(
                 if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) cancel()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val held = SystemClock.uptimeMillis() - downAt
+                // 系统自己的长按（迷你窗的菜单）比我们早一步收走手势时，这里收到的是 CANCEL；
+                // 只要按住时间够长就认，不然「按得久反而没生效」。
+                if (!fired && pressedTask != null && held >= MUTE_HOLD_MS) fire()
                 val wasFired = fired
+                if (pressedTask != null) {
+                    // 按在迷你窗上的这一下结束：按住多久、有没有真的静音，一行看完。
+                    logger(Log.INFO, "MINI_TOUCH_UP_hold" + held + "_fired" + (if (wasFired) 1 else 0), null)
+                }
                 cancel()
                 fired = false
+                pressedTask = null
                 return wasFired
             }
         }
@@ -112,15 +123,18 @@ internal class MiniWindowMute(
         return settings.enabled && settings.miniLongPressMuteActive
     }
 
-    private val fire =
-        Runnable {
-            if (!armed) return@Runnable
-            armed = false
-            fired = true
-            val task = pressedTask ?: return@Runnable
-            runCatching { toggleMute(task) }
-                .onFailure { logger(Log.WARN, "MINI_LONG_PRESS_MUTE_FAILED", it) }
-        }
+    private val fire = Runnable { if (armed) fire() }
+
+    /** 真正执行静音；由定时器（正常长按）或 UP/CANCEL 的兜底（系统先收手势）调用。 */
+    private fun fire() {
+        if (fired) return
+        armed = false
+        fired = true
+        val task = pressedTask ?: return
+        logger(Log.INFO, "MINI_LONG_PRESS_FIRED_after" + (SystemClock.uptimeMillis() - downAt), null)
+        runCatching { toggleMute(task) }
+            .onFailure { logger(Log.WARN, "MINI_LONG_PRESS_MUTE_FAILED", it) }
+    }
 
     private fun cancel() {
         armed = false
@@ -180,10 +194,23 @@ internal class MiniWindowMute(
         OemReflect.call(controller, "isTaskInFlexibleState", task, state) as? Boolean
 
     private fun toggleMute(task: Any) {
-        val packageName = OemReflect.callNoArg(task, "getBasePackageName") as? String ?: return
+        val packageName = packageNameOf(task)
+        if (packageName == null) {
+            logger(
+                Log.WARN,
+                "MINI_LONG_PRESS_NO_PACKAGE_" + task.javaClass.simpleName +
+                    "_task" + OemReflect.taskIdOf(task),
+                null,
+            )
+            return
+        }
         val uid =
             runCatching { context.packageManager.getApplicationInfo(packageName, 0).uid }
-                .getOrNull() ?: return
+                .getOrNull()
+        if (uid == null) {
+            logger(Log.WARN, "MINI_LONG_PRESS_NO_UID_$packageName", null)
+            return
+        }
         val previous = muted.remove(uid)
         if (previous != null) {
             if (setVolumeForUid(RESTORE_VOLUME, uid, packageName)) {
@@ -207,6 +234,18 @@ internal class MiniWindowMute(
         }
         muted[uid] = MutedWindow(packageName, taskId)
         logger(Log.INFO, "MINI_LONG_PRESS_MUTE_$packageName", null)
+    }
+
+    /** 窗口所属包名：先问任务本身，再退回根 Activity / base intent 的组件。 */
+    private fun packageNameOf(task: Any): String? {
+        val direct = (OemReflect.callNoArg(task, "getBasePackageName") as? String)?.takeIf { it.isNotEmpty() }
+        if (direct != null) return direct
+        val activity =
+            (OemReflect.callNoArg(task, "getRootActivity") as? android.content.ComponentName)?.packageName
+                ?: (OemReflect.readField(task, "mRealActivity") as? android.content.ComponentName)?.packageName
+        if (!activity.isNullOrEmpty()) return activity
+        val intent = OemReflect.callNoArg(task, "getBaseIntent") as? android.content.Intent
+        return intent?.component?.packageName ?: intent?.`package`
     }
 
     /** 任务被移除：立刻恢复（来自系统路径，可能正持窗口锁，扔回主线程做）。 */
@@ -262,27 +301,52 @@ internal class MiniWindowMute(
      * 依次在 ext 与 monitor 上找同名 4 参方法，都找不到返回 false（由调用方记 WARN）。
      */
     private fun setVolumeForUid(volume: Float, uid: Int, packageName: String): Boolean {
-        val audioService = audioService() ?: return false
-        val monitor = OemReflect.readField(audioService, "mPlaybackMonitor") ?: return false
+        val audioService = audioService()
+        if (audioService == null) {
+            logger(Log.WARN, "MINI_MUTE_AUDIO_NO_SERVICE", null)
+            return false
+        }
+        val monitor = OemReflect.readField(audioService, "mPlaybackMonitor")
+        if (monitor == null) {
+            logger(
+                Log.WARN,
+                "MINI_MUTE_AUDIO_NO_MONITOR_on" + audioService.javaClass.simpleName,
+                null,
+            )
+            return false
+        }
         val ext = OemReflect.readField(monitor, "mPamExt")
         for (target in listOfNotNull(ext, monitor)) {
             val method = OemReflect.method(target.javaClass, "setVolumeForUid", 4) ?: continue
             method.isAccessible = true
             return runCatching { method.invoke(target, volume, uid, packageName, true) }.isSuccess
         }
+        logger(Log.WARN, "MINI_MUTE_AUDIO_NO_METHOD_on" + monitor.javaClass.simpleName, null)
         return false
     }
 
+    /**
+     * 拿到 system_server 里那份 `AudioService` 实例。
+     *
+     * 注意 `ServiceManager.getService("audio")` 给的是 BinderProxy，上面没有 `mPlaybackMonitor`，
+     * 照着它读字段只会拿到 null（Free 的实现就是这样，实际读不到）。所以先按静态实例字段找真的
+     * AudioService 对象，实在找不到才退回 Binder（退回那次必然失败，但日志能说清是哪一层断了）。
+     */
     private fun audioService(): Any? {
         audioServiceCache?.let { return it }
-        val binder =
+        audioServiceCache =
             runCatching {
-                Class.forName("android.os.ServiceManager")
-                    .getMethod("getService", String::class.java)
-                    .invoke(null, "audio") as? android.os.IBinder
-            }.getOrNull() ?: return null
-        audioServiceCache = binder
-        return binder
+                val type = Class.forName(AUDIO_SERVICE_CLASS, false, classLoader)
+                type.declaredFields.firstNotNullOfOrNull { field ->
+                    if (!java.lang.reflect.Modifier.isStatic(field.modifiers)) return@firstNotNullOfOrNull null
+                    if (!type.isAssignableFrom(field.type)) return@firstNotNullOfOrNull null
+                    field.isAccessible = true
+                    val value = field.get(null) ?: return@firstNotNullOfOrNull null
+                    logger(Log.INFO, "MINI_MUTE_AUDIO_SRC_" + field.name, null)
+                    value
+                }
+            }.getOrNull()
+        return audioServiceCache
     }
 
     private var audioServiceCache: Any? = null
@@ -290,6 +354,15 @@ internal class MiniWindowMute(
     private companion object {
         /** 位移超过这个像素数就不再算长按。 */
         const val SLOP_PX = 40f
+
+        /**
+         * 判定长按的按住时长。
+         *
+         * 用 280ms 而不是系统的长按阈值（本机约 400ms）：迷你窗自己也吃长按（弹菜单），
+         * 谁先到谁赢；等系统的阈值到了，手势已经被它收走，我们只能收到 CANCEL。
+         * 280ms 比任何一次误触都长，又刚好比系统早一拍。
+         */
+        const val MUTE_HOLD_MS = 280L
 
         /** 静音态与恢复态的音量（per-uid 增益，1f = 正常）。 */
         const val MUTED_VOLUME = 0f
@@ -302,5 +375,6 @@ internal class MiniWindowMute(
         const val MINI_MAX_SIZE_PERCENT = 55
 
         const val FLOAT_HANDLE_CONTROLLER = "com.android.server.wm.FloatHandleController"
+        const val AUDIO_SERVICE_CLASS = "com.android.server.audio.AudioService"
     }
 }
