@@ -60,6 +60,9 @@ internal class PillTouchMuteHook(
     private var lastMissLog = 0L
     private var lastMultiLog = 0L
 
+    /** 现场快照只打一次：字段列表属于代码结构，打多了只是噪声。 */
+    private var dumped = false
+
     fun install(classLoader: ClassLoader) {
         val target = runCatching { classLoader.loadClass(VIEW_CLASS) }.getOrNull()
         if (target == null) {
@@ -180,13 +183,19 @@ internal class PillTouchMuteHook(
         state.pending = null
     }
 
-    /** 浮标里挂着的信息列表；多图标时取第一个，并每秒最多记一行数量。 */
+    /**
+     * 浮标里挂着的信息列表；多图标时取第一个，并每秒最多记一行数量。
+     *
+     * 注意 `FloatHandleView#getFloatHandleInfoList()` 在这个 ROM 上是 **private**，
+     * 用 `getMethod` 取不到（p3.17 的 NO_TARGET 就是栽在这）。所以这里按「私有方法 →
+     * 控制器上的同名方法 → 控制器里的 Info 集合字段」三级往下退，每一级失败都留一行码。
+     */
     private fun targetOf(owner: Any): Pair<String, Int>? {
-        val list =
-            runCatching {
-                val getter = owner.javaClass.getMethod("getFloatHandleInfoList")
-                getter.invoke(owner) as? List<*>
-            }.getOrNull() ?: return null
+        val list = infoListOf(owner) ?: return null
+        if (list.isEmpty()) {
+            reportMiss("PILL_TOUCH_LIST_EMPTY")
+            return null
+        }
         val first = list.firstOrNull { it != null } ?: return null
         if (list.size > 1) {
             val at = SystemClock.uptimeMillis()
@@ -195,7 +204,111 @@ internal class PillTouchMuteHook(
                 log(Log.INFO, "PILL_TOUCH_MULTI_n" + list.size, null)
             }
         }
-        return infoOf(first)
+        val resolved = infoOf(first)
+        if (resolved == null) reportMiss("PILL_TOUCH_INFO_NO_PKG")
+        return resolved
+    }
+
+    private fun infoListOf(owner: Any): List<*>? {
+        // 一级：控制器上的 `mFloatHandleInfoList`（CopyOnWriteArrayList<FloatHandleInfo>），
+        // 这是本 ROM 里浮标信息的真源，dex 里核实过字段名与类型。
+        val controller = OemReflect.readField(owner, "mFloatHandleController")
+        if (controller != null) {
+            val own = OemReflect.readField(controller, "mFloatHandleInfoList") as? List<*>
+            if (!own.isNullOrEmpty()) return own
+            invokeNoArg(controller, "getFloatHandleInfoList")?.let { return it as? List<*> }
+            fieldValues(controller).forEach { value ->
+                if (value is List<*> && value.isNotEmpty() && isInfo(value.first())) return value
+            }
+        }
+        invokeNoArg(owner, "getFloatHandleInfoList")?.let { return it as? List<*> }
+        // 兜底：这一个还没并进列表（刚加进浮标的瞬间），读「待添加」那条。
+        val pending = OemReflect.readField(owner, "mPendingAddFloatHandleInfo")
+        if (pending != null && infoOf(pending) != null) return listOf(pending)
+        reportMiss("PILL_TOUCH_LIST_NULL")
+        dumpOnce(owner)
+        return null
+    }
+
+    /**
+     * 一次性的现场快照：真机上「读不到应用」时，光靠一行码分不清是视图上压根没有信息字段，
+     * 还是信息在别的字段/别的对象上。把 View 和它怀里那个控制器的字段名列一遍，
+     * 每条只报一次，之后不再打。
+     */
+    private fun dumpOnce(owner: Any) {
+        if (dumped) return
+        dumped = true
+        log(Log.WARN, "PILL_TOUCH_DUMP_VIEW_" + owner.javaClass.name, null)
+        describeFields(owner).forEach { log(Log.WARN, it, null) }
+        val controller = OemReflect.readField(owner, "mFloatHandleController")
+        if (controller != null) {
+            log(Log.WARN, "PILL_TOUCH_DUMP_CTRL_" + controller.javaClass.name, null)
+            describeFields(controller).forEach { log(Log.WARN, it, null) }
+        } else {
+            log(Log.WARN, "PILL_TOUCH_DUMP_CTRL_NONE", null)
+        }
+    }
+
+    /** `字段名:类型[=值摘要]`，只取非静态字段；列表给出大小，避免把大对象打进日志。 */
+    private fun describeFields(target: Any): List<String> =
+        generateSequence<Class<*>>(target.javaClass) { it.superclass }
+            .takeWhile { it != Any::class.java }
+            .flatMap { clazz ->
+                clazz.declaredFields.asSequence()
+                    .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+                    .map { field ->
+                        val value =
+                            runCatching {
+                                field.isAccessible = true
+                                field.get(target)
+                            }.getOrNull()
+                        val brief = when (value) {
+                            null -> "null"
+                            is List<*> -> "list" + value.size
+                            is String -> value
+                            else -> value.javaClass.simpleName
+                        }
+                        field.name + ":" + field.type.simpleName + "=" + brief
+                    }
+            }.toList()
+
+    private fun invokeNoArg(target: Any, name: String): Any? =
+        runCatching {
+            val method =
+                generateSequence<Class<*>>(target.javaClass) { it.superclass }
+                    .flatMap { clazz -> clazz.declaredMethods.asSequence() }
+                    .firstOrNull { it.name == name && it.parameterCount == 0 }
+                    ?: return null
+            method.isAccessible = true
+            method.invoke(target)
+        }.getOrNull()
+
+    private fun fieldValues(target: Any): List<Any?> =
+        generateSequence<Class<*>>(target.javaClass) { it.superclass }
+            .flatMap { clazz ->
+                clazz.declaredFields.asSequence().filter {
+                    !java.lang.reflect.Modifier.isStatic(it.modifiers)
+                }.map { field ->
+                    runCatching {
+                        field.isAccessible = true
+                        field.get(target)
+                    }.getOrNull()
+                }
+            }.toList()
+
+    private fun isInfo(value: Any?): Boolean {
+        if (value == null) return false
+        val name = value.javaClass.simpleName
+        return name == "FloatHandleInfo" || name.endsWith("FloatHandleInfo")
+    }
+
+    /** 同一个诊断码一秒最多一行：这类回调会跟着每次按下反复来。 */
+    private fun reportMiss(code: String) {
+        val at = SystemClock.uptimeMillis()
+        if (at - lastMissLog > 1000L) {
+            lastMissLog = at
+            log(Log.WARN, code, null)
+        }
     }
 
     private fun infoOf(info: Any): Pair<String, Int>? {
