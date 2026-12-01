@@ -55,6 +55,10 @@ internal fun FlymeFreeformNavHost(
     onZoomMaxWindowsChange: (Int) -> Unit,
     /** @author bomo 解除应用准入限制。 */
     onZoomAllowAnyAppChange: (Boolean) -> Unit,
+    /** @author bomo 边缘拖动变全屏。 */
+    onEdgeDragFullScreenChange: (Boolean) -> Unit,
+    /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
+    onNavHandleImmersiveChange: (Boolean) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -96,6 +100,8 @@ internal fun FlymeFreeformNavHost(
                             onHandleSwipeUpToMiniEnabledChange,
                         onZoomMaxWindowsChange = onZoomMaxWindowsChange,
                         onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
+                        onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
+                        onNavHandleImmersiveChange = onNavHandleImmersiveChange,
                         onFillOuterWithRecentChange = onFillOuterWithRecentChange,
                         onPauseInLandscapeChange = onPauseInLandscapeChange,
                         onPauseInGameModeChange = onPauseInGameModeChange,

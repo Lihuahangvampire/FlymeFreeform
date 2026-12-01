@@ -251,6 +251,14 @@ internal class FrameworkConnectionRepository(
     fun setZoomAllowAnyApp(enabled: Boolean) =
         updateSettings { it.copy(zoomAllowAnyApp = enabled) }
 
+    /** @author bomo 边缘拖动变全屏（把小窗拖到左右边缘即最大化）。 */
+    fun setEdgeDragFullScreen(enabled: Boolean) =
+        updateSettings { it.copy(edgeDragFullScreen = enabled) }
+
+    /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
+    fun setNavHandleImmersive(enabled: Boolean) =
+        updateSettings { it.copy(navHandleImmersive = enabled) }
+
     /**
      * @author bomo 四大类总闸（三级门禁第二级）。
      *

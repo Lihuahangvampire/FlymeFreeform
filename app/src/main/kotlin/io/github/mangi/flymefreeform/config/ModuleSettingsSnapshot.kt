@@ -69,6 +69,12 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 解除应用准入限制（原厂黑名单里的应用也能进小窗）。 */
     val zoomAllowAnyApp: Boolean = ModulePreferences.DEFAULT_ZOOM_ALLOW_ANY_APP,
+
+    /** @author bomo 边缘拖动变全屏（小窗拖到左右边缘即最大化）。 */
+    val edgeDragFullScreen: Boolean = ModulePreferences.DEFAULT_ZOOM_EDGE_DRAG_FULL_SCREEN,
+
+    /** @author bomo 横条沉浸（空闲时不绘制底部手势条，inset 不动）。 */
+    val navHandleImmersive: Boolean = ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -90,6 +96,14 @@ internal data class ModuleSettingsSnapshot(
     val zoomAllowAnyAppEffective: Boolean
         get() = categoryZoomEnabled && zoomAllowAnyApp
 
+    /** @author bomo 边缘拖动是否生效（受小窗大类总闸约束）。 */
+    val edgeDragFullScreenActive: Boolean
+        get() = categoryZoomEnabled && edgeDragFullScreen
+
+    /** @author bomo 横条沉浸是否生效（受系统大类总闸约束）。 */
+    val navHandleImmersiveActive: Boolean
+        get() = categorySystemEnabled && navHandleImmersive
+
     /** @author bomo 「把手柄上滑收起为小窗」是否生效（受系统增强大类总闸约束）。 */
     val effectiveSwipeUpToMiniEnabled: Boolean
         get() = categorySystemEnabled && handleSwipeUpToMiniEnabled
@@ -110,6 +124,8 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.coerceZoomMaxWindows(zoomMaxWindows),
             )
             .putBoolean(ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP, zoomAllowAnyApp)
+            .putBoolean(ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN, edgeDragFullScreen)
+            .putBoolean(ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE, navHandleImmersive)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -387,6 +403,16 @@ internal data class ModuleSettingsSnapshot(
                     ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP,
                     ModulePreferences.DEFAULT_ZOOM_ALLOW_ANY_APP,
                 )
+            val edgeDragFullScreen =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN,
+                    ModulePreferences.DEFAULT_ZOOM_EDGE_DRAG_FULL_SCREEN,
+                )
+            val navHandleImmersive =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE,
+                    ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
+                )
             val pinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_PINS)
             val innerPinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_INNER_PINS)
             val pins =
@@ -446,6 +472,8 @@ internal data class ModuleSettingsSnapshot(
                 categorySystemEnabled = categorySystemEnabled,
                 zoomMaxWindows = zoomMaxWindows,
                 zoomAllowAnyApp = zoomAllowAnyApp,
+                edgeDragFullScreen = edgeDragFullScreen,
+                navHandleImmersive = navHandleImmersive,
             )
         }
 

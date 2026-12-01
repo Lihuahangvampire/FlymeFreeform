@@ -9,6 +9,8 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -331,6 +333,56 @@ internal fun ZoomLimitCard(
                 summary = stringResource(R.string.zoom_allow_any_app_summary),
                 checked = state.settings.zoomAllowAnyApp,
                 onCheckedChange = onZoomAllowAnyAppChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+    }
+}
+
+/**
+ * @author bomo 小窗手势（P3-A2）。
+ *
+ * 只放一条：边缘拖动变全屏。系统只在小窗底部注册了「最大化区域」，左右两侧在本机为空，
+ * 所以「拖到边上不服帖、得往下拖到屏幕底部」不是手感问题；打开后左右拖动也能最大化。
+ */
+@Composable
+internal fun ZoomGestureCard(
+    state: FrameworkConnectionState,
+    onEdgeDragFullScreenChange: (Boolean) -> Unit,
+) {
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.OpenInFull,
+                title = stringResource(R.string.edge_drag_full_screen_title),
+                summary = stringResource(R.string.edge_drag_full_screen_summary),
+                checked = state.settings.edgeDragFullScreen,
+                onCheckedChange = onEdgeDragFullScreenChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+    }
+}
+
+/**
+ * @author bomo 系统外观（P3-A2）：横条沉浸。
+ *
+ * 与系统自带的「隐藏手势指示条」不是一回事 —— 那个连 inset 一起撤，应用会重新布局下沉；
+ * 这里只让横条空闲时不绘制，碰到底部才出现，布局从头到尾不动。
+ */
+@Composable
+internal fun SystemChromeCard(
+    state: FrameworkConnectionState,
+    onNavHandleImmersiveChange: (Boolean) -> Unit,
+) {
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.VisibilityOff,
+                title = stringResource(R.string.nav_handle_immersive_title),
+                summary = stringResource(R.string.nav_handle_immersive_summary),
+                checked = state.settings.navHandleImmersive,
+                onCheckedChange = onNavHandleImmersiveChange,
                 enabled = state.canChangeSettings,
             )
         }

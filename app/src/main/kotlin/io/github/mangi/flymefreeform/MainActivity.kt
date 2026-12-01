@@ -59,6 +59,8 @@ class MainActivity : ComponentActivity() {
                         repository::setHandleSwipeUpToMiniEnabled,
                     onZoomMaxWindowsChange = repository::setZoomMaxWindows,
                     onZoomAllowAnyAppChange = repository::setZoomAllowAnyApp,
+                    onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,
+                    onNavHandleImmersiveChange = repository::setNavHandleImmersive,
                     onFillOuterWithRecentChange = repository::setFillOuterWithRecent,
                     onPauseInLandscapeChange = repository::setPauseInLandscape,
                     onPauseInGameModeChange = repository::setPauseInGameMode,

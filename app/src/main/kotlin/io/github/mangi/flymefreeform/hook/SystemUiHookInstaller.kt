@@ -46,6 +46,9 @@ internal class SystemUiHookInstaller(
                     result
                 }
             module.log(Log.INFO, TAG, "SYSTEMUI_CORNER_SPY_HOOK_INSTALLED")
+            // @author bomo 横条沉浸：只碰家条 View 的 onDraw / handleValidTouchEvent，
+            // 与角区链路无关，独立安装在 SystemUI 进程里。
+            NavigationHandleImmersiveHook(module, configuration).install(classLoader)
         } catch (exception: ReflectiveOperationException) {
             module.log(Log.WARN, TAG, "SYSTEMUI_APPLICATION_TARGET_UNAVAILABLE", exception)
         } catch (exception: LinkageError) {

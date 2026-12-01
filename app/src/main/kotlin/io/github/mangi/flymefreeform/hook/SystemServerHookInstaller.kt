@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.hook
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.hook.zoom.EdgeDragFullScreenHook
 import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsFreeformCoordinator
 import java.util.concurrent.atomic.AtomicBoolean
@@ -24,6 +25,11 @@ internal class SystemServerHookInstaller(
         HandleSwipeUpHookInstaller(module, configuration, environment).install(classLoader)
         // @author bomo 小窗数量上限与准入：只挂 system_server 的窗口裁决，不影响角区手势。
         FlexibleWindowLimitHook(module, configuration) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }.install(classLoader)
+        // @author bomo 边缘拖动变全屏：把小窗 caption 的左右触摸区补上并改判动作，
+        // 全屏动作仍由系统自己执行，所以撤钩后不会留中间态。
+        EdgeDragFullScreenHook(module, configuration) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)
         }.install(classLoader)
         try {

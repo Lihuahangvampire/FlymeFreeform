@@ -115,6 +115,21 @@ internal object ModulePreferences {
 
     /** @author bomo 解除应用准入限制：让原厂黑名单里的应用也能进小窗。 */
     const val KEY_ZOOM_ALLOW_ANY_APP = "zoom_allow_any_app_v1"
+
+    /**
+     * @author bomo 边缘拖动变全屏：把小窗拖到屏幕左右边缘即最大化。
+     *
+     * 系统本来只在窗口底部注册了缩放区与「最大化区域」，左右两侧在全景工作台 / 小屏
+     * 多比例机型上才有；本机为空，所以左右拖一直是拖不动的（不是手感问题）。
+     */
+    const val KEY_ZOOM_EDGE_DRAG_FULL_SCREEN = "zoom_edge_drag_full_screen_v1"
+
+    /**
+     * @author bomo 横条沉浸：底部手势横条空闲时不绘制，碰到底部才出现。
+     *
+     * 与系统「隐藏手势指示条」的区别：不动 inset、不撤导航栏，应用不会重新布局下沉。
+     */
+    const val KEY_SYSTEM_NAV_HANDLE_IMMERSIVE = "system_nav_handle_immersive_v1"
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
     const val KEY_CATEGORY_SYSTEM_ENABLED = "category_system_enabled_v1"
     const val DEFAULT_CATEGORY_ENABLED = true
@@ -126,6 +141,12 @@ internal object ModulePreferences {
 
     /** @author bomo 应用准入默认不解除：原厂黑名单有它的道理，交用户显式打开。 */
     const val DEFAULT_ZOOM_ALLOW_ANY_APP = false
+
+    /** @author bomo 边缘拖动默认关：它会扩大小窗侧边的触摸区，属于改变系统手感，交用户显式打开。 */
+    const val DEFAULT_ZOOM_EDGE_DRAG_FULL_SCREEN = false
+
+    /** @author bomo 横条沉浸默认关：系统自带「隐藏手势指示条」已能满足多数人。 */
+    const val DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE = false
 
     const val DEFAULT_CORNER_TRIGGER_RANGE_DP = 84
     val DEFAULT_OUTSIDE_TAP_CLOSE_MODE = OutsideTapCloseMode.SingleTap
