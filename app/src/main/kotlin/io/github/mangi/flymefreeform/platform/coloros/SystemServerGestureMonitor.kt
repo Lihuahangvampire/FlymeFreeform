@@ -79,6 +79,11 @@ internal class SystemServerGestureMonitor(
             } else {
                 val createdReceiver =
                     object : InputEventReceiver(channel, started.looper) {
+                        private var lastEventTime = Long.MIN_VALUE
+                        private var lastAction = -1
+                        private var lastX = Float.NaN
+                        private var lastY = Float.NaN
+
                         override fun onInputEvent(event: InputEvent) {
                             deliver(event)
                         }
@@ -89,24 +94,59 @@ internal class SystemServerGestureMonitor(
                         }
 
                         private fun deliver(event: InputEvent) {
+                            val motion = event as? MotionEvent
+                            if (motion == null) {
+                                finishQuietly(event, false)
+                                return
+                            }
+                            // ColorOS 17 实测：同一个 InputEvent 会经两条回调各来一次（相隔 1~9ms），
+                            // 不去重会让引擎收到重复 DOWN（重新 reset）与重复 UP，诊断计数也会翻倍。
+                            if (isRepeated(motion)) {
+                                finishQuietly(event, pilfered)
+                                return
+                            }
+                            remember(motion)
                             var handled = false
                             try {
-                                val motion = event as? MotionEvent
-                                if (motion != null) {
-                                    try {
-                                        onEvent(motion)
-                                    } catch (error: RuntimeException) {
-                                        logger(Log.WARN, "MONITOR_EVENT_DISPATCH_FAILED", error)
-                                    }
-                                    handled = pilfered
+                                // 诊断：只记首尾，量极小；用于区分「通道没收到」与「引擎没判定」。
+                                when (motion.actionMasked) {
+                                    MotionEvent.ACTION_DOWN -> logger(Log.INFO, "MONITOR_DOWN", null)
+                                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                                        logger(Log.INFO, "MONITOR_UP", null)
+                                    else -> Unit
                                 }
-                            } finally {
                                 try {
-                                    finishInputEvent(event, handled)
-                                } catch (_: IllegalArgumentException) {
-                                    // 通道已释放，无需再 finish。
+                                    onEvent(motion)
+                                } catch (error: RuntimeException) {
+                                    logger(Log.WARN, "MONITOR_EVENT_DISPATCH_FAILED", error)
                                 }
+                                handled = pilfered
+                            } finally {
+                                finishQuietly(event, handled)
                             }
+                        }
+
+                        private fun finishQuietly(event: InputEvent, handled: Boolean) {
+                            try {
+                                finishInputEvent(event, handled)
+                            } catch (_: IllegalArgumentException) {
+                                // 通道已释放，无需再 finish。
+                            } catch (_: IllegalStateException) {
+                                // 同一事件被 finish 过两次（重复投递已被拦截时的残留）。
+                            }
+                        }
+
+                        private fun isRepeated(motion: MotionEvent): Boolean =
+                            motion.eventTime == lastEventTime &&
+                                motion.actionMasked == lastAction &&
+                                motion.x == lastX &&
+                                motion.y == lastY
+
+                        private fun remember(motion: MotionEvent) {
+                            lastEventTime = motion.eventTime
+                            lastAction = motion.actionMasked
+                            lastX = motion.x
+                            lastY = motion.y
                         }
                     }
                 thread = worker

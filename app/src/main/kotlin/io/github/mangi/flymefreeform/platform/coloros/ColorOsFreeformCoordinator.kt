@@ -136,6 +136,9 @@ internal class ColorOsFreeformCoordinator(
     private var movePosted = false
     private var lastOverlayFailureLogAt = -OVERLAY_FAILURE_LOG_INTERVAL_MS
 
+    /** 诊断用：每段手势只记前几次 MOVE，定位「事件没到」与「阈值没到」。 */
+    private var diagMoveCount = 0
+
     fun start() {
         // @author bomo 系统手势抑制侧（SystemGestureSuppressor）只负责在热区内吞事件，
         // 「哪里算热区、现在该不该接管」一律回到这里判定，避免两条链路口径漂移。
@@ -362,12 +365,21 @@ internal class ColorOsFreeformCoordinator(
         if (morePanelActive) return
         val settings = lastSettings
         if (!pointerRegistered || !environmentState.isGestureAllowed()) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                logger(Log.WARN, "POINTER_DROP_ENV_reg=$pointerRegistered " + environmentState.diagSnapshot(), null)
+            }
             cancelActiveGesture()
             return
         }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             activeEnvironmentApproved = isGestureEnvironmentAllowed()
             if (!activeEnvironmentApproved) {
+                logger(
+                    Log.WARN,
+                    "POINTER_DROP_FOREGROUND pak=" + (focusedWindowPackage() ?: "null") + " " +
+                        environmentState.diagSnapshot(),
+                    null,
+                )
                 activeGestureConfig = null
                 return
             }
@@ -422,16 +434,41 @@ internal class ColorOsFreeformCoordinator(
         val action =
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN ->
-                    gestureEngine.down(event.getPointerId(0), event.x, event.y, config)
+                    gestureEngine.down(event.getPointerId(0), event.x, event.y, config).also {
+                        diagMoveCount = 0
+                        logger(
+                            Log.INFO,
+                            "GESTURE_DOWN_" + (if (activeGestureConfig != null) "cfgov" else "cfg?") +
+                                "_x=" + event.x.toInt() + "_y=" + event.y.toInt() +
+                                "_in=" + config.inwardThreshold.toInt() +
+                                "_up=" + config.upwardThreshold.toInt(),
+                            null,
+                        )
+                    }
                 MotionEvent.ACTION_MOVE -> {
                     val index = event.findPointerIndex(event.getPointerId(0)).coerceAtLeast(0)
-                    gestureEngine.move(
-                        event.getPointerId(index),
-                        event.pointerCount,
-                        event.getX(index),
-                        event.getY(index),
-                        config,
-                    )
+                    val moveX = event.getX(index)
+                    val moveY = event.getY(index)
+                    gestureEngine
+                        .move(
+                            event.getPointerId(index),
+                            event.pointerCount,
+                            moveX,
+                            moveY,
+                            config,
+                        )
+                        .also { moveAction ->
+                            if (diagMoveCount < 3) {
+                                diagMoveCount++
+                                logger(
+                                    Log.INFO,
+                                    "GESTURE_MOVE_" + moveAction.javaClass.simpleName +
+                                        "_x=" + moveX.toInt() + "_y=" + moveY.toInt() +
+                                        "_pc=" + event.pointerCount,
+                                    null,
+                                )
+                            }
+                        }
                 }
                 MotionEvent.ACTION_UP -> gestureEngine.up(event.getPointerId(event.actionIndex))
                 MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> gestureEngine.cancel()
@@ -439,6 +476,7 @@ internal class ColorOsFreeformCoordinator(
             }
         when (action) {
             is GestureAction.Activate -> {
+                logger(Log.INFO, "GESTURE_ACTIVATE", null)
                 // @author bomo 只有确认是角落斜推的这一帧才抢流：DOWN 就抢会把普通点击一并吞掉。
                 gestureMonitor?.pilfer()
                 showOverlay(

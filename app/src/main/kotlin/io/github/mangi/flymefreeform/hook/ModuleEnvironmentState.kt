@@ -129,6 +129,11 @@ internal class ModuleEnvironmentState(
         return isModuleAllowed() && gestureNavigation && !keyguardLocked
     }
 
+    /** 诊断用：一行内说明当前门禁处于什么状态，避免逐个布尔量去猜。 */
+    internal fun diagSnapshot(): String =
+        "mon=$monitoring disp=$displayAvailable nav=$gestureNavigation lock=$keyguardLocked " +
+            "game=$gameModeActive avail=${configuration.isAvailable} en=${configuration.snapshot.enabled}"
+
     private fun updateDisplay(displayId: Int) {
         if (displayId != Display.DEFAULT_DISPLAY) return
         refreshDisplay()
