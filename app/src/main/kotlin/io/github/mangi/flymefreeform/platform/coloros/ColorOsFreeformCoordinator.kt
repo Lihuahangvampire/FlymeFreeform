@@ -855,6 +855,11 @@ internal class ColorOsFreeformCoordinator(
 
     private fun removeOverlay() {
         val view = overlay ?: return
+        android.util.Log.i(
+            "FlymeFreeform",
+            "OVERLAY_REMOVE path=" +
+                Throwable().stackTrace.drop(1).take(4).joinToString("<-") { it.methodName },
+        )
         overlay = null
         hoverTouchActive = false
         if (sidebar.isPending) sidebar.cancel()

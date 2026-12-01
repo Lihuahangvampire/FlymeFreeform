@@ -169,3 +169,31 @@ pwsh -File tools/check-kotlin-file-size.ps1 -Fail 1500  # 超 1500 行直接失�
 `onDismissRequested` 与 `onKey` 两条回调分别打点，先确定是"键没收到"还是
 "键收到了但面板被关"，再定改法。**没有验证过的改动不并入主线**，所以这一版的
 候选修法（强制自绘键盘 / 键盘空白区吃触摸）都已在本地回退。
+
+## 12. 修掉「搜索打几个字面板自己关掉」（0.3.0-p1.6，versionCode 39）
+
+**是我上一轮判断错了，不是点歪。** 根因是面板的**空闲超时**，与键盘无关：
+
+`CornerRadialOverlayView.PANEL_TIMEOUT_MS = 15_000`，超时 Runnable 直接 `requestDismiss()`。
+超时只被 `MorePanelUi` 根 `Box` 的 `pointerInput { awaitFirstDown(); resetPanelTimeout() }`
+续命——**点系统输入法的按键，事件根本不经过面板窗口**，续不上。于是面板打开满 15 秒，
+不管你在不在打字，都会自己收起来。打字超过十几秒就必然复现，手快的人连着打完看不见。
+
+日志直接抓到了这条路径（`adb logcat`，system_server 里的 `FlymeFreeform` tag）：
+
+```
+I FlymeFreeform: PANEL_DISMISS panel=true
+I FlymeFreeform: OVERLAY_REMOVE path=onDismissRequested<-requestDismiss<-timeout$requestDismiss
+```
+
+改法：搜索态挂起超时。
+
+- `CornerRadialOverlayView` 新增 `suspendPanelTimeout()`（只 `removeCallbacks(timeout)`）；
+- `MorePanelUi` 里 `LaunchedEffect(useSystemIme, showKeyboard)`：任一为真则挂起，
+  都关闭则 `resetPanelTimeout()` 恢复计时；
+- 顺带留了两条常驻诊断：`PANEL_DISMISS panel=<是否面板态>` 与
+  `OVERLAY_REMOVE path=<调用链>`，以后再出现"面板莫名消失"能一眼定位是谁收的。
+
+真机验证（PKJ110 / ColorOS 17.0.1.201）：面板 → 点搜索框 → 起系统输入法 →
+**静置 20 秒面板仍在**；切英文键盘键入 `wn`，列表实时过滤到 `TwDown`，面板不消失。
+证据：`docs/evidence/p1-b-search-timeout-fixed.png`。

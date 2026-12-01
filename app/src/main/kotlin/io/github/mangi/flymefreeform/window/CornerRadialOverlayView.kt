@@ -1631,8 +1631,20 @@ internal class CornerRadialOverlayView(
         postDelayed(timeout, PANEL_TIMEOUT_MS)
     }
 
+    /**
+     * @author bomo 挂起面板空闲超时。
+     *
+     * 搜索时用户可能在系统输入法上连续打字，那些触摸事件根本到不了面板窗口，
+     * 面板的 `resetPanelTimeout()` 不会被调用；不挂起的话 15s 一到面板会自己关掉。
+     */
+    internal fun suspendPanelTimeout() {
+        if (!panelModeState.value || disposed) return
+        removeCallbacks(timeout)
+    }
+
     private fun requestDismiss() {
         if (dismissNotified || disposed) return
+        android.util.Log.i("FlymeFreeform", "PANEL_DISMISS panel=${panelModeState.value}")
         dismissNotified = true
         removeCallbacks(timeout)
         removeCallbacks(dismissFallback)

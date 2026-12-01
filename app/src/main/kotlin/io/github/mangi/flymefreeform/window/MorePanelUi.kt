@@ -182,6 +182,11 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
     var showKeyboard by remember { mutableStateOf(false) }
     // @author bomo 系统输入法模式：搜索框点击后优先调用系统 IME，未激活时回退自绘键盘。
     var useSystemIme by remember { mutableStateOf(false) }
+    // @author bomo 搜索期间挂起面板空闲超时：点系统输入法的按键不经过面板，
+    // 不会触发 resetPanelTimeout()，否则打十几个字面板就自己关了（15s 硬超时）。
+    LaunchedEffect(useSystemIme, showKeyboard) {
+        if (useSystemIme || showKeyboard) suspendPanelTimeout() else resetPanelTimeout()
+    }
     // @author bomo 面板编辑模式：开启后显示灰色轮廓线 + 右下角缩放手柄 + 中心四向移动箭头。
     var panelEditMode by remember { mutableStateOf(false) }
     val filteredApps =
