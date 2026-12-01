@@ -49,6 +49,9 @@ internal class PillTouchMuteHook(
         var pending: Runnable? = null
         var packageName: String? = null
         var taskId = -1
+
+        /** 正在按的那个浮标 View，用来给一次长按震动反馈。 */
+        var owner: Any? = null
     }
 
     private val states = java.util.Collections.synchronizedMap(
@@ -117,9 +120,11 @@ internal class PillTouchMuteHook(
         val state = states[owner] ?: PressState().also { states[owner] = it }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                cancelPending(state)
                 state.fired = false
                 state.armed = false
                 if (!isActive()) return false
+                state.owner = owner
                 state.x = event.x
                 state.y = event.y
                 state.downAt = SystemClock.uptimeMillis()
@@ -144,6 +149,12 @@ internal class PillTouchMuteHook(
                         null,
                     )
                 }
+                // 按住够久就当场生效，不等抬手：用户是靠「声音关了没有」来判断长按有没有成功，
+                // 等到抬手才动声音，手感是反的。这里只触发动作，不拦截任何事件，
+                // 抬手照样交给原厂，回弹动画不受影响。
+                val runnable = Runnable { fire(state) }
+                state.pending = runnable
+                handler.postDelayed(runnable, HOLD_MS)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!state.armed) return false
@@ -152,10 +163,11 @@ internal class PillTouchMuteHook(
                 if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) cancel(state)
             }
             MotionEvent.ACTION_UP -> {
+                // 抬手只是收尾：定时器还没到就跑完的（手快的人），在这里补判一次；
+                // 已经响应过的什么都不做。事件始终放行，回弹交给原厂。
                 val held = SystemClock.uptimeMillis() - state.downAt
-                val armed = state.armed
+                if (state.armed && !state.fired && held >= HOLD_MS) fire(state)
                 cancel(state)
-                if (armed && held >= HOLD_MS) fire(state)
                 state.fired = false
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -167,8 +179,15 @@ internal class PillTouchMuteHook(
     }
 
     private fun fire(state: PressState) {
+        if (!state.armed) return
+        state.armed = false
         state.fired = true
         val packageName = state.packageName ?: return
+        // 长按生效的那一刻给一次震动：这是「已经收下了」的唯一即时反馈，否则用户只能靠听。
+        runCatching {
+            (state.owner as? android.view.View)
+                ?.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
         runCatching { onToggle(packageName, state.taskId) }
             .onSuccess {
                 log(
