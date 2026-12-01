@@ -94,6 +94,64 @@ MINI_MUTE_AUDIO_PROBE_ok_monitorPlaybackActivityMonitor_extPlaybackActivityMonit
 和我们传的完全一致；调用处改成按参数类型拼实参（各版本 float/int 先后顺序不同），
 并打 `MINI_MUTE_AUDIO_CALL_on<类名>_ok<0/1>`。
 
+## 5.2 静音这一层已被单独证明有效（p3.11）
+
+不再靠「用户听一下」来试：Debug 构建里加了一条自检通道，一条 adb 命令就能只测音频这一层。
+
+```
+settings put global flymefreeform_debug_vol 0.0
+settings put global flymefreeform_debug_uid 10388     # 抖音精选
+```
+
+system_server 侧轮询这个一次性指令（1.5 s），执行完自动把 uid 清零，日志给结果：
+
+```
+MINI_MUTE_DEBUG_call_uid10388_vol0.0_pkgcom.ss.android.yumme.video
+MINI_MUTE_AUDIO_CALL_onPlaybackActivityMonitorExtImpl_ok1
+```
+
+同时看系统自己的应用音量表（`dumpsys audio` → `appVolume Map`）与混音器的实时增益
+（`dumpsys media.audio_flinger` 里这个 uid 的 track 行），一条**正在播放**的视频做 A/B：
+
+```
+0.76  → G -40   L/R -5.4 dB
+0.00  → G -inf  L/R -inf      ← 真·静音，而且是热生效，不用重启播放
+0.76  → G -37   L/R -2.4 dB   ← 原样恢复
+```
+
+结论：`setVolumeForUid` 不是一个只记状态的摆设接口，它立刻改到混音器上；恢复同样即时。
+所以「长按没反应」不可能再是音频层的问题，只剩下**窗口识别**这一处。
+
+## 5.3 窗口识别改从整棵任务树里找（p3.11）
+
+第四轮日志失手在识别上，而不是音频：
+
+```
+MINI_TOUCH_MISS_x1433_y2479|t92_vb138,366,1302,2435_apifalse_z1_miss
+```
+
+候选里只有 `t92` 一个「大窗口」，按下点在它可见矩形外面；迷你窗**根本不在候选里**。
+原因：候选只来自 `OplusZoomWindowManagerService` 上的集合与 `getTopZoomTask()`，
+而缩成迷你窗之后那个窗口未必还挂在「小窗」集合上。
+
+改法：从 `ActivityTaskManagerService.mRootWindowContainer` 往下走几层，把元素是 `Task`
+的 List/Map 全收下（只扫一次缓存），每次按下把「小窗集合 + 整棵任务树」并起来判命中；
+顺带两点修正：
+
+- 命中但判定「不是迷你窗」时不再立刻收手，继续在候选里找真正的迷你窗；
+- 全屏窗口（可见矩形≈整屏）不进日志，避免噪声把有效行挤掉。
+
+## 5.4 下一次按下就能定案（p3.12）
+
+树里只要存在迷你窗，按任意位置都会记一行（每秒最多一次）：
+
+```
+MINI_SEEN|t93_vb1012,192,1360,811_HIT|t92_vb138,366,1302,2435_miss
+```
+
+这样即使这一次命中判定又失手，日志也能直接给出「迷你窗是哪个任务、可见矩形在哪」，
+不用再让用户凭感觉复述。
+
 ## 6. 真机验证（PKJ110 / ColorOS 17）
 
 已确认：

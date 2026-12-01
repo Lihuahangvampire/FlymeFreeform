@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.Handler
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.MotionEvent
 import io.github.mangi.flymefreeform.hook.OemReflect
@@ -71,6 +72,84 @@ internal class MiniWindowMute(
         // 开机就把「按 uid 静音」这条链走一遍并打一行结果：不用等用户去长按，日志就能看出
         // AudioService 拿到的是不是真对象、mPlaybackMonitor / mPamExt / setVolumeForUid 在不在。
         handler.post(::probeAudio)
+        startDebugProbe()
+    }
+
+    /**
+     * 仅 Debug 构建：轮询 `Settings.Global` 里的一次性调试指令，一条 adb 命令就能单独验证
+     * 「按 uid 改音量」这一层，不用先摆出一个迷你窗去长按。
+     *
+     *   settings put global flymefreeform_debug_uid <uid>
+     *   settings put global flymefreeform_debug_vol 0.0
+     *
+     * 跑完自己把 uid 清零，日志给出 `MINI_MUTE_DEBUG_call_ok?` 和 AudioService 里这个包的
+     * appVolume 回读值——写入有没有真的落到系统的应用音量表上，一眼就能看出来。
+     */
+    private fun startDebugProbe() {
+        if (!isDebuggable()) return
+        val resolver = context.contentResolver
+        handler.post(
+            object : Runnable {
+                override fun run() {
+                    runCatching {
+                        val uid = Settings.Global.getInt(resolver, DEBUG_UID_KEY, 0)
+                        if (uid > 0) {
+                            Settings.Global.putInt(resolver, DEBUG_UID_KEY, 0)
+                            val volume = Settings.Global.getFloat(resolver, DEBUG_VOL_KEY, 0f)
+                            val pkg = context.packageManager.getPackagesForUid(uid)?.firstOrNull().orEmpty()
+                            logger(Log.INFO, "MINI_MUTE_DEBUG_call_uid${uid}_vol${volume}_pkg$pkg", null)
+                            val before = appVolumeOf(pkg)
+                            val ok = setVolumeForUid(volume, uid, pkg)
+                            logger(
+                                Log.INFO,
+                                "MINI_MUTE_DEBUG_call_ok" + (if (ok) 1 else 0) +
+                                    "_before(" + before + ")_after(" + appVolumeOf(pkg) + ")",
+                                null,
+                            )
+                        }
+                    }
+                    handler.postDelayed(this, DEBUG_POLL_MS)
+                }
+            },
+        )
+    }
+
+    private fun isDebuggable(): Boolean =
+        runCatching {
+            val info = context.packageManager.getApplicationInfo(MODULE_PACKAGE, 0)
+            info.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        }.getOrDefault(false)
+
+    /** 从 AudioService 对象树里找出按包名存音量的那张表，回读一个包当前的值。 */
+    private fun appVolumeOf(pkg: String): String {
+        if (pkg.isEmpty()) return "-"
+        val service = audioService() ?: return "noservice"
+        var result: String? = null
+        val seen = HashSet<Int>()
+        fun scan(owner: Any?, depth: Int) {
+            if (owner == null || depth > 2 || result != null) return
+            if (!seen.add(System.identityHashCode(owner))) return
+            if (owner is Map<*, *>) {
+                val hit = owner.entries.firstOrNull { it.key == pkg }
+                if (hit != null) {
+                    result = owner.javaClass.simpleName + "=" + hit.value
+                    return
+                }
+            }
+            if (owner.javaClass.name.startsWith("java.")) return
+            for (field in owner.javaClass.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+                if (field.type.isPrimitive) continue
+                val nested =
+                    runCatching {
+                        field.isAccessible = true
+                        field.get(owner)
+                    }.getOrNull() ?: continue
+                scan(nested, depth + 1)
+            }
+        }
+        scan(service, 0)
+        return result ?: "-"
     }
 
     private fun probeAudio() {
@@ -195,9 +274,14 @@ internal class MiniWindowMute(
      */
     private fun miniWindowAt(x: Float, y: Float): Any? {
         val metrics = context.resources.displayMetrics
+        val screenArea = metrics.widthPixels.toLong() * metrics.heightPixels
         val candidates = zoomTasks()
         if (candidates.isEmpty()) return null
-        var trace = StringBuilder()
+        val trace = StringBuilder()
+        var nonMiniHit: Any? = null
+        var nonMiniTrace = ""
+        var shown = 0
+        val seenMini = StringBuilder()
         for (task in candidates) {
             val taskBounds = OemReflect.callNoArg(task, "getBounds") as? Rect ?: continue
             val visible =
@@ -206,12 +290,26 @@ internal class MiniWindowMute(
             val apiSaysMini = isInState(task, ColorOsFlexibleWindowState.MINI)
             val state = ColorOsFlexibleWindowState.zoomStateOf(task)
             val hit = visible.contains(x.toInt(), y.toInt())
-            trace
-                .append("|t").append(OemReflect.taskIdOf(task))
-                .append("_vb").append(rectText(visible))
-                .append("_api").append(apiSaysMini)
-                .append("_z").append(state)
-                .append(if (hit) "_HIT" else "_miss")
+            val area = visible.width().toLong() * visible.height()
+            // 全屏窗口的可见矩形就是整块屏幕，按点判定必中，但它跟迷你窗没关系，不进日志。
+            val floating = area * 100 < screenArea * 80
+            if (floating && shown < 8) {
+                shown++
+                trace
+                    .append("|t").append(OemReflect.taskIdOf(task))
+                    .append("_vb").append(rectText(visible))
+                    .append("_api").append(apiSaysMini)
+                    .append("_z").append(state)
+                    .append(if (hit) "_HIT" else "_miss")
+            }
+            // 不管这一下按没按中，只要树里存在迷你窗就每秒记一次：命中判定失手时也能从
+            // 日志看出「迷你窗在哪、当时判成了什么」，不用再猜。
+            if (apiSaysMini == true || state == ColorOsFlexibleWindowState.MINI) {
+                seenMini
+                    .append("|t").append(OemReflect.taskIdOf(task))
+                    .append("_vb").append(rectText(visible))
+                    .append(if (hit) "_HIT" else "_miss")
+            }
             if (!hit) continue
             val mini =
                 when {
@@ -229,26 +327,41 @@ internal class MiniWindowMute(
                 logger(
                     Log.INFO,
                     "MINI_LONG_PRESS_ARMED_x" + x.toInt() + "_y" + y.toInt() + "_api$apiSaysMini" +
-                        "_zoom${state}_vb" + rectText(visible),
+                        "_zoom${state}_vb" + rectText(visible) + "_cand" + candidates.size,
                     null,
                 )
                 return task
             }
-            // 普通小窗上的长按要留给系统的「缩成迷你窗」。每个窗口只报一次，用来区分
-            // 「判据说不是迷你窗」和「事件根本没到」——两者在用户看来都是「没反应」。
-            val taskId = OemReflect.taskIdOf(task)
-            if (taskId > 0 && reportedNonMini.add(taskId)) {
-                logger(
-                    Log.INFO,
-                    "MINI_LONG_PRESS_NOT_MINI_api$apiSaysMini" + "_zoom${state}_vb" + rectText(visible) +
-                        "_task${taskId}_" + (OemReflect.callNoArg(task, "getBasePackageName") as? String),
-                    null,
-                )
+            // 普通小窗上的长按要留给系统的「缩成迷你窗」：不能在这里静音。
+            // 但候选里可能还有真正的迷你窗，先记下来继续找，别急着收手。
+            if (floating && nonMiniHit == null) {
+                nonMiniHit = task
+                nonMiniTrace =
+                    "_api$apiSaysMini" + "_zoom$state" + "_vb" + rectText(visible) +
+                        "_task" + OemReflect.taskIdOf(task) + "_" +
+                        (OemReflect.callNoArg(task, "getBasePackageName") as? String)
+            }
+        }
+        if (seenMini.isNotEmpty()) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastMiniSeenLog > 1000L) {
+                lastMiniSeenLog = now
+                logger(Log.INFO, "MINI_SEEN$seenMini", null)
+            }
+        }
+        if (nonMiniHit != null) {
+            // 每个窗口只报一次，用来区分「判据说不是迷你窗」和「事件根本没到」。
+            if (reportedNonMini.add(OemReflect.taskIdOf(nonMiniHit))) {
+                logger(Log.INFO, "MINI_LONG_PRESS_NOT_MINI$nonMiniTrace", null)
             }
             return null
         }
-        // 一下都没命中：把每个候选任务的可见矩形都打出来，直接对坐标就知道差在哪。
-        logger(Log.INFO, "MINI_TOUCH_MISS_x" + x.toInt() + "_y" + y.toInt() + trace, null)
+        // 一下都没命中：把候选任务的可见矩形都打出来，直接对坐标就知道差在哪。
+        logger(
+            Log.INFO,
+            "MINI_TOUCH_MISS_x" + x.toInt() + "_y" + y.toInt() + "_n" + candidates.size + trace,
+            null,
+        )
         return null
     }
 
@@ -266,8 +379,73 @@ internal class MiniWindowMute(
         for (name in listFields()) {
             collectTasks(OemReflect.readField(controller, name) ?: continue, out)
         }
+        // 控制器上的集合只覆盖「小窗（zoom）」，缩成迷你窗之后那个窗口未必还在里面；
+        // 再从窗口管理器整棵任务树上补齐：任何窗口都能按可见矩形做命中判定。
+        for (source in taskSources()) collectTasks(source, out)
         return out.toList()
     }
+
+    /**
+     * 窗口管理器里「装着 Task 的集合」：`ActivityTaskManagerService.mRootWindowContainer` 往下
+     * 走几层，把元素是 Task 的 List/Map 都收下（只扫一次，之后每次按下直接读这些集合）。
+     */
+    private fun taskSources(): List<Any> {
+        taskSourcesCache?.let { return it }
+        val root =
+            runCatching {
+                val atms =
+                    Class.forName("android.os.ServiceManager")
+                        .getMethod("getService", String::class.java)
+                        .invoke(null, "activity_task")
+                OemReflect.readField(atms, "mRootWindowContainer")
+            }.getOrNull()
+        if (root == null) {
+            logger(Log.WARN, "MINI_TASK_SOURCES_none", null)
+            taskSourcesCache = emptyList()
+            return emptyList()
+        }
+        val found = LinkedHashSet<Any>()
+        val seen = HashSet<Int>()
+        fun walk(value: Any?, depth: Int) {
+            if (value == null || depth > 4) return
+            if (!seen.add(System.identityHashCode(value))) return
+            if (looksLikeTask(value)) return
+            when (value) {
+                is Iterable<*> -> {
+                    if (value.any { looksLikeTask(it) }) found.add(value)
+                    value.forEach { walk(it, depth + 1) }
+                }
+                is Map<*, *> -> {
+                    if (value.values.any { looksLikeTask(it) }) found.add(value)
+                    value.values.forEach { walk(it, depth + 1) }
+                }
+                else -> {
+                    val type = value.javaClass
+                    if (type.name.startsWith("java.") || type.name.startsWith("kotlin.")) return
+                    for (field in type.declaredFields) {
+                        if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+                        if (field.type.isPrimitive) continue
+                        val nested =
+                            runCatching {
+                                field.isAccessible = true
+                                field.get(value)
+                            }.getOrNull() ?: continue
+                        walk(nested, depth + 1)
+                    }
+                }
+            }
+        }
+        walk(root, 0)
+        logger(Log.WARN, "MINI_TASK_SOURCES_n" + found.size, null)
+        taskSourcesCache = found.toList()
+        return taskSourcesCache!!
+    }
+
+    private var taskSourcesCache: List<Any>? = null
+
+    /** 上一次打 `MINI_SEEN` 的时间，避免每次按下都刷一行。 */
+    private var lastMiniSeenLog = 0L
+
     private fun collectTasks(value: Any, out: MutableSet<Any>) {
         when (value) {
             is Iterable<*> -> value.forEach { if (looksLikeTask(it)) out.add(it!!) }
@@ -563,6 +741,12 @@ internal class MiniWindowMute(
         const val FLOAT_HANDLE_CONTROLLER = "com.android.server.wm.FloatHandleController"
         const val AUDIO_SERVICE_CLASS = "com.android.server.audio.AudioService"
         const val TASK_CLASS = "com.android.server.wm.Task"
+
+        /** Debug 构建专用的自检入口（Settings.Global 里的一次性指令）。 */
+        const val MODULE_PACKAGE = "io.github.mangi.flymefreeform"
+        const val DEBUG_UID_KEY = "flymefreeform_debug_uid"
+        const val DEBUG_VOL_KEY = "flymefreeform_debug_vol"
+        const val DEBUG_POLL_MS = 1500L
 
         /** 可能返回「全部浮动任务」的候选方法名；不存在就跳过，最后还有字段扫描兜底。 */
         val TASK_LIST_METHODS =
