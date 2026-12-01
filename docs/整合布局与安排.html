@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlymeFreeform 0.3.0 · 整合布局与实施安排</title>
+<style>
+  :root{
+    --bg:#08080a; --bg2:#101014; --card:#17171c; --card2:#1e1e24; --line:#26262e;
+    --tx:#f2f2f5; --tx2:#9a9aa4; --tx3:#6b6b76;
+    --acc:#3482ff; --ours:#3482ff; --free:#2fd3b0; --oupao:#ff9f43; --new:#b57bff;
+    --r:18px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--tx);
+    font-family:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",system-ui,-apple-system,"Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  body{padding:32px 28px 64px;max-width:1560px;margin:0 auto}
+  .glow{position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:radial-gradient(900px 420px at 12% -8%,rgba(52,130,255,.20),transparent 62%),
+               radial-gradient(700px 420px at 92% 4%,rgba(47,211,176,.12),transparent 60%)}
+  header,section{position:relative;z-index:1}
+
+  /* ---------- header ---------- */
+  .kicker{font-size:12px;letter-spacing:.16em;color:var(--tx3);text-transform:uppercase}
+  h1{font-size:30px;line-height:1.25;margin:10px 0 8px;font-weight:700;letter-spacing:-.01em}
+  h1 small{font-size:14px;font-weight:500;color:var(--tx2);margin-left:10px;letter-spacing:0}
+  .sub{color:var(--tx2);font-size:13.5px;line-height:1.75;max-width:900px}
+  .facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .fact{font-size:12px;color:var(--tx2);background:var(--card);border:1px solid var(--line);
+    padding:6px 11px;border-radius:999px}
+  .fact b{color:var(--tx);font-weight:600}
+
+  /* ---------- section head ---------- */
+  .sec{margin-top:44px}
+  .sec-h{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .sec-h h2{font-size:19px;margin:0;font-weight:650;letter-spacing:-.01em}
+  .sec-h .tag{font-size:11.5px;color:var(--tx3);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+  .sec-p{color:var(--tx3);font-size:12.5px;line-height:1.7;margin:6px 0 16px;max-width:980px}
+
+  /* ---------- toolbar / legend ---------- */
+  .bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .btn{font:inherit;font-size:12.5px;color:var(--tx2);background:var(--card);border:1px solid var(--line);
+    border-radius:10px;padding:7px 12px;cursor:pointer;transition:.15s}
+  .btn:hover{color:var(--tx);border-color:#3a3a46;background:var(--card2)}
+  .btn.on{color:#fff;background:rgba(52,130,255,.16);border-color:rgba(52,130,255,.5)}
+  .lg{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--tx2);
+    background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px 10px;cursor:pointer;transition:.15s}
+  .chip i{width:7px;height:7px;border-radius:50%;display:block}
+  .chip.dim{opacity:.35}
+  .i-ours{background:var(--ours)} .i-free{background:var(--free)}
+  .i-oupao{background:var(--oupao)} .i-new{background:var(--new)}
+
+  /* ---------- mind map ---------- */
+  .mapwrap{background:linear-gradient(180deg,#0d0d11,#0a0a0d);border:1px solid var(--line);
+    border-radius:22px;overflow:auto;height:min(74vh,760px);position:relative}
+  .mapwrap::-webkit-scrollbar{width:10px;height:10px}
+  .mapwrap::-webkit-scrollbar-thumb{background:#2b2b34;border-radius:8px;border:3px solid #0a0a0d}
+  svg{display:block;transform-origin:0 0}
+  .nd text{font-size:12px;fill:var(--tx);dominant-baseline:middle;pointer-events:none}
+  .nd.k0 text{font-size:14px;font-weight:700;fill:#fff}
+  .nd.k1 text{font-size:13px;font-weight:650;fill:#fff}
+  .nd.k2 text{fill:#d6d6de}
+  .nd.k3 text{fill:#a9a9b4;font-size:11.5px}
+  .nd{cursor:pointer}
+  .nd rect{transition:fill .15s,stroke .15s}
+  .nd:hover rect{filter:brightness(1.35)}
+  .nd.hide{opacity:.12}
+  .plus{font-size:11px;fill:#7b7b88;pointer-events:none}
+  .hint{font-size:11.5px;color:var(--tx3);padding:9px 4px 0}
+
+  /* ---------- phones ---------- */
+  .rail{display:grid;grid-template-columns:repeat(5,minmax(0,272px));gap:26px 22px;justify-content:start;padding:6px 2px 18px}
+  .phone{width:100%}
+  .cap{font-size:12px;color:var(--tx2);margin-bottom:9px;display:flex;align-items:center;gap:7px}
+  .rail-title{font-size:12px;color:var(--tx3);letter-spacing:.04em;margin:10px 0 12px;
+    padding-left:11px;border-left:2px solid rgba(52,130,255,.45)}
+  .cap b{color:#fff;font-weight:600;font-size:12.5px}
+  .cap span{color:var(--tx3);font-size:11px}
+  .frame{background:#0f0f12;border:1px solid #2a2a33;border-radius:38px;padding:9px;
+    box-shadow:0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05)}
+  .screen{background:#000;border-radius:30px;height:552px;overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .stbar{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:10px;color:#e8e8ee;flex:0 0 auto}
+  .stbar .r{display:flex;gap:4px;align-items:center;opacity:.9}
+  .stbar i{width:13px;height:8px;border:1px solid #8b8b96;border-radius:2px;display:block}
+  .tb{padding:4px 18px 10px;flex:0 0 auto}
+  .tb h3{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em}
+  .tb p{margin:5px 0 0;font-size:11px;color:#7d7d88;line-height:1.5}
+  .body{flex:1 1 auto;overflow:hidden;padding:0 12px;position:relative}
+  .body:after{content:"";position:absolute;left:0;right:0;bottom:0;height:40px;
+    background:linear-gradient(180deg,transparent,#000);pointer-events:none}
+  .card{background:#131318;border-radius:15px;margin-bottom:9px;overflow:hidden}
+  .card>.hd{font-size:10.5px;color:#75757f;padding:9px 13px 4px;letter-spacing:.02em}
+  .row{display:flex;align-items:center;gap:9px;padding:8px 13px;min-height:38px}
+  .row+.row{border-top:1px solid #1d1d24}
+  .ico{width:23px;height:23px;border-radius:7px;flex:0 0 auto;display:grid;place-items:center;
+    font-size:11px;font-weight:700;color:#fff}
+  .tt{flex:1 1 auto;min-width:0}
+  .tt b{display:block;font-size:12px;font-weight:500;color:#ececf1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tt span{display:block;font-size:10px;color:#6f6f7a;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sw{width:34px;height:20px;border-radius:999px;background:#2c2c34;position:relative;flex:0 0 auto;transition:.2s}
+  .sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.2s}
+  .sw.on{background:var(--acc)} .sw.on:after{left:16px}
+  .val{font-size:11px;color:#8b8b96;flex:0 0 auto}
+  .seg{display:flex;gap:3px;background:#1c1c22;border-radius:8px;padding:2px;flex:0 0 auto}
+  .seg i{font-style:normal;font-size:10px;padding:3px 7px;border-radius:6px;color:#8b8b96}
+  .seg i.on{background:#2f2f38;color:#fff}
+  .slider{padding:2px 13px 11px}
+  .track{height:4px;border-radius:4px;background:#26262e;position:relative}
+  .track b{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc);display:block}
+  .track i{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);
+    box-shadow:0 2px 6px rgba(0,0,0,.6)}
+  .tiles{display:flex;gap:9px;padding:4px 13px 12px;flex-wrap:wrap}
+  .tile{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff}
+  .tile.ph{border:1px dashed #34343e;background:transparent!important;color:#5d5d68;font-weight:400}
+  .nav{flex:0 0 auto;height:56px;display:flex;border-top:1px solid #16161b;background:#0a0a0d;padding-bottom:4px}
+  .nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    font-size:9px;color:#5f5f6a;text-decoration:none}
+  .nav a.on{color:var(--acc)}
+  .nav svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+  /* radial mock */
+  .radial{position:relative;height:520px;margin:0}
+  .radial .corner{position:absolute;left:0;bottom:0;width:1px;height:1px}
+  .app{position:absolute;width:40px;height:40px;border-radius:13px;display:grid;place-items:center;
+    font-size:12px;font-weight:700;color:#fff;box-shadow:0 8px 20px rgba(0,0,0,.55);
+    border:1px solid rgba(255,255,255,.14)}
+  .app.more{background:#26262e!important;border:1px solid #3a3a46;font-size:10.5px;color:#c8c8d2}
+  .app.sel{outline:2px solid var(--acc);outline-offset:3px;z-index:3}
+  .rtip{position:absolute;left:12px;right:12px;top:10px;text-align:center;font-size:10.5px;color:#7d7d88;line-height:1.5}
+  .rfoot{position:absolute;left:10px;right:10px;bottom:16px;text-align:center;font-size:10px;color:#8b8b96}
+  .rfoot b{color:#fff;font-weight:600}
+  .arc{position:absolute;width:260px;height:260px;border-radius:50%;
+    border:1px dashed rgba(52,130,255,.22);left:-86px;top:340px;pointer-events:none}
+  .rtouch{position:absolute;left:-10px;bottom:-10px;width:44px;height:44px;border-radius:50%;
+    background:radial-gradient(circle,rgba(52,130,255,.5),transparent 70%)}
+  .rmark{position:absolute;left:8px;bottom:6px;font-size:9px;color:#4a4a55}
+
+  /* more panel mock */
+  .search{margin:2px 0 10px;background:#1a1a20;border-radius:11px;padding:8px 12px;font-size:11.5px;color:#6f6f7a}
+  .gridwrap{display:flex;gap:8px}
+  .grid{flex:1 1 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:11px 6px}
+  .gi{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .gi u{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:12px;font-weight:700;
+    color:#fff;text-decoration:none}
+  .gi s{font-size:8.5px;color:#8b8b96;text-decoration:none;max-width:40px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .alpha{width:20px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
+    font-size:8px;color:#5f5f6a;line-height:1;padding:2px 0}
+  .alpha span{display:block}
+  .alpha span.on{color:var(--acc);font-weight:700}
+  .grp{font-size:10px;color:#6f6f7a;margin:10px 0 8px}
+
+  /* ---------- timeline ---------- */
+  .tl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+  .ph{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px 15px 16px;position:relative;overflow:hidden}
+  .ph:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#2f2f3a}
+  .ph.now:before{background:var(--acc)} .ph.later:before{background:var(--free)}
+  .ph h4{margin:0 0 2px;font-size:13.5px;font-weight:650}
+  .ph .d{font-size:11px;color:var(--tx3);margin-bottom:9px}
+  .ph ul{margin:0;padding-left:15px}
+  .ph li{font-size:11.5px;color:var(--tx2);line-height:1.75}
+  .ph .badge{position:absolute;right:12px;top:12px;font-size:9.5px;padding:2px 7px;border-radius:999px;
+    border:1px solid rgba(52,130,255,.45);color:#8fbaff;background:rgba(52,130,255,.12)}
+  .ph.later .badge{border-color:rgba(47,211,176,.4);color:#7fe3cf;background:rgba(47,211,176,.1)}
+
+  .batch{margin-top:16px;background:linear-gradient(180deg,#101014,#0b0b0f);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+  .batch h4{margin:0 0 4px;font-size:14px}
+  .batch .n{color:var(--tx3);font-size:11.5px;margin-bottom:14px}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .st{background:#15151a;border:1px solid #22222a;border-radius:13px;padding:12px 13px}
+  .st .k{font-size:10px;color:var(--acc);letter-spacing:.08em;margin-bottom:5px}
+  .st b{font-size:12.5px;display:block;margin-bottom:5px}
+  .st p{margin:0;font-size:11px;color:var(--tx3);line-height:1.7}
+  footer{margin-top:40px;color:var(--tx3);font-size:11.5px;line-height:1.9;border-top:1px solid var(--line);padding-top:16px}
+  @media (max-width:1280px){ .rail{grid-template-columns:repeat(3,minmax(0,272px))} }
+  @media (max-width:880px){ .rail{grid-template-columns:repeat(2,minmax(0,272px))} }
+  @media (max-width:760px){
+    body{padding:22px 14px 48px} h1{font-size:23px}
+    .mapwrap{height:64vh}
+  }
+  @media (max-width:600px){ .rail{grid-template-columns:minmax(0,1fr)} }
+</style>
+</head>
+<body>
+<div class="glow"></div>
+
+<!-- ===================== 头部 ===================== -->
+<header>
+  <div class="kicker">FlymeFreeform · 整合方案可视化</div>
+  <h1>整合后的布局与安排<small>0.2.5 → 0.3.0</small></h1>
+  <p class="sub">四条功能大类、一个大类总闸、五个底栏页。下面是可折叠的功能导图、五个页面的界面示意、以及排期——已按你的决定调整为<b style="color:#8fbaff">先做小窗域</b>，锁屏滑动与软重启保留。</p>
+  <div class="facts">
+    <div class="fact">门禁层级 <b>3 层</b></div>
+    <div class="fact">功能大类 <b>4 个</b></div>
+    <div class="fact">底栏页 <b>5 个</b></div>
+    <div class="fact">收敛条目 <b>≈110 项</b></div>
+    <div class="fact">首发病能 <b>P0 手势止血</b></div>
+  </div>
+</header>
+
+<!-- ===================== 导图 ===================== -->
+<section class="sec">
+  <div class="sec-h"><h2>一 · 功能导图</h2><div class="tag">点节点展开 / 收起</div></div>
+  <p class="sec-p">根节点往下依次是 大类 → 页面 → 功能项。圆点颜色表示这个能力的来源：我们已有、Free 移植、Oupao 移植、本次新增。</p>
+
+  <div class="bar">
+    <button class="btn" id="expandAll">全部展开</button>
+    <button class="btn" id="collapsePage">收起到页面</button>
+    <button class="btn" id="zoomOut">−</button>
+    <button class="btn" id="zoomIn">＋</button>
+    <div class="lg">
+      <span class="chip" data-tag="ours"><i class="i-ours"></i>我们已有</span>
+      <span class="chip" data-tag="free"><i class="i-free"></i>Free 移植</span>
+      <span class="chip" data-tag="oupao"><i class="i-oupao"></i>Oupao 移植</span>
+      <span class="chip" data-tag="new"><i class="i-new"></i>本次新增</span>
+    </div>
+  </div>
+
+  <div class="mapwrap" id="mapwrap">
+    <svg id="map" width="1200" height="720"></svg>
+  </div>
+  <div class="hint">提示：滚轮上下浏览，按住空白处拖动可左右平移；点“全部展开”看完整功能表；点某个功能项可按来源高亮。</div>
+</section>
+
+<!-- ===================== 界面 ===================== -->
+<section class="sec">
+  <div class="sec-h"><h2>二 · 基本界面</h2><div class="tag">5 个底栏页 + 2 个浮层</div></div>
+  <p class="sec-p">每页第一张卡片就是该大类的总闸；关掉后本页其余卡片整体置灰，并提示“已关闭，以下设置不生效”。下面是按 COUI（ColorOS 17 风格）画的界面示意，不是最终像素稿。</p>
+
+  <div class="rail">
+
+    <!-- 1 菜单 -->
+    <div class="phone">
+      <div class="cap"><b>菜单</b><span>呼出菜单大类</span></div>
+      <div class="frame"><div class="screen">
+        <div class="stbar"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="tb"><h3>菜单</h3><p>斜滑呼出、扇形外观与内外圈内容</p></div>
+        <div class="body">
+          <div class="card">
+            <div class="row"><div class="ico" style="background:linear-gradient(135deg,#3482ff,#1f5fd0)">呼</div>
+              <div class="tt"><b>呼出菜单</b><span>已开启 · 底角斜向内上滑</span></div><div class="sw on"></div></div>
+          </div>
+          <div class="card"><div class="hd">呼出方式</div>
+            <div class="row"><div class="tt"><b>左下角</b><span>仅手势导航下生效</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>右下角</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>触发范围</b></div><div class="val">96 dp</div></div>
+            <div class="slider"><div class="track"><b style="width:48%"></b><i style="left:48%"></i></div></div>
+            <div class="row"><div class="tt"><b>热区形状</b></div><div class="seg"><i class="on">扇形</i><i>三角形</i></div></div>
+          </div>
+          <div class="card"><div class="hd">扇形外观</div>
+            <div class="row"><div class="tt"><b>图标大小</b></div><div class="val">44 dp</div></div>
+            <div class="row"><div class="tt"><b>扇形大小</b></div><div class="val">100 %</div></div>
+            <div class="row"><div class="tt"><b>张角 / 朝向</b></div><div class="val">84° · 左上</div></div>
+            <div class="row"><div class="tt"><b>展开 / 收回</b></div><div class="val">380 / 500 ms</div></div>
+            <div class="row"><div class="tt"><b>背景</b><span>左压暗 · 右实时模糊</span></div><div class="val">居中</div></div>
+            <div class="slider"><div class="track"><b style="width:50%"></b><i style="left:50%"></i></div></div>
+          </div>
+          <div class="card"><div class="hd">内外圈</div>
+            <div class="tiles" style="padding-top:2px">
+              <div class="tile" style="background:#25b56b">微</div><div class="tile" style="background:#2b7fff">Q</div>
+              <div class="tile" style="background:#ff5a5a">网</div><div class="tile" style="background:#ffb02e">相</div>
+              <div class="tile" style="background:#7a5cff">哔</div><div class="tile ph">＋</div>
+            </div>
+            <div class="row" style="border-top:1px solid #1d1d24"><div class="tt"><b>内圈（滚动循环）</b></div><div class="val">5 / 不限</div></div>
+            <div class="tiles" style="padding-top:0">
+              <div class="tile" style="background:#00a3a3">支</div><div class="tile" style="background:#e04646">邮</div>
+              <div class="tile" style="background:#3f6fff">淘</div><div class="tile" style="background:#22c55e">备</div>
+              <div class="tile" style="background:#a855f7">图</div>
+            </div>
+          </div>
+          <div class="card"><div class="hd">悬停</div>
+            <div class="row"><div class="tt"><b>悬停超时</b><span>松手不收起，可继续滑</span></div><div class="val">0.75 s</div></div>
+            <div class="row"><div class="tt"><b>内圈阻尼 / 立体感</b></div><div class="val">92 % · 开</div></div>
+          </div>
+        </div>
+        <div class="nav">
+          <a class="on"><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 0 1 8-8h8"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="20" r="2"/></svg>菜单</a>
+          <a><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>小窗</a>
+          <a><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20h4"/></svg>通知</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/></svg>系统</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>通用</a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 2 小窗 -->
+    <div class="phone">
+      <div class="cap"><b>小窗</b><span>小窗大类 · 本轮先做</span></div>
+      <div class="frame"><div class="screen">
+        <div class="stbar"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="tb"><h3>小窗</h3><p>开窗策略、窗口手势、贴边浮标</p></div>
+        <div class="body">
+          <div class="card"><div class="row"><div class="ico" style="background:linear-gradient(135deg,#2fd3b0,#128f77)">窗</div>
+            <div class="tt"><b>小窗交互</b><span>已开启 · 不改写系统自由窗</span></div><div class="sw on"></div></div></div>
+          <div class="card"><div class="hd">开窗策略</div>
+            <div class="row"><div class="tt"><b>小窗数量上限</b><span>迷你窗不占额度</span></div><div class="val">3 个</div></div>
+            <div class="slider"><div class="track"><b style="width:22%"></b><i style="left:22%"></i></div></div>
+            <div class="row"><div class="tt"><b>超额处理</b><span>只关最旧的普通小窗</span></div><div class="seg"><i class="on">关最旧</i><i>拒绝</i></div></div>
+            <div class="row"><div class="tt"><b>窗口形态分流</b><span>全屏→小窗→迷你→贴边</span></div><div class="sw on"></div></div>
+          </div>
+          <div class="card"><div class="hd">窗口手势</div>
+            <div class="row"><div class="tt"><b>窗外关闭</b></div><div class="seg"><i>关</i><i class="on">双击</i><i>单击</i></div></div>
+            <div class="row"><div class="tt"><b>上滑横条转迷你</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>长按静音</b><span>0.5s · 40px 容差</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>边缘拖动变全屏</b></div><div class="sw"></div></div>
+            <div class="row"><div class="tt"><b>横条沉浸</b><span>不占位、应用不下沉</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>多任务隐藏小窗卡片</b></div><div class="sw on"></div></div>
+          </div>
+          <div class="card"><div class="hd">贴边与浮标</div>
+            <div class="row"><div class="tt"><b>自动贴边</b><span>回到桌面时收成浮标</span></div><div class="val">3 个应用</div></div>
+            <div class="row"><div class="tt"><b>贴边挂机</b><span>不暂停、含后台豁免</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>浮标个数上限</b></div><div class="val">4 / 12</div></div>
+            <div class="row"><div class="tt"><b>横屏位置</b></div><div class="seg"><i class="on">跟随</i><i>靠左</i><i>靠右</i></div></div>
+          </div>
+          <div class="card"><div class="hd">轻量打开</div>
+            <div class="row"><div class="tt"><b>场景</b><span>通知中心 · 横幅 · 控制中心</span></div><div class="val">3 / 5</div></div>
+            <div class="row"><div class="tt"><b>场景排除</b><span>按应用逐场景排除</span></div><div class="val">2 项</div></div>
+          </div>
+        </div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 0 1 8-8h8"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="20" r="2"/></svg>菜单</a>
+          <a class="on"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>小窗</a>
+          <a><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20h4"/></svg>通知</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/></svg>系统</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>通用</a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 3 通知 -->
+    <div class="phone">
+      <div class="cap"><b>通知</b><span>通知大类</span></div>
+      <div class="frame"><div class="screen">
+        <div class="stbar"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="tb"><h3>通知</h3><p>气泡、状态栏滚动与收纳</p></div>
+        <div class="body">
+          <div class="card"><div class="row"><div class="ico" style="background:linear-gradient(135deg,#ff9f43,#d97812)">铃</div>
+            <div class="tt"><b>通知增强</b><span>已开启 · 接管横幅为气泡</span></div><div class="sw on"></div></div></div>
+          <div class="card"><div class="hd">气泡通知</div>
+            <div class="row"><div class="tt"><b>白名单应用</b><span>分身独立成键、带角标</span></div><div class="val">4 个</div></div>
+            <div class="row"><div class="tt"><b>气泡尺寸 / 图标</b></div><div class="val">100% · 100%</div></div>
+            <div class="row"><div class="tt"><b>停留时长</b></div><div class="val">6 s</div></div>
+            <div class="row"><div class="tt"><b>到点处理</b></div><div class="seg"><i class="on">贴边</i><i>变暗</i><i>消失</i></div></div>
+            <div class="row"><div class="tt"><b>内容浮层</b><span>应用 · 标题 · 正文</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>队列展开</b><span>上滑或长按展开一排</span></div><div class="sw on"></div></div>
+          </div>
+          <div class="card"><div class="hd">免打扰</div>
+            <div class="row"><div class="tt"><b>当前应用在前台</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>游戏模式 / 锁屏息屏</b></div><div class="sw on"></div></div>
+          </div>
+          <div class="card"><div class="hd">状态栏滚动</div>
+            <div class="row"><div class="tt"><b>整行横向滚动</b><span>长文本不再分页</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>速度 / 轮数</b></div><div class="val">60 · 2</div></div>
+            <div class="row"><div class="tt"><b>过滤名单</b></div><div class="val">5 个</div></div>
+          </div>
+          <div class="card"><div class="hd">通知收纳</div>
+            <div class="row"><div class="tt"><b>长按收入收纳箱</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>自动收纳静默通知</b></div><div class="sw"></div></div>
+          </div>
+        </div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 0 1 8-8h8"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="20" r="2"/></svg>菜单</a>
+          <a><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>小窗</a>
+          <a class="on"><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20h4"/></svg>通知</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/></svg>系统</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>通用</a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 4 系统 -->
+    <div class="phone">
+      <div class="cap"><b>系统</b><span>系统增强大类</span></div>
+      <div class="frame"><div class="screen">
+        <div class="stbar"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="tb"><h3>系统</h3><p>多任务、手势扩展、索引与系统集成</p></div>
+        <div class="body">
+          <div class="card"><div class="row"><div class="ico" style="background:linear-gradient(135deg,#b57bff,#7b45d9)">系</div>
+            <div class="tt"><b>系统增强</b><span>已开启</span></div><div class="sw on"></div></div></div>
+          <div class="card"><div class="hd">多任务与桌面</div>
+            <div class="row"><div class="tt"><b>隐藏小窗卡片</b><span>应用照常运行</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>隐藏迷你窗应用</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>重启后清空最近任务</b><span>不可恢复</span></div><div class="sw"></div></div>
+          </div>
+          <div class="card"><div class="hd">手势增强</div>
+            <div class="row"><div class="tt"><b>侧滑扩展</b><span>上滑切窗 · 下拉更多</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>触发距离</b><span>±20° 角度门限</span></div><div class="val">100 dp</div></div>
+          </div>
+          <div class="card"><div class="hd">索引与建议</div>
+            <div class="row"><div class="tt"><b>全局字母索引条</b><span>左右侧滑 · 拼音排序</span></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>即时建议</b><span>手电筒 · 音乐 · 剪贴板</span></div><div class="val">4 / 6</div></div>
+          </div>
+          <div class="card"><div class="hd">锁屏与电源</div>
+            <div class="row"><div class="tt"><b>锁屏数字键盘滑动输入</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>电源菜单软重启</b></div><div class="sw"></div></div>
+          </div>
+          <div class="card"><div class="hd">其他</div>
+            <div class="row"><div class="tt"><b>聚合支付二级页</b></div><div class="val">4 项</div></div>
+            <div class="row"><div class="tt"><b>内容拖拽白名单</b></div><div class="val">2 个</div></div>
+          </div>
+        </div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 0 1 8-8h8"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="20" r="2"/></svg>菜单</a>
+          <a><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>小窗</a>
+          <a><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20h4"/></svg>通知</a>
+          <a class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/></svg>系统</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>通用</a>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 5 通用 -->
+    <div class="phone">
+      <div class="cap"><b>通用</b><span>没有大类总闸</span></div>
+      <div class="frame"><div class="screen">
+        <div class="stbar"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="tb"><h3>通用</h3><p>模块自身：连接、门禁、名单与日志</p></div>
+        <div class="body">
+          <div class="card"><div class="row"><div class="ico" style="background:linear-gradient(135deg,#e8e8f0,#9a9aa8)">〇</div>
+            <div class="tt"><b>模块总开关</b><span>关闭后所有钩子卸载</span></div><div class="sw on"></div></div></div>
+          <div class="card"><div class="hd">运行状态</div>
+            <div class="row"><div class="tt"><b>框架连接</b><span>libxposed API 102</span></div><div class="val" style="color:#2fd3b0">已连接</div></div>
+            <div class="row"><div class="tt"><b>作用域</b><span>系统框架 · 系统界面 · 桌面 …</span></div><div class="val">6 / 6</div></div>
+            <div class="row"><div class="tt"><b>安装汇总</b><span>ok 32 · fail 0</span></div><div class="val">详情</div></div>
+          </div>
+          <div class="card"><div class="hd">环境门禁</div>
+            <div class="row"><div class="tt"><b>横屏 / 游戏模式</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>键盘弹出</b></div><div class="sw on"></div></div>
+            <div class="row"><div class="tt"><b>锁屏与息屏</b></div><div class="sw on"></div></div>
+          </div>
+          <div class="card"><div class="hd">名单</div>
+            <div class="row"><div class="tt"><b>前台黑名单</b><span>在前台时模块全部停用</span></div><div class="val">2 个</div></div>
+            <div class="row"><div class="tt"><b>禁用浮窗名单</b></div><div class="val">3 个</div></div>
+          </div>
+          <div class="card"><div class="hd">数据与诊断</div>
+            <div class="row"><div class="tt"><b>配置备份</b><span>导出 / 导入</span></div><div class="val">›</div></div>
+            <div class="row"><div class="tt"><b>日志</b><span>上限 8MB，可打包导出</span></div><div class="val">详细</div></div>
+            <div class="row"><div class="tt"><b>关于</b><span>0.3.0 · GPL-3.0</span></div><div class="val">›</div></div>
+          </div>
+        </div>
+        <div class="nav">
+          <a><svg viewBox="0 0 24 24"><path d="M4 14a8 8 0 0 1 8-8h8"/><circle cx="17" cy="6" r="2"/><circle cx="14" cy="20" r="2"/></svg>菜单</a>
+          <a><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>小窗</a>
+          <a><svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7"/><path d="M10 20h4"/></svg>通知</a>
+          <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/></svg>系统</a>
+          <a class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>通用</a>
+        </div>
+      </div></div>
+    </div>
+
+  </div>
+  <div class="rail-title">浮层 · 不属于底栏，随手势或悬停出现</div>
+  <div class="rail">
+
+    <!-- 6 扇形浮层 -->
+    <div class="phone" id="ph-radial">
+      <div class="cap"><b>呼出浮层</b><span>P0 修的就是这一层</span></div>
+      <div class="frame"><div class="screen">
+        <div class="stbar"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="radial" id="radial">
+          <div class="arc"></div>
+          <div class="rtouch"></div>
+          <div class="corner"></div>
+          <div class="rtip">底角斜向内上滑 · 逐格跟手展开</div>
+          <div class="rfoot">松手 → 以自由窗打开「<b>相册</b>」</div>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- 7 更多面板 -->
+    <div class="phone" id="ph-more">
+      <div class="cap"><b>更多面板</b><span>自绘 / 原生 双模式</span></div>
+      <div class="frame"><div class="screen">
+        <div class="stbar"><span>9:41</span><span class="r">5G <i></i></span></div>
+        <div class="tb" style="padding-bottom:6px"><h3 style="font-size:17px">更多</h3></div>
+        <div class="body" style="padding:0 16px">
+          <div class="search">搜索应用或拼音首字母</div>
+          <div class="gridwrap">
+            <div style="flex:1 1 auto">
+              <div class="grp">A</div>
+              <div class="grid">
+                <div class="gi"><u style="background:#2b7fff">爱</u><s>爱奇艺</s></div>
+                <div class="gi"><u style="background:#ff5a5a">阿</u><s>阿里</s></div>
+                <div class="gi"><u style="background:#00a862">安</u><s>安全</s></div>
+                <div class="gi"><u style="background:#7a5cff">高</u><s>高德</s></div>
+                <div class="gi"><u style="background:#ffb02e">百</u><s>百度</s></div>
+                <div class="gi"><u style="background:#25b56b">微</u><s>微信</s></div>
+                <div class="gi"><u style="background:#3f6fff">Q</u><s>QQ</s></div>
+                <div class="gi"><u style="background:#e04646">邮</u><s>邮件</s></div>
+              </div>
+              <div class="grp">B</div>
+              <div class="grid">
+                <div class="gi"><u style="background:#00a3a3">笔</u><s>笔记</s></div>
+                <div class="gi"><u style="background:#a855f7">哔</u><s>哔哩</s></div>
+                <div class="gi"><u style="background:#22c55e">备</u><s>备份</s></div>
+                <div class="gi"><u style="background:#ff9f43">日</u><s>日历</s></div>
+              </div>
+            </div>
+            <div class="alpha"></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ===================== 安排 ===================== -->
+<section class="sec">
+  <div class="sec-h"><h2>三 · 实施安排</h2><div class="tag">已定：先小窗 / 不砍锁屏与软重启</div></div>
+  <p class="sec-p">P0 不做完，后面每个功能出问题都会混在“手势穿透”的噪声里没法判断；P1 不做完，每加一个功能要动五处。所以前三个阶段顺序是锁死的。</p>
+
+  <div class="tl">
+    <div class="ph now"><div class="badge">先做</div><h4>P0 · 手势止血</h4><div class="d">1–2 天</div>
+      <ul><li>system_server 建 monitor 抢流</li><li>hook 系统手势监听器，角区内吞掉</li><li>移除 SPY 窗口，SystemUI 只做兜底</li><li>保垂直 3× / 水平两条不抢流判据</li></ul></div>
+    <div class="ph"><h4>P1 · 骨架分层</h4><div class="d">2–3 天</div>
+      <ul><li>core / host / sysui / launcher / platform</li><li>钩子改声明式注册</li><li>配置快照带 revision</li><li>行为 0 变化，单测全绿</li></ul></div>
+    <div class="ph"><h4>P2 · UI 重构</h4><div class="d">2–3 天</div>
+      <ul><li>Miuix → COUI 2.1.0</li><li>换掉 navigation3 转场</li><li>5 底栏 + 三级门禁</li><li>逐页对照截图验收</li></ul></div>
+    <div class="ph now"><div class="badge">重点</div><h4>P3-A · 小窗域</h4><div class="d">3–4 天 · 四批次</div>
+      <ul><li>开窗策略 → 窗口手势</li><li>→ 贴边浮标 → 轻量打开</li><li>每批独立开关</li><li>每批出一次可回滚提交</li></ul></div>
+    <div class="ph later"><h4>P3-B · 通知域</h4><div class="d">2–3 天</div>
+      <ul><li>气泡子系统</li><li>状态栏滚动 + 过滤</li><li>收纳箱（Oupao）</li></ul></div>
+    <div class="ph later"><h4>P3-C · 系统域</h4><div class="d">2–3 天</div>
+      <ul><li>多任务隐藏 / 清空</li><li>侧滑扩展</li><li>索引条 · 游戏 · 锁屏 · 电源</li></ul></div>
+    <div class="ph later"><h4>P4 · 差异化</h4><div class="d">5–7 天</div>
+      <ul><li>字母索引条 · 聚合支付</li><li>平行小窗 · 叠放错开</li><li>联系人条 · 通知收纳</li></ul></div>
+    <div class="ph"><h4>P5 · 收口</h4><div class="d">1 天</div>
+      <ul><li>README / CHANGELOG / 许可</li><li>覆盖安装验证不丢设置</li><li>出 0.3.0</li></ul></div>
+  </div>
+
+  <div class="batch">
+    <h4>P3-A · 小窗域拆成四批次（每批做完就能用）</h4>
+    <div class="n">每批都带自己的开关与验收清单，失败只回滚这一批。</div>
+    <div class="steps">
+      <div class="st"><div class="k">BATCH 1</div><b>开窗策略</b><p>数量上限 1–12、迷你窗不占额度、超额只关最旧普通窗、四态分流、禁用浮窗名单。</p></div>
+      <div class="st"><div class="k">BATCH 2</div><b>窗口手势</b><p>长按静音 0.5s、边缘拖动变全屏、横条沉浸、多任务隐藏卡片。</p></div>
+      <div class="st"><div class="k">BATCH 3</div><b>贴边与浮标</b><p>自动贴边名单、贴边挂机（含后台豁免）、浮标上限 12、横屏位置。</p></div>
+      <div class="st"><div class="k">BATCH 4</div><b>轻量打开</b><p>五场景开关、按场景排除应用、控制中心长按同样生效。</p></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  示意界面按 COUI（ColorOS 17 风格）绘制，用于确认结构，不是最终像素稿；导图里的来源标记依据两个开源仓库的实际代码与文档。<br>
+  已有定论：先小窗域、锁屏滑动与软重启保留（默认关闭，放在最后一批）。下一步从 P0 开始。
+</footer>
+
+<script>
+/* ============ 思维导图数据 ============ */
+const T = {
+  label:"FlymeFreeform 0.3.0", kind:0, tag:"new", open:true, children:[
+    { label:"呼出菜单", kind:1, tag:"ours", open:true, children:[
+      { label:"呼出方式", kind:2, tag:"ours", children:[
+        { label:"左 / 右角独立开关", kind:3, tag:"ours" },
+        { label:"触发范围 24–160dp", kind:3, tag:"ours" },
+        { label:"热区形状：扇形 / 三角形", kind:3, tag:"ours" },
+        { label:"命中范围 40–220dp", kind:3, tag:"free" },
+        { label:"仅手势导航生效", kind:3, tag:"free" }
+      ]},
+      { label:"扇形外观", kind:2, tag:"free", children:[
+        { label:"图标 32–56dp / 扇形 70–140%", kind:3, tag:"free" },
+        { label:"张角 / 展开朝向", kind:3, tag:"oupao" },
+        { label:"展开 100–1000ms / 收回 100–1000ms", kind:3, tag:"free" },
+        { label:"背景：压暗 ↔ 系统实时模糊", kind:3, tag:"free" },
+        { label:"165Hz 逐帧动画", kind:3, tag:"free" }
+      ]},
+      { label:"选中反馈", kind:2, tag:"ours", children:[
+        { label:"跟手滑选 + 选中放大", kind:3, tag:"ours" },
+        { label:"选中圈厚度 / HSV 自由配色", kind:3, tag:"ours" },
+        { label:"流光 · 呼吸 · 外顶", kind:3, tag:"free" }
+      ]},
+      { label:"内外圈", kind:2, tag:"ours", children:[
+        { label:"外圈 6 格 + 拖动排序", kind:3, tag:"ours" },
+        { label:"内圈滚动循环（不限数量）", kind:3, tag:"ours" },
+        { label:"内外圈去重", kind:3, tag:"ours" },
+        { label:"外圈未满补齐最近使用", kind:3, tag:"ours" },
+        { label:"分身角标 · 侧边栏工具混排", kind:3, tag:"free" }
+      ]},
+      { label:"悬停", kind:2, tag:"ours", children:[
+        { label:"悬停超时 0–2s（0.25 步进）", kind:3, tag:"ours" },
+        { label:"悬停消失超时", kind:3, tag:"ours" },
+        { label:"内圈惯性阻尼 + 立体感", kind:3, tag:"ours" }
+      ]},
+      { label:"更多面板", kind:2, tag:"new", children:[
+        { label:"自绘 / 原生 双模式", kind:3, tag:"new" },
+        { label:"宽高 % · 圆角 · 偏移", kind:3, tag:"ours" },
+        { label:"A–Z 索引 + 拼音全库（GB2312）", kind:3, tag:"ours" },
+        { label:"名称搜索 · 分组 · 隐藏应用", kind:3, tag:"free" },
+        { label:"原生玻璃观感（无模糊降级）", kind:3, tag:"free" }
+      ]},
+      { label:"配置档案", kind:2, tag:"new", children:[
+        { label:"左外 / 左内 / 右外 / 右内 四象限", kind:3, tag:"new" },
+        { label:"各象限独立应用表", kind:3, tag:"new" }
+      ]},
+      { label:"暂停", kind:2, tag:"free", children:[
+        { label:"横屏 / 游戏模式", kind:3, tag:"ours" },
+        { label:"键盘弹出不呼出", kind:3, tag:"free" }
+      ]}
+    ]},
+    { label:"小窗", kind:1, tag:"free", open:true, children:[
+      { label:"开窗策略", kind:2, tag:"free", children:[
+        { label:"数量上限 1–12", kind:3, tag:"free" },
+        { label:"迷你窗不占额度", kind:3, tag:"free" },
+        { label:"超额只关最旧普通窗", kind:3, tag:"free" },
+        { label:"全屏→小窗→迷你→贴边 分流", kind:3, tag:"free" },
+        { label:"禁用浮窗名单", kind:3, tag:"free" }
+      ]},
+      { label:"窗口手势", kind:2, tag:"free", children:[
+        { label:"窗外关闭：关 / 单击 / 双击", kind:3, tag:"ours" },
+        { label:"上滑横条转迷你", kind:3, tag:"ours" },
+        { label:"长按静音 0.5s", kind:3, tag:"free" },
+        { label:"边缘拖动变全屏", kind:3, tag:"free" },
+        { label:"横条沉浸（不占位）", kind:3, tag:"free" },
+        { label:"多任务隐藏小窗卡片", kind:3, tag:"free" }
+      ]},
+      { label:"贴边与浮标", kind:2, tag:"free", children:[
+        { label:"自动贴边名单", kind:3, tag:"free" },
+        { label:"贴边挂机（含后台豁免）", kind:3, tag:"free" },
+        { label:"浮标上限 12", kind:3, tag:"free" },
+        { label:"横屏位置：跟随 / 左 / 右", kind:3, tag:"free" }
+      ]},
+      { label:"轻量打开", kind:2, tag:"free", children:[
+        { label:"通知中心 / 横幅 / 控制中心", kind:3, tag:"free" },
+        { label:"应用跳转 / 复制链接", kind:3, tag:"free" },
+        { label:"按场景排除应用", kind:3, tag:"free" }
+      ]},
+      { label:"进阶形态", kind:2, tag:"oupao", children:[
+        { label:"平行小窗（二级页保留）", kind:3, tag:"oupao" },
+        { label:"叠放自动错开", kind:3, tag:"oupao" }
+      ]}
+    ]},
+    { label:"通知", kind:1, tag:"free", open:true, children:[
+      { label:"气泡通知", kind:2, tag:"free", children:[
+        { label:"白名单（含分身独立键）", kind:3, tag:"free" },
+        { label:"尺寸 / 图标 / 角标比例", kind:3, tag:"free" },
+        { label:"停留时长 + 到点三处理", kind:3, tag:"free" },
+        { label:"内容浮层 · 队列展开 · 拖动贴边", kind:3, tag:"free" },
+        { label:"只通知模式（不接收触摸）", kind:3, tag:"free" }
+      ]},
+      { label:"免打扰", kind:2, tag:"free", children:[
+        { label:"当前应用前台 / 游戏 / 锁屏息屏", kind:3, tag:"free" }
+      ]},
+      { label:"状态栏滚动", kind:2, tag:"free", children:[
+        { label:"整行横向滚动 · 速度 · 轮数", kind:3, tag:"free" },
+        { label:"过滤名单（分身分开列）", kind:3, tag:"free" }
+      ]},
+      { label:"通知收纳箱", kind:2, tag:"oupao", children:[
+        { label:"长按收入 · 自动收纳静默", kind:3, tag:"oupao" },
+        { label:"通知管理器设置入口", kind:3, tag:"oupao" }
+      ]},
+      { label:"即时建议", kind:2, tag:"free", children:[
+        { label:"手电筒 / 音乐 / 新装应用", kind:3, tag:"free" },
+        { label:"剪贴板识别 / 保持常亮", kind:3, tag:"free" },
+        { label:"打开口令 / 网页回原应用", kind:3, tag:"oupao" }
+      ]}
+    ]},
+    { label:"系统增强", kind:1, tag:"oupao", open:true, children:[
+      { label:"多任务与桌面", kind:2, tag:"free", children:[
+        { label:"隐藏小窗卡片 / 隐藏迷你窗", kind:3, tag:"free" },
+        { label:"重启后清空最近任务", kind:3, tag:"oupao" }
+      ]},
+      { label:"手势增强", kind:2, tag:"free", children:[
+        { label:"侧滑扩展：上滑切窗 / 下拉更多", kind:3, tag:"free" },
+        { label:"距离 16–200dp · ±20° 门限", kind:3, tag:"free" }
+      ]},
+      { label:"索引与建议", kind:2, tag:"oupao", children:[
+        { label:"全局字母索引条（左右侧滑）", kind:3, tag:"oupao" },
+        { label:"拼音排序 · 固定应用分组", kind:3, tag:"oupao" }
+      ]},
+      { label:"游戏", kind:2, tag:"oupao", children:[
+        { label:"屏蔽角区呼出 / 索引条 / 气泡", kind:3, tag:"oupao" }
+      ]},
+      { label:"锁屏与电源", kind:2, tag:"oupao", children:[
+        { label:"锁屏数字键盘滑动输入", kind:3, tag:"oupao" },
+        { label:"电源菜单软重启", kind:3, tag:"oupao" }
+      ]},
+      { label:"其他", kind:2, tag:"oupao", children:[
+        { label:"聚合支付二级页（≤4 项）", kind:3, tag:"oupao" },
+        { label:"内容拖拽白名单", kind:3, tag:"free" },
+        { label:"前台黑名单", kind:3, tag:"free" }
+      ]}
+    ]},
+    { label:"通用", kind:1, tag:"ours", open:true, children:[
+      { label:"运行状态", kind:2, tag:"ours", children:[
+        { label:"框架连接 / 作用域清单", kind:3, tag:"ours" },
+        { label:"安装汇总（ok / fail + 原因码）", kind:3, tag:"free" }
+      ]},
+      { label:"环境门禁", kind:2, tag:"ours", children:[
+        { label:"横屏 / 游戏 / 键盘 / 锁屏息屏", kind:3, tag:"free" }
+      ]},
+      { label:"名单", kind:2, tag:"free", children:[
+        { label:"黑名单 · 禁用浮窗 · 自动贴边", kind:3, tag:"free" }
+      ]},
+      { label:"数据与诊断", kind:2, tag:"oupao", children:[
+        { label:"配置备份 / 恢复", kind:3, tag:"oupao" },
+        { label:"日志等级 + 8MB 上限 + 一键导出", kind:3, tag:"oupao" },
+        { label:"更新检查 / 关于 / 许可", kind:3, tag:"free" }
+      ]}
+    ]}
+  ]
+};
+
+const COL = { ours:"#3482ff", free:"#2fd3b0", oupao:"#ff9f43", new:"#b57bff" };
+const W = [230, 205, 190, 250];
+const COLW = 262, ROWH = 30, PADX = 16, PADY = 20;
+let zoom = 1, filter = null;
+
+/* 中英混排的粗略字宽估算，用来做单行截断 */
+function textW(s, size){
+  let w = 0;
+  for(const ch of s){
+    w += /[\u2e80-\u9fff\uff00-\uffef\u3000-\u303f]/.test(ch) ? size : size * 0.56;
+  }
+  return w;
+}
+function fitText(s, maxW, size){
+  if(textW(s, size) <= maxW) return s;
+  let out = '';
+  for(const ch of s){
+    if(textW(out + ch, size) > maxW - size * 0.7) break;
+    out += ch;
+  }
+  return out + '…';
+}
+
+/* 折叠状态存在节点上：node._open */
+function walk(n){
+  if(n._open===undefined) n._open = (n.kind<=1);
+  (n.children||[]).forEach(c=> walk(c));
+}
+walk(T);
+
+function visible(n, out){
+  out.push(n);
+  if(n._open && n.children) n.children.forEach(c=>visible(c,out));
+  return out;
+}
+
+const svg = document.getElementById('map');
+
+function render(){
+  const nodes = visible(T, []);
+  let cursor = 0;
+  nodes.forEach(n=>{
+    n._x = PADX + n.kind * COLW;
+    n._w = W[n.kind];
+    const hasKids = n.children && n.children.length;
+    if(!n._open || !hasKids){ n._y = PADY + cursor * ROWH; cursor++; }
+  });
+  // 自底向上算父节点 y = 子节点均值
+  for(let i=nodes.length-1;i>=0;i--){
+    const n = nodes[i];
+    if(n._open && n.children && n.children.length){
+      n._y = (n.children[0]._y + n.children[n.children.length-1]._y)/2;
+    }
+  }
+  const h = PADY*2 + Math.max(cursor,1)*ROWH;
+  const maxX = Math.max(...nodes.map(n=>n._x+n._w)) + PADX;
+  svg.setAttribute('width', maxX);
+  svg.setAttribute('height', h);
+  svg.innerHTML = '';
+
+  const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('transform', 'scale(' + zoom + ')');
+  svg.appendChild(g);
+
+  // 连线
+  nodes.forEach(n=>{
+    if(!n._open || !n.children) return;
+    n.children.forEach(c=>{
+      const x1 = n._x + n._w, y1 = n._y, x2 = c._x, y2 = c._y;
+      const mx = (x1+x2)/2;
+      const p = document.createElementNS('http://www.w3.org/2000/svg','path');
+      p.setAttribute('d', `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`);
+      p.setAttribute('fill','none');
+      p.setAttribute('stroke', c.tag && c.tag!=='new' ? 'rgba(255,255,255,.14)' : 'rgba(181,123,255,.22)');
+      p.setAttribute('stroke-width','1.2');
+      g.appendChild(p);
+    });
+  });
+
+  // 节点
+  nodes.forEach(n=>{
+    const gy = document.createElementNS('http://www.w3.org/2000/svg','g');
+    gy.setAttribute('class','nd k'+n.kind + (filter && n.tag!==filter ? ' hide':''));
+    gy.setAttribute('transform', `translate(${n._x},${n._y - 13})`);
+
+    const r = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    r.setAttribute('width', n._w); r.setAttribute('height', 26);
+    r.setAttribute('rx', n.kind===0?13:9);
+    const bg = ['#1b2a45','#171a22','#12131a','#0f1015'][n.kind];
+    r.setAttribute('fill', n.kind===0 ? '#12233d' : bg);
+    r.setAttribute('stroke', n.kind===0 ? 'rgba(52,130,255,.65)' : (n.kind===1? 'rgba(255,255,255,.14)':'#20202a'));
+    if(n.kind<=1 && n.tag) r.setAttribute('stroke', COL[n.tag]);
+    gy.appendChild(r);
+
+    if(n.tag){
+      const d = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      d.setAttribute('cx', 12); d.setAttribute('cy', 13); d.setAttribute('r', 3.2);
+      d.setAttribute('fill', COL[n.tag]);
+      gy.appendChild(d);
+    }
+
+    const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    const fs = n.kind===0?14:(n.kind===1?13:(n.kind===2?12:11.6));
+    const lab = fitText(n.label, n._w - 30, fs);
+    t.setAttribute('x', 22); t.setAttribute('y', 14);
+    t.textContent = lab;
+    const tt = document.createElementNS('http://www.w3.org/2000/svg','title');
+    tt.textContent = n.label;
+    t.appendChild(tt);
+    gy.appendChild(t);
+
+    if(n.children && n.children.length){
+      const s = document.createElementNS('http://www.w3.org/2000/svg','text');
+      s.setAttribute('class','plus'); s.setAttribute('x', n._w-14); s.setAttribute('y',15);
+      s.textContent = n._open ? '−' : '+';
+      gy.appendChild(s);
+    }
+
+    gy.addEventListener('click', ()=>{
+      if(n.children && n.children.length){ n._open = !n._open; render(); }
+      else { filter = (filter===n.tag? null : n.tag); paintChips(); render(); }
+    });
+    g.appendChild(gy);
+  });
+  svg.setAttribute('height', h*zoom);
+  svg.setAttribute('width', maxX*zoom);
+}
+
+function paintChips(){
+  document.querySelectorAll('.chip').forEach(c=>{
+    c.classList.toggle('dim', !!filter && c.dataset.tag!==filter);
+  });
+}
+
+document.getElementById('expandAll').onclick = ()=>{ const set=(n)=>{ if(n.children){ n._open=true; n.children.forEach(set);} }; set(T); render(); };
+document.getElementById('collapsePage').onclick = ()=>{ const set=(n)=>{ if(n.children){ n._open = n.kind<=1; n.children.forEach(set);} }; set(T); render(); };
+document.getElementById('zoomIn').onclick = ()=>{ zoom = Math.min(1.5, zoom+0.1); render(); };
+document.getElementById('zoomOut').onclick = ()=>{ zoom = Math.max(0.55, zoom-0.1); render(); };
+document.querySelectorAll('.chip').forEach(c=>{
+  c.onclick = ()=>{ filter = filter===c.dataset.tag ? null : c.dataset.tag; paintChips(); render(); };
+});
+
+/* 拖动平移 */
+(function(){
+  const wrap = document.getElementById('mapwrap');
+  let down=false, sx=0, sy=0, sl=0, st=0;
+  wrap.addEventListener('mousedown', e=>{
+    if(e.target.closest('.nd')) return;
+    down=true; sx=e.clientX; sy=e.clientY; sl=wrap.scrollLeft; st=wrap.scrollTop;
+  });
+  window.addEventListener('mousemove', e=>{
+    if(!down) return;
+    wrap.scrollLeft = sl - (e.clientX-sx);
+    wrap.scrollTop = st - (e.clientY-sy);
+  });
+  window.addEventListener('mouseup', ()=> down=false);
+})();
+
+/* ============ 扇形浮层示意 ============ */
+(function(){
+  const host = document.getElementById('radial');
+  const apps = [
+    {t:'微', c:'#25b56b'}, {t:'Q', c:'#2b7fff'},
+    {t:'网', c:'#ff5a5a'}, {t:'相', c:'#ffb02e'},
+    {t:'哔', c:'#7a5cff'}, {t:'更多', c:'#26262e', more:true}
+  ];
+  const cx = 44, cy = 470, R = 130, a0 = -95, step = 17.8;
+  apps.forEach((a,i)=>{
+    const rad = (a0 + i*step) * Math.PI/180;
+    const el = document.createElement('div');
+    el.className = 'app' + (a.more?' more':'') + (i===3?' sel':'');
+    el.style.background = a.c;
+    el.style.left = (cx + Math.cos(rad)*R - 20) + 'px';
+    el.style.top  = (cy + Math.sin(rad)*R - 20) + 'px';
+    el.textContent = a.t;
+    host.appendChild(el);
+  });
+
+  /* A–Z 索引条 */
+  const alpha = document.querySelector('.alpha');
+  if(alpha){
+    alpha.innerHTML = '';
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('').forEach((ch,i)=>{
+      const s = document.createElement('span');
+      s.textContent = ch;
+      if(i<2) s.className = 'on';
+      alpha.appendChild(s);
+    });
+  }
+})();
+
+render();
+</script>
+</body>
+</html>
