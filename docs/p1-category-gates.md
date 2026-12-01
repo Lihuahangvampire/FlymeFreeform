@@ -197,3 +197,17 @@ I FlymeFreeform: OVERLAY_REMOVE path=onDismissRequested<-requestDismiss<-timeout
 真机验证（PKJ110 / ColorOS 17.0.1.201）：面板 → 点搜索框 → 起系统输入法 →
 **静置 20 秒面板仍在**；切英文键盘键入 `wn`，列表实时过滤到 `TwDown`，面板不消失。
 证据：`docs/evidence/p1-b-search-timeout-fixed.png`。
+
+## 13. 关闭按钮两段式（0.3.0-p1.7，versionCode 40）
+
+搜索态下第一次点右上角 ✕ 只做「清空关键词 + 退出搜索 + 收系统输入法」，列表恢复全量；
+第二次点才真正关掉面板。没进搜索时点一次就关，行为和以前一致。
+
+实现：`MorePanelUi` 顶栏 ✕ 的点击回调先判 `query.isNotEmpty() || useSystemIme || showKeyboard`，
+命中就复位这三个状态并 `hideIme(hostView)`；`hostView` 从 `LocalView.current` 提前取好
+（`@Composable` 调用不能写进点击 lambda）。
+
+真机验证：面板 → 搜索 → 键入 `n` → 过滤到「牛牛视频 / EDIFIER Connect / nn」一带 →
+第一次点 ✕：关键词清空、回到 `D` 段全量列表、面板仍在（+0.6s / +2.6s 两次 dump 都在）；
+第二次点 ✕：面板关闭。
+证据：`docs/evidence/p1-b-two-stage-close.png`。

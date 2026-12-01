@@ -100,6 +100,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -182,6 +183,8 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
     var showKeyboard by remember { mutableStateOf(false) }
     // @author bomo 系统输入法模式：搜索框点击后优先调用系统 IME，未激活时回退自绘键盘。
     var useSystemIme by remember { mutableStateOf(false) }
+    // @author bomo 面板宿主 View：退出搜索时用它把系统输入法收起来（能在点击回调里直接用）。
+    val hostView = LocalView.current
     // @author bomo 搜索期间挂起面板空闲超时：点系统输入法的按键不经过面板，
     // 不会触发 resetPanelTimeout()，否则打十几个字面板就自己关了（15s 硬超时）。
     LaunchedEffect(useSystemIme, showKeyboard) {
@@ -480,13 +483,25 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 // @author bomo 关闭按钮（右）：与左侧设置按钮同规格（18dp 灰色图标，34dp 圆角底），保持对称。
+                // 两段式：搜索态下第一次点 = 清空并退出搜索（收键盘、恢复全量列表），
+                // 再点一次才真正关面板 —— 否则打字想改关键词只能整块重开。
                 Box(
                     modifier =
                         Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(17.dp))
                             .background(labelColor.copy(alpha = 0.08f))
-                            .clickable { listener.onDismissRequested() },
+                            .clickable {
+                                val searching = query.isNotEmpty() || useSystemIme || showKeyboard
+                                if (searching) {
+                                    query = ""
+                                    showKeyboard = false
+                                    useSystemIme = false
+                                    hideIme(hostView)
+                                } else {
+                                    listener.onDismissRequested()
+                                }
+                            },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
