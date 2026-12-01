@@ -67,6 +67,9 @@ internal class MiniWindowMute(
 
     private var floatHandleResolved = false
 
+    /** 长按动作选「暂停播放」时用它，会话按包名精确落点。 */
+    private val playbackPause = PillPlaybackPause(context, logger)
+
     init {
         WindowMuteEvents.observe(::onWindowClosed, ::onWindowExited)
         // 开机就把「按 uid 静音」这条链走一遍并打一行结果：不用等用户去长按，日志就能看出
@@ -92,6 +95,16 @@ internal class MiniWindowMute(
         handler.post(
             object : Runnable {
                 override fun run() {
+                    runCatching {
+                        val probePkg =
+                            Settings.Global.getString(resolver, DEBUG_PAUSE_KEY).orEmpty()
+                        if (probePkg.isNotEmpty()) {
+                            // 一次 adb 就能验证「会话能不能拿到」这一层，不用先摆出迷你窗再长按。
+                            Settings.Global.putString(resolver, DEBUG_PAUSE_KEY, "")
+                            logger(Log.INFO, "PILL_PAUSE_DEBUG_call_$probePkg", null)
+                            playbackPause.toggle(probePkg)
+                        }
+                    }
                     runCatching {
                         val uid = Settings.Global.getInt(resolver, DEBUG_UID_KEY, 0)
                         if (uid > 0) {
@@ -241,7 +254,8 @@ internal class MiniWindowMute(
 
     private fun isActive(): Boolean {
         val settings = configuration.snapshot
-        return settings.enabled && settings.miniLongPressMuteActive
+        return settings.enabled &&
+            (settings.miniLongPressMuteActive || settings.miniLongPressPauseActive)
     }
 
     private val fire = Runnable { if (armed) fire() }
@@ -507,7 +521,21 @@ internal class MiniWindowMute(
             )
             return
         }
-        applyToggle(packageName, OemReflect.taskIdOf(task), "MINI")
+        applyLongPress(packageName, OemReflect.taskIdOf(task), "MINI")
+    }
+
+    /**
+     * 长按的统一落点：设置里选的是「静音」就走按 uid 的增益，选「暂停播放」就走会话。
+     *
+     * 两条路径互斥，所以这里不做「先恢复再暂停」那类串行动作——切选项时
+     * [ColorOsFreeformCoordinator] 已经把旧的静音态整体放回去了。
+     */
+    private fun applyLongPress(packageName: String, taskId: Int, source: String) {
+        if (configuration.snapshot.miniLongPressPauseActive) {
+            playbackPause.toggle(packageName)
+            return
+        }
+        applyToggle(packageName, taskId, source)
     }
 
     /**
@@ -557,12 +585,13 @@ internal class MiniWindowMute(
      */
     fun toggleFromPill(packageName: String, taskId: Int) {
         if (!isEnabled()) return
-        applyToggle(packageName, taskId, "PILL_LONG_PRESS")
+        applyLongPress(packageName, taskId, "PILL_LONG_PRESS")
     }
 
     private fun isEnabled(): Boolean {
         val settings = configuration.snapshot
-        return settings.enabled && settings.miniLongPressMuteActive
+        return settings.enabled &&
+            (settings.miniLongPressMuteActive || settings.miniLongPressPauseActive)
     }
 
     /**
@@ -587,7 +616,9 @@ internal class MiniWindowMute(
 
     private fun handleMuteRequest() {
         val settings = configuration.snapshot
-        if (!settings.enabled || !settings.miniLongPressMuteActive) {
+        if (!settings.enabled ||
+            (!settings.miniLongPressMuteActive && !settings.miniLongPressPauseActive)
+        ) {
             // 功能关掉时不许留下静音态：有台账就整体放回去。
             releaseAll()
             return
@@ -826,6 +857,9 @@ internal class MiniWindowMute(
         const val MODULE_PACKAGE = "io.github.mangi.flymefreeform"
         const val DEBUG_UID_KEY = "flymefreeform_debug_uid"
         const val DEBUG_VOL_KEY = "flymefreeform_debug_vol"
+
+        /** 仅 Debug：写一个包名就让长按动作立即对它有作用一次，用来单独验「暂停播放」这一层。 */
+        const val DEBUG_PAUSE_KEY = "flymefreeform_debug_pause"
         const val DEBUG_POLL_MS = 1500L
 
         /** 任务树遍历的节点上限：走到这个数就收手，避免 WM 结构太大时把输入线程拖住。 */

@@ -105,7 +105,8 @@ internal class PillTouchMuteHook(
 
     private fun isActive(): Boolean {
         val snapshot = configuration.snapshot
-        return snapshot.enabled && snapshot.miniLongPressMuteActive
+        return snapshot.enabled &&
+            (snapshot.miniLongPressMuteActive || snapshot.miniLongPressPauseActive)
     }
 
     /**

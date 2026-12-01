@@ -97,6 +97,11 @@
     <string name="handle_swipe_up_to_mini_summary">在普通小窗底部横条快速向上滑，切换为迷你小窗</string>
     <string name="mini_long_press_mute_title">长按迷你窗 / 侧边小条静音</string>
     <string name="mini_long_press_mute_summary">按住迷你窗或收在屏幕边缘的那条小浮标约半秒，把这个应用的声音关掉，再长按一次恢复。普通小窗不响应（那是系统自己的「缩成迷你窗」）。窗口真的关掉后自动恢复音量。</string>
+    <string name="mini_long_press_action_title">长按迷你窗 / 侧边小条</string>
+    <string name="mini_long_press_action_summary">按住迷你窗或收在屏幕边缘的小浮标约半秒触发，再长按一次回到原样。按住不到半秒、或按住后拖动，都不触发；普通小窗不响应（那是系统自己的「缩成迷你窗」）。</string>
+    <string name="mini_long_press_action_off">关闭</string>
+    <string name="mini_long_press_action_mute">静音</string>
+    <string name="mini_long_press_action_pause">暂停播放</string>
 
     <string name="radial_apps_screen_title">扇形应用</string>
     <string name="radial_apps_screen_subtitle">按此顺序显示在扇形中，长按拖动调整顺序</string>

@@ -578,9 +578,15 @@ internal fun WindowInteractionCard(
     state: FrameworkConnectionState,
     onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
-    onMiniLongPressMuteChange: (Boolean) -> Unit,
+    onMiniLongPressActionChange: (String) -> Unit,
 ) {
     val modes = OutsideTapCloseMode.entries
+    val longPressActions =
+        listOf(
+            ModulePreferences.LONG_PRESS_ACTION_OFF,
+            ModulePreferences.LONG_PRESS_ACTION_MUTE,
+            ModulePreferences.LONG_PRESS_ACTION_PAUSE,
+        )
     CouiRowGroup {
         item {
             CouiSpinner(
@@ -611,13 +617,22 @@ internal fun WindowInteractionCard(
             )
         }
         item {
-            CouiSwitch(
+            CouiSpinner(
                 icon = Icons.Rounded.VolumeOff,
-                title = stringResource(R.string.mini_long_press_mute_title),
-                summary = stringResource(R.string.mini_long_press_mute_summary),
-                checked = state.settings.miniLongPressMute,
-                onCheckedChange = onMiniLongPressMuteChange,
+                title = stringResource(R.string.mini_long_press_action_title),
+                summary = stringResource(R.string.mini_long_press_action_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.mini_long_press_action_off),
+                        stringResource(R.string.mini_long_press_action_mute),
+                        stringResource(R.string.mini_long_press_action_pause),
+                    ),
+                selectedIndex =
+                    longPressActions.indexOf(state.settings.miniLongPressAction).coerceAtLeast(0),
                 enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index ->
+                    longPressActions.getOrNull(index)?.let(onMiniLongPressActionChange)
+                },
             )
         }
     }

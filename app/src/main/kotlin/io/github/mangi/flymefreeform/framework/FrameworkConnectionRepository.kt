@@ -281,7 +281,16 @@ internal class FrameworkConnectionRepository(
 
     /** @author bomo 小窗域：长按迷你窗静音 / 再长按恢复。 */
     fun setMiniLongPressMute(enabled: Boolean) =
-        updateSettings { it.copy(miniLongPressMute = enabled) }
+        updateSettings { it.copy(miniLongPressMute = enabled, miniLongPressPause = false) }
+
+    /** @author bomo 小窗域：长按动作三态（关闭 / 静音 / 暂停播放），两者互斥。 */
+    fun setMiniLongPressAction(action: String) =
+        updateSettings {
+            it.copy(
+                miniLongPressMute = ModulePreferences.isLongPressMute(action),
+                miniLongPressPause = ModulePreferences.isLongPressPause(action),
+            )
+        }
 
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =

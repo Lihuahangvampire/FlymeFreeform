@@ -99,6 +99,9 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 长按迷你窗静音（小窗域）：按窗口静音，窗口真的关掉才恢复。 */
     val miniLongPressMute: Boolean = ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_MUTE,
+
+    /** @author bomo 长按改成「暂停播放」而不是静音（小窗域）。两者互斥，由同一个选项切换。 */
+    val miniLongPressPause: Boolean = false,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -135,6 +138,19 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 长按迷你窗静音是否生效（受小窗大类总闸约束）。 */
     val miniLongPressMuteActive: Boolean
         get() = categoryZoomEnabled && miniLongPressMute
+
+    /** @author bomo 长按暂停播放是否生效（受小窗大类总闸约束）。 */
+    val miniLongPressPauseActive: Boolean
+        get() = categoryZoomEnabled && miniLongPressPause
+
+    /** @author bomo 长按动作对外的三态：关闭 / 静音 / 暂停播放。 */
+    val miniLongPressAction: String
+        get() =
+            when {
+                miniLongPressPause -> ModulePreferences.LONG_PRESS_ACTION_PAUSE
+                miniLongPressMute -> ModulePreferences.LONG_PRESS_ACTION_MUTE
+                else -> ModulePreferences.LONG_PRESS_ACTION_OFF
+            }
 
     /** @author bomo 轻量打开：通知场景。 */
     val zoomLaunchNoticeActive: Boolean
@@ -216,6 +232,7 @@ internal data class ModuleSettingsSnapshot(
             )
             .putBoolean(ModulePreferences.KEY_HEADS_UP_SILENCED, headsUpSilenced)
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE, miniLongPressMute)
+            .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE, miniLongPressPause)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -636,6 +653,11 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE,
                         ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_MUTE,
+                    ),
+                miniLongPressPause =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE,
+                        ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_PAUSE,
                     ),
             )
         }

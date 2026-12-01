@@ -285,3 +285,42 @@ p3.21 把触发点挪回按住期间，同时不重演 p3.19 的卡死：
 
 震动是这条链路唯一的「即时回执」：声音的开关本身有延迟（混音器生效 + 应用自己缓一拍），
 不加触感的话用户仍然只能靠听，等于没解决。单击小条展开、长按小条静音两种意图也因此更容易区分。
+
+## 10. 长按动作可切换：静音 / 暂停播放（p3.22）
+
+需求：同样是按住小条半秒，动作要能在「静音」和「暂停播放」之间选，而不是写死静音。
+
+设置项从开关改成三态选择：**关闭 / 静音 / 暂停播放**，两者互斥。
+旧设备升级后原来的 `zoom_mini_long_press_mute_v1` 仍然有效（静音选项不会丢），
+新增的 `zoom_mini_long_press_pause_v1` 与它互斥，两个都为假即关闭。
+
+### 暂停为什么不用 MediaController
+
+先按「拿会话 → `transportControls.pause()`」写的第一版，实测不成立：
+**抖音精选正常播放时，它的 MediaSession 一直报 `state=STOPPED(1)`**。
+这个状态既判断不出「正在放」，`pause()` 下去也不生效。
+
+改用显式按键：`KEYCODE_MEDIA_PAUSE` 真机有效（画面停住、出现播放按钮），
+`KEYCODE_MEDIA_PLAY` 能正常继续。区别在于 `KEYCODE_MEDIA_PLAY_PAUSE`（键值 85）
+在会话状态为 STOPPED 时被丢掉，所以不能图省事用它对折。
+
+因此这一层的判定不依赖会话状态，只信自己的台账：
+
+- 长按前先确认这个包**真的有活跃会话**（`MediaSessionManager.getActiveSessions` 里按包名匹配），
+  没有就放弃并记 `PILL_PAUSE_NO_SESSION_<包名>`——宁可什么都不做，也不能把按键打到别的应用身上；
+- 发键优先走 `AudioManager.dispatchMediaKeyEvent`（语义正确、不改输入流），
+  抛异常时退回反射 `InputManager.injectInputEvent`（`input keyevent` 走的就是这条）；
+- 「是不是我停的」记在模块自己的集合里，第二次长按发 `KEYCODE_MEDIA_PLAY`。
+
+### 调试通道
+
+Debug 构建可以直接验这一层，不用先摆出迷你窗：
+
+```
+settings put global flymefreeform_debug_pause com.ss.android.yumme.video
+```
+
+往这个键写一个包名，1.5 秒内就会被消费一次，日志给出 `PILL_PAUSE_<包名>` /
+`PILL_PLAY_<包名>` / `PILL_PAUSE_NO_SESSION_<包名>`。真机验证结果：
+第一次写 → `PILL_PAUSE_com.ss.android.yumme.video`，画面停住；
+第二次写 → `PILL_PLAY_...`，画面继续。

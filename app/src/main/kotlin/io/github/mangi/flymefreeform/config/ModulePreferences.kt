@@ -172,6 +172,31 @@ internal object ModulePreferences {
     const val DEFAULT_ZOOM_MIN_LONG_PRESS_MUTE = false
 
     /**
+     * @author bomo 长按动作的第二形态：暂停播放（P3-D1）。
+     *
+     * 与 [KEY_ZOOM_MIN_LONG_PRESS_MUTE] 互斥，两者都不为真就是关闭。分开存是为了兼容
+     * 已经装了旧版、只写过 `..._mute_v1` 的设备：升级后静音选项不会丢。
+     */
+    const val KEY_ZOOM_MIN_LONG_PRESS_PAUSE = "zoom_mini_long_press_pause_v1"
+    const val DEFAULT_ZOOM_MIN_LONG_PRESS_PAUSE = false
+
+    /** @author bomo 长按动作三态（UI 用），与上面两个开关一一对应。 */
+    const val LONG_PRESS_ACTION_OFF = "off"
+    const val LONG_PRESS_ACTION_MUTE = "mute"
+    const val LONG_PRESS_ACTION_PAUSE = "pause"
+
+    fun longPressActionOf(mute: Boolean, pause: Boolean): String =
+        when {
+            pause -> LONG_PRESS_ACTION_PAUSE
+            mute -> LONG_PRESS_ACTION_MUTE
+            else -> LONG_PRESS_ACTION_OFF
+        }
+
+    fun isLongPressMute(action: String): Boolean = action == LONG_PRESS_ACTION_MUTE
+
+    fun isLongPressPause(action: String): Boolean = action == LONG_PRESS_ACTION_PAUSE
+
+    /**
      * @author bomo 状态栏滚动通知（P3-C1）：新通知的「应用·标题 正文」占用状态栏时钟位置滚一遍。
      *
      * 与气泡不同，这一项**不设应用白名单**：默认对全部应用生效，用户只在过滤名单里挑掉不想要的。

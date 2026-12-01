@@ -215,7 +215,9 @@ internal class ColorOsFreeformCoordinator(
                 (settings.leftCornerEnabled || settings.rightCornerEnabled)
         // @author bomo 指针流是两条功能共用的：长按静音（小窗域）不依赖菜单大类，只要它开着，
         // 监听器就得留着；角区手势自己在 handlePointerEvent 里按大类总闸再判一次。
-        val muteActive = settings.enabled && settings.miniLongPressMuteActive
+        val muteActive =
+            settings.enabled &&
+                (settings.miniLongPressMuteActive || settings.miniLongPressPauseActive)
         if (radialActive || muteActive) {
             val resuming = !pointerRegistered
             registerPointerListener()

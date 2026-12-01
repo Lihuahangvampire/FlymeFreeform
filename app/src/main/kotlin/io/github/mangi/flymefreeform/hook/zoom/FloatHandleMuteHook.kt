@@ -100,7 +100,8 @@ internal class FloatHandleMuteHook(
 
     private fun isActive(): Boolean {
         val snapshot = configuration.snapshot
-        return snapshot.enabled && snapshot.miniLongPressMuteActive
+        return snapshot.enabled &&
+            (snapshot.miniLongPressMuteActive || snapshot.miniLongPressPauseActive)
     }
 
     /** 返回 true 表示这一下已经由我们接管（抬手时吞掉，避免被当成单击展开小窗）。 */
