@@ -295,6 +295,35 @@ class ModuleSettingsSnapshotTest {
         assertEquals(80, ModulePreferences.DEFAULT_PANEL_SCALE_PERCENT)
         assertEquals(80, ModuleSettingsSnapshot().panelScalePercent)
     }
+
+    /** @author bomo 屏蔽范围（P3-C3）：模式 + 名单写入 / 读回不变形，空格与重复项被规整。 */
+    @Test
+    fun headsUpScopeRoundTripsWithNormalisedList() {
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(
+            categoryNotifyEnabled = true,
+            headsUpSilenced = true,
+            headsUpOnlyListed = true,
+            headsUpSilencePackages = listOf("com.xingin.xhs", " com.tencent.mm ", "com.xingin.xhs"),
+        ).writeTo(preferences.edit()).commit()
+
+        val restored = ModuleSettingsSnapshot.readFrom(preferences)
+
+        assertTrue(restored.headsUpOnlyListed)
+        assertTrue(restored.headsUpSilencedActive)
+        assertEquals(listOf("com.xingin.xhs", "com.tencent.mm"), restored.headsUpSilencePackages)
+    }
+
+    /** @author bomo 老用户没有范围键：默认「全部应用」，保持 P3-C2 的行为不变。 */
+    @Test
+    fun headsUpScopeDefaultsToAllApps() {
+        val legacy = InMemoryPreferences(ModulePreferences.KEY_HEADS_UP_SILENCED to true)
+        val snapshot = ModuleSettingsSnapshot.readFrom(legacy)
+
+        assertFalse(snapshot.headsUpOnlyListed)
+        assertTrue(snapshot.headsUpSilencePackages.isEmpty())
+        assertTrue(snapshot.shouldSilenceHeadsUp("com.any.package"))
+    }
 }
 
 private val RETIRED_CATEGORY_KEYS =

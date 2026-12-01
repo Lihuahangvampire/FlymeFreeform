@@ -7,6 +7,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import java.lang.reflect.Constructor
@@ -57,6 +58,30 @@ internal class HeadsUpSilenceHook(
     /** 自测强制弹窗只留痕一次。 */
     private val forcedCount = AtomicInteger()
 
+    /** 上一次记下的「屏蔽范围」，范围变化时打一行，供真机排查名单有没有传到 SystemUI。 */
+    @Volatile private var lastScope: String? = null
+
+    /**
+     * 留痕：屏蔽范围变了才打一行 —— `HEADS_UP_SCOPE_all` / `HEADS_UP_SCOPE_listed<n>_<首个包名>`。
+     *
+     * 名单模式最难验的是「App 勾选的名单到底有没有到 SystemUI 这一侧」；这行日志一打，
+     * 就不必去造一条来自目标应用的真实横幅通知。
+     */
+    private fun noteScope(snapshot: ModuleSettingsSnapshot) {
+        val label =
+            if (!snapshot.headsUpSilencedActive) {
+                "inactive"
+            } else if (!snapshot.headsUpOnlyListed) {
+                "all"
+            } else {
+                "listed" + snapshot.headsUpSilencePackages.size + "_" +
+                    snapshot.headsUpSilencePackages.firstOrNull().orEmpty()
+            }
+        if (label == lastScope) return
+        lastScope = label
+        module.log(Log.INFO, TAG, "HEADS_UP_SCOPE_" + label, null)
+    }
+
     fun install(classLoader: ClassLoader) {
         val provider =
             runCatching {
@@ -80,15 +105,21 @@ internal class HeadsUpSilenceHook(
                 .setId("flymefreeform.headsup." + name)
                 .intercept { chain ->
                     val result = chain.proceed()
-                    val entry = chain.args?.firstOrNull()
-                    val active = configuration.snapshot.headsUpSilencedActive
+                    val entry = chain.args.firstOrNull()
+                    val snapshot = configuration.snapshot
+                    val active = snapshot.headsUpSilencedActive
+                    noteScope(snapshot)
                     noteDecision(name, entry, result, active)
                     if (active) {
+                        // 名单模式只拦表内应用；读不出包名时按「拦」处理，避免解析失败漏掉用户点名的应用。
                         if (entry == null || !isProtectedNotification(entry)) {
-                            val silent = buildSilentDecision()
-                            if (silent != null) {
-                                noteSilenced(name, entry, result)
-                                return@intercept silent
+                            val pkg = packageOf(entry).takeIf { it != UNKNOWN_PACKAGE }
+                            if (snapshot.shouldSilenceHeadsUp(pkg)) {
+                                val silent = buildSilentDecision()
+                                if (silent != null) {
+                                    noteSilenced(name, entry, result)
+                                    return@intercept silent
+                                }
                             }
                         }
                         return@intercept result
@@ -113,12 +144,6 @@ internal class HeadsUpSilenceHook(
     private fun buildSilentDecision(): Any? =
         runCatching { silentDecision?.newInstance(false, REASON) }.getOrNull()
 
-    /**
-     * 留痕：前几条静音打一行日志，之后每 50 条打一行。
-     *
-     * 真机上「横幅没弹」很难和其它原因区分开（重要级别不够、免打扰、常驻通知都会被系统挡），
-     * 所以把桩位是否真的生效写成日志，排障时先看这一行。
-     */
     /**
      * 留痕：前几条决策打一行日志，之后每 50 条打一行。
      *
@@ -164,7 +189,7 @@ internal class HeadsUpSilenceHook(
 
     private fun packageOf(entry: Any?): String =
         runCatching { (OemReflect.callNoArg(entry, "getSbn") as? StatusBarNotification)?.packageName }
-            .getOrNull() ?: "?"
+            .getOrNull() ?: UNKNOWN_PACKAGE
 
     private fun noteSilenced(method: String, entry: Any?, original: Any?) {
         val index = silencedCount.incrementAndGet()
@@ -200,6 +225,9 @@ internal class HeadsUpSilenceHook(
         const val REASON = "flymefreeform_silenced"
         const val MODULE_PACKAGE = "io.github.mangi.flymefreeform"
         const val PROBE_PACKAGE = "io.github.mangi.flymefreeform"
+
+        /** 读不出包名时的占位：日志里照写，判定时当「未知」处理。 */
+        const val UNKNOWN_PACKAGE = "?"
         val DECISION_METHODS = listOf("makeAndLogHeadsUpDecision", "makeUnloggedHeadsUpDecision")
     }
 }

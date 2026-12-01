@@ -78,6 +78,9 @@ internal fun FlymeFreeformNavHost(
     onStatusScrollSpeedChange: (Int) -> Unit,
     /** @author bomo 通知域：屏蔽系统悬浮横幅。 */
     onHeadsUpSilencedChange: (Boolean) -> Unit,
+    /** @author bomo 通知域：屏蔽范围（全部 / 仅名单）与名单。 */
+    onHeadsUpOnlyListedChange: (Boolean) -> Unit,
+    onHeadsUpSilencePackagesChange: (List<String>) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -92,6 +95,7 @@ internal fun FlymeFreeformNavHost(
     var page by rememberSaveable { mutableStateOf(AppPage.Settings) }
     val navigateToPinnedApps: () -> Unit = { page = AppPage.PinnedApps }
     val navigateToAutoDockApps: () -> Unit = { page = AppPage.AutoDockApps }
+    val navigateToHeadsUpApps: () -> Unit = { page = AppPage.HeadsUpApps }
     val popBackStack: () -> Unit = { page = AppPage.Settings }
 
     PageStackHost(current = page, onBack = popBackStack) { current ->
@@ -135,6 +139,9 @@ internal fun FlymeFreeformNavHost(
                         onStatusScrollRoundsChange = onStatusScrollRoundsChange,
                         onStatusScrollSpeedChange = onStatusScrollSpeedChange,
                         onHeadsUpSilencedChange = onHeadsUpSilencedChange,
+                        onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
+                        onHeadsUpSilencePackagesChange = onHeadsUpSilencePackagesChange,
+                        onNavigateToHeadsUpApps = navigateToHeadsUpApps,
                         onFillOuterWithRecentChange = onFillOuterWithRecentChange,
                         onPauseInLandscapeChange = onPauseInLandscapeChange,
                         onPauseInGameModeChange = onPauseInGameModeChange,
@@ -158,6 +165,13 @@ internal fun FlymeFreeformNavHost(
                     apps = apps,
                     onBack = popBackStack,
                     onAutoDockPackagesChange = onAutoDockPackagesChange,
+                )
+            AppPage.HeadsUpApps ->
+                HeadsUpAppsScreen(
+                    state = state,
+                    apps = apps,
+                    onBack = popBackStack,
+                    onHeadsUpSilencePackagesChange = onHeadsUpSilencePackagesChange,
                 )
         }
     }

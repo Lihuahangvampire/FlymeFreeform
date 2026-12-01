@@ -279,6 +279,14 @@ internal class FrameworkConnectionRepository(
     fun setHeadsUpSilenced(enabled: Boolean) =
         updateSettings { it.copy(headsUpSilenced = enabled) }
 
+    /** @author bomo 通知域：屏蔽范围切到「只屏蔽名单里的应用」。 */
+    fun setHeadsUpOnlyListed(onlyListed: Boolean) =
+        updateSettings { it.copy(headsUpOnlyListed = onlyListed) }
+
+    /** @author bomo 通知域：只屏蔽名单（包名）；首次从全量切到名单时它就是生效边界。 */
+    fun setHeadsUpSilencePackages(packages: List<String>) =
+        updateSettings { it.copy(headsUpSilencePackages = packages.distinct()) }
+
     /** @author bomo 小窗域：长按迷你窗静音 / 再长按恢复。 */
     fun setMiniLongPressMute(enabled: Boolean) =
         updateSettings { it.copy(miniLongPressMute = enabled, miniLongPressPause = false) }

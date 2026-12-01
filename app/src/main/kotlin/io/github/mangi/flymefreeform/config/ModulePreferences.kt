@@ -240,6 +240,17 @@ internal object ModulePreferences {
     const val KEY_HEADS_UP_SILENCED = "heads_up_silenced_v1"
     const val DEFAULT_HEADS_UP_SILENCED = false
 
+    /**
+     * @author bomo 屏蔽范围：false = 屏蔽全部应用（原行为），true = 只屏蔽名单里的应用。
+     *
+     * 默认 false 保持老用户升级后的手感不变；想「只收拾几个吵的应用」的人再切到名单。
+     */
+    const val KEY_HEADS_UP_ONLY_LISTED = "heads_up_only_listed_v1"
+    const val DEFAULT_HEADS_UP_ONLY_LISTED = false
+
+    /** 只屏蔽这几个应用的横幅（包名，分隔符拼接）；键格式同滚动通知名单。 */
+    const val KEY_HEADS_UP_PACKAGES = "heads_up_silence_packages_v1"
+
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
 
     /** @author bomo 系统大类（点窗外关闭 / 横条沉浸等）总闸。 */

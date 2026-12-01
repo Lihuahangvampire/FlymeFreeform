@@ -167,6 +167,10 @@ internal fun ControlScreen(
     onStatusScrollSpeedChange: (Int) -> Unit,
     /** @author bomo 通知域：屏蔽系统悬浮横幅。 */
     onHeadsUpSilencedChange: (Boolean) -> Unit,
+    /** @author bomo 通知域：屏蔽范围（全部 / 仅名单）与名单。 */
+    onHeadsUpOnlyListedChange: (Boolean) -> Unit,
+    onHeadsUpSilencePackagesChange: (List<String>) -> Unit,
+    onNavigateToHeadsUpApps: () -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -356,6 +360,8 @@ internal fun ControlScreen(
                             HeadsUpSilenceCard(
                                 state = cardState,
                                 onHeadsUpSilencedChange = onHeadsUpSilencedChange,
+                                onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
+                                onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,
                             )
                         }
                         item(key = "notify_pending") {

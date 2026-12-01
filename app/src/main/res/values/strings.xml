@@ -111,6 +111,14 @@
     <string name="auto_dock_apps_title">选择应用</string>
     <string name="auto_dock_apps_subtitle">勾选后，这些应用上滑回桌面会收成贴边浮标</string>
 
+    <string name="heads_up_scope_title">屏蔽范围</string>
+    <string name="heads_up_scope_summary">全部应用：任何横幅都不弹；指定应用：只压住名单里的那些，其它照常弹。通话通知始终保留横幅。</string>
+    <string name="heads_up_scope_all">全部应用</string>
+    <string name="heads_up_scope_listed">指定应用</string>
+    <string name="heads_up_apps_row">不弹横幅的应用</string>
+    <string name="heads_up_apps_row_summary">只对勾选的应用屏蔽横幅</string>
+    <string name="heads_up_apps_title">选择应用</string>
+
     <string name="radial_apps_screen_title">扇形应用</string>
     <string name="radial_apps_screen_subtitle">按此顺序显示在扇形中，长按拖动调整顺序</string>
     <string name="added_apps_title">已添加</string>

@@ -97,6 +97,12 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 屏蔽悬浮通知（通知域）：关掉系统的横幅裁决。 */
     val headsUpSilenced: Boolean = ModulePreferences.DEFAULT_HEADS_UP_SILENCED,
 
+    /** @author bomo 屏蔽范围：true = 只屏蔽名单里的应用；false = 全部屏蔽。 */
+    val headsUpOnlyListed: Boolean = ModulePreferences.DEFAULT_HEADS_UP_ONLY_LISTED,
+
+    /** @author bomo 只屏蔽的应用名单（包名）；仅 [headsUpOnlyListed] 为 true 时参与判定。 */
+    val headsUpSilencePackages: List<String> = emptyList(),
+
     /** @author bomo 长按迷你窗静音（小窗域）：按窗口静音，窗口真的关掉才恢复。 */
     val miniLongPressMute: Boolean = ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_MUTE,
 
@@ -140,6 +146,20 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 屏蔽悬浮通知是否生效（受通知大类总闸约束）。 */
     val headsUpSilencedActive: Boolean
         get() = categoryNotifyEnabled && headsUpSilenced
+
+    /**
+     * @author bomo 这条通知的横幅该不该被拦。
+     *
+     * 总闸关闭、或切到「只屏蔽名单」但名单为空 → 一律不拦（等于不干预）。
+     * 包名读不出来时按「不拦」处理：名单模式下误拦所有应用，比漏一条更糟。
+     */
+    fun shouldSilenceHeadsUp(packageName: String?): Boolean {
+        if (!headsUpSilencedActive) return false
+        if (!headsUpOnlyListed) return true
+        if (headsUpSilencePackages.isEmpty()) return false
+        if (packageName.isNullOrEmpty()) return false
+        return packageName in headsUpSilencePackages
+    }
 
     /** @author bomo 长按迷你窗静音是否生效（受小窗大类总闸约束）。 */
     val miniLongPressMuteActive: Boolean
@@ -241,6 +261,11 @@ internal data class ModuleSettingsSnapshot(
                 statusScrollExcluded.joinToString(SEPARATOR),
             )
             .putBoolean(ModulePreferences.KEY_HEADS_UP_SILENCED, headsUpSilenced)
+            .putBoolean(ModulePreferences.KEY_HEADS_UP_ONLY_LISTED, headsUpOnlyListed)
+            .putString(
+                ModulePreferences.KEY_HEADS_UP_PACKAGES,
+                headsUpSilencePackages.joinToString(SEPARATOR),
+            )
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE, miniLongPressMute)
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE, miniLongPressPause)
             .putBoolean(ModulePreferences.KEY_AUTO_DOCK_ENABLED, autoDockEnabled)
@@ -664,6 +689,17 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_HEADS_UP_SILENCED,
                         ModulePreferences.DEFAULT_HEADS_UP_SILENCED,
                     ),
+                headsUpOnlyListed =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_HEADS_UP_ONLY_LISTED,
+                        ModulePreferences.DEFAULT_HEADS_UP_ONLY_LISTED,
+                    ),
+                headsUpSilencePackages =
+                    (preferences.getString(ModulePreferences.KEY_HEADS_UP_PACKAGES, "") ?: "")
+                        .split(SEPARATOR)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct(),
                 miniLongPressMute =
                     preferences.getBoolean(
                         ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE,

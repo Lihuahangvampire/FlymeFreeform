@@ -23,6 +23,9 @@ internal enum class AppPage {
     Settings,
     PinnedApps,
     AutoDockApps,
+
+    /** @author bomo 通知域：只屏蔽横幅的应用名单。 */
+    HeadsUpApps,
 }
 
 @Composable

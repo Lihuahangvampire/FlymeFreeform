@@ -530,11 +530,15 @@ internal fun StatusTickerCard(
  *
  * 只关「横幅」这一层：通知照常进通知栏、照常响铃震动，只是不再从顶部弹出来盖住屏幕。
  * 通话类通知保留横幅（见 HeadsUpSilenceHook 的豁免说明）。
+ *
+ * P3-C3 起可切「只屏蔽名单里的应用」：默认仍是全部屏蔽，切到名单后没进名单的一律照常弹。
  */
 @Composable
 internal fun HeadsUpSilenceCard(
     state: FrameworkConnectionState,
     onHeadsUpSilencedChange: (Boolean) -> Unit,
+    onHeadsUpOnlyListedChange: (Boolean) -> Unit,
+    onNavigateToHeadsUpApps: () -> Unit,
 ) {
     CouiRowGroup {
         item {
@@ -546,6 +550,41 @@ internal fun HeadsUpSilenceCard(
                 enabled = state.canChangeSettings,
                 onCheckedChange = onHeadsUpSilencedChange,
             )
+        }
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.Apps,
+                title = stringResource(R.string.heads_up_scope_title),
+                summary = stringResource(R.string.heads_up_scope_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.heads_up_scope_all),
+                        stringResource(R.string.heads_up_scope_listed),
+                    ),
+                selectedIndex = if (state.settings.headsUpOnlyListed) 1 else 0,
+                enabled = state.canChangeSettings && state.settings.headsUpSilenced,
+                onSelectedIndexChange = { index -> onHeadsUpOnlyListedChange(index == 1) },
+            )
+        }
+        if (state.settings.headsUpOnlyListed) {
+            item {
+                CouiArrow(
+                    icon = Icons.Rounded.Notifications,
+                    title = stringResource(R.string.heads_up_apps_row),
+                    summary = stringResource(R.string.heads_up_apps_row_summary),
+                    valueText =
+                        if (state.settings.headsUpSilencePackages.isEmpty()) {
+                            stringResource(R.string.auto_dock_apps_empty)
+                        } else {
+                            stringResource(
+                                R.string.auto_dock_apps_value,
+                                state.settings.headsUpSilencePackages.size,
+                            )
+                        },
+                    onClick = onNavigateToHeadsUpApps,
+                    enabled = state.canChangeSettings,
+                )
+            }
         }
     }
 }
