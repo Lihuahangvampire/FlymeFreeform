@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
+import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
@@ -241,6 +242,22 @@ internal class FrameworkConnectionRepository(
 
     fun setPauseInGameMode(enabled: Boolean) =
         updateSettings { it.copy(pauseInGameMode = enabled) }
+
+    /**
+     * @author bomo 四大类总闸（三级门禁第二级）。
+     *
+     * 关掉一个大类会撤掉该类全部 Hook 与输入通道；这里只负责持久化，
+     * 由 `ConfigSnapshotCodec` 广播后 system_server 侧重新 `applySettings` 完成撤钩。
+     */
+    fun setCategoryEnabled(category: ModuleCategory, enabled: Boolean) =
+        updateSettings {
+            when (category) {
+                ModuleCategory.Radial -> it.copy(categoryRadialEnabled = enabled)
+                ModuleCategory.Zoom -> it.copy(categoryZoomEnabled = enabled)
+                ModuleCategory.Notify -> it.copy(categoryNotifyEnabled = enabled)
+                ModuleCategory.System -> it.copy(categorySystemEnabled = enabled)
+            }
+        }
 
     /** 写入内圈固定应用（独立的第二圈，上限 MAX_INNER_APPS）。 */
     fun setInnerPinnedComponents(components: List<ComponentName>) =

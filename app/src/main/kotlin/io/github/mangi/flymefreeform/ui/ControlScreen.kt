@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
@@ -84,6 +85,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.TriggerShape
@@ -149,6 +151,8 @@ internal fun ControlScreen(
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
     onPauseInGameModeChange: (Boolean) -> Unit,
+    /** @author bomo 功能大类总闸变更（三级门禁第二级；关即撤钩）。 */
+    onCategoryEnabledChange: (ModuleCategory, Boolean) -> Unit,
     onRequestScopes: () -> Unit,
     onNavigateToPinnedApps: () -> Unit,
 ) {
@@ -272,6 +276,9 @@ internal fun ControlScreen(
                             }
                         }
                         else -> {
+                            item(key = "category_master") {
+                                CategoryMasterCard(state, onCategoryEnabledChange)
+                            }
                             item(key = "runtime") { RuntimeCard(state, onRequestScopes) }
                             item(key = "environment") {
                                 EnvironmentCard(
@@ -296,6 +303,52 @@ internal fun ControlScreen(
                 rightEnabled = state.settings.rightCornerEnabled,
             )
         }
+    }
+}
+
+@Composable
+private fun CategoryMasterCard(
+    state: FrameworkConnectionState,
+    onCategoryEnabledChange: (ModuleCategory, Boolean) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        BasicComponent(
+            title = stringResource(R.string.category_master_title),
+            summary = stringResource(R.string.category_master_summary),
+            startAction = { PreferenceIcon(Icons.Rounded.Category, state.canChangeSettings) },
+        )
+        SwitchPreference(
+            checked = state.settings.categoryRadialEnabled,
+            onCheckedChange = { onCategoryEnabledChange(ModuleCategory.Radial, it) },
+            title = stringResource(R.string.category_radial_title),
+            summary = stringResource(R.string.category_radial_summary),
+            enabled = state.canChangeSettings,
+            startAction = { PreferenceIcon(Icons.Rounded.Apps, state.canChangeSettings) },
+        )
+        SwitchPreference(
+            checked = state.settings.categoryZoomEnabled,
+            onCheckedChange = { onCategoryEnabledChange(ModuleCategory.Zoom, it) },
+            title = stringResource(R.string.category_zoom_title),
+            summary = stringResource(R.string.category_zoom_summary),
+            enabled = state.canChangeSettings,
+            startAction = { PreferenceIcon(Icons.Rounded.Layers, state.canChangeSettings) },
+        )
+        SwitchPreference(
+            checked = state.settings.categoryNotifyEnabled,
+            onCheckedChange = { onCategoryEnabledChange(ModuleCategory.Notify, it) },
+            title = stringResource(R.string.category_notify_title),
+            summary = stringResource(R.string.category_notify_summary),
+            enabled = state.canChangeSettings,
+            startAction = { PreferenceIcon(Icons.Rounded.Notifications, state.canChangeSettings) },
+        )
+        SwitchPreference(
+            checked = state.settings.categorySystemEnabled,
+            onCheckedChange = { onCategoryEnabledChange(ModuleCategory.System, it) },
+            title = stringResource(R.string.category_system_title),
+            summary = stringResource(R.string.category_system_summary),
+            enabled = state.canChangeSettings,
+            startAction = { PreferenceIcon(Icons.Rounded.TouchApp, state.canChangeSettings) },
+        )
     }
 }
 

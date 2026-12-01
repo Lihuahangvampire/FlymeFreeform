@@ -32,6 +32,29 @@ internal class ColorOsFreeformLauncher(
         }
     }
 
+    /**
+     * @author bomo 小窗大类总闸关闭时的退化路径：普通全屏启动。
+     *
+     * 用户点了图标就应当有反馈，所以不吞点击、只是不带小窗参数启动，
+     * 等价于「这个模块不插手窗口形态」。
+     */
+    fun launchFullscreen(component: ComponentName): FreeformLaunchResult {
+        if (!isLaunchable(component)) return FreeformLaunchResult.TargetUnavailable
+        val intent =
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            context.startActivity(intent)
+            FreeformLaunchResult.Started
+        } catch (exception: SecurityException) {
+            FreeformLaunchResult.Failed("FULLSCREEN_LAUNCH_SECURITY_REJECTED", exception)
+        } catch (exception: RuntimeException) {
+            FreeformLaunchResult.Failed("FULLSCREEN_LAUNCH_START_FAILED", exception)
+        }
+    }
+
     private fun isLaunchable(component: ComponentName): Boolean =
         try {
             context.packageManager

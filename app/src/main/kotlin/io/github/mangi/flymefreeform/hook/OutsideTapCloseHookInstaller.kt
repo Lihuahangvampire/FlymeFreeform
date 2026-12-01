@@ -218,7 +218,7 @@ internal class OutsideTapCloseHookInstaller(
                     onFailure("OUTSIDE_TAP_REGION_REFRESH_FAILED", exception)
                 }
             }
-            if (!environmentAllowed() || !settings.enabled || settings.outsideTapCloseMode == OutsideTapCloseMode.Disabled) {
+            if (!environmentAllowed() || !settings.enabled || settings.effectiveOutsideTapCloseMode == OutsideTapCloseMode.Disabled) {
                 synchronized(protectedTasks) { protectedTasks.clear() }
             }
         }
@@ -232,7 +232,7 @@ internal class OutsideTapCloseHookInstaller(
             val task = captionTaskField.get(caption) ?: return clearProtection(caption)
             val controller = captionControllerField.get(caption) ?: return clearProtection(caption)
             val mode =
-                if (settings.enabled && environmentAllowed()) settings.outsideTapCloseMode
+                if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapCloseMode
                 else OutsideTapCloseMode.Disabled
             if (
                 mode == OutsideTapCloseMode.Disabled ||
@@ -373,7 +373,7 @@ internal class OutsideTapCloseHookInstaller(
             synchronized(engines) {
                 val engine = engines.getOrPut(listener) { OutsideTapGestureEngine() }
                 val mode =
-                    if (settings.enabled && environmentAllowed()) settings.outsideTapCloseMode
+                    if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapCloseMode
                     else OutsideTapCloseMode.Disabled
                 engine.updateMode(mode)
                 if (mode == OutsideTapCloseMode.Disabled) return@synchronized null

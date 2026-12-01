@@ -99,6 +99,20 @@ internal object ModulePreferences {
 
     const val DEFAULT_ENABLED = false
     const val DEFAULT_CORNER_ENABLED = true
+
+    /**
+     * @author bomo 四大类总闸的键与默认值。
+     *
+     * 三级门禁：模块总闸 [KEY_MODULE_ENABLED] → 大类总闸（下面四个）→ 各功能开关。
+     * 大类关闭必须是「撤钩」而不是「判定为 false」：否则信号器照样吞触摸、monitor 通道照样
+     * 占着输入流、overlay 残留一层吃触摸的透明窗口。默认全开，保证升级后功能不凭空消失。
+     */
+    const val KEY_CATEGORY_RADIAL_ENABLED = "category_radial_enabled_v1"
+    const val KEY_CATEGORY_ZOOM_ENABLED = "category_zoom_enabled_v1"
+    const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
+    const val KEY_CATEGORY_SYSTEM_ENABLED = "category_system_enabled_v1"
+    const val DEFAULT_CATEGORY_ENABLED = true
+
     const val DEFAULT_CORNER_TRIGGER_RANGE_DP = 84
     val DEFAULT_OUTSIDE_TAP_CLOSE_MODE = OutsideTapCloseMode.SingleTap
     const val DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED = true

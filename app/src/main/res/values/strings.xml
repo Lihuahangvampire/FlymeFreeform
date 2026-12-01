@@ -131,4 +131,15 @@
     <string name="pause_in_landscape_summary">横屏时暂停模块增强，恢复竖屏后自动启用</string>
     <string name="pause_in_game_mode_title">游戏模式时暂停</string>
     <string name="pause_in_game_mode_summary">系统进入游戏模式时暂停模块增强，退出后自动启用</string>
+    <!-- @author bomo 三级门禁第二级：功能大类总闸 -->
+    <string name="category_master_title">功能大类</string>
+    <string name="category_master_summary">关掉一个类会撤掉它全部 Hook 与输入通道，不留空转监听</string>
+    <string name="category_radial_title">呼出菜单</string>
+    <string name="category_radial_summary">角落热区、扇形手势、扇形浮层与「更多」面板</string>
+    <string name="category_zoom_title">小窗</string>
+    <string name="category_zoom_summary">小窗启动协议、窗口手势与最近小窗；关闭后点击只做普通全屏启动</string>
+    <string name="category_notify_title">通知</string>
+    <string name="category_notify_summary">通知相关增强（当前占位，无子功能）</string>
+    <string name="category_system_title">系统增强</string>
+    <string name="category_system_summary">点窗外关闭、手柄上滑收起等对系统窗口行为的干预</string>
 </resources>

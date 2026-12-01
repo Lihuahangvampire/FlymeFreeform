@@ -50,7 +50,7 @@ internal class HandleSwipeUpHookInstaller(
                     val originalResult = chain.proceed()
                     val originalMode = (originalResult as? Number)?.toInt() ?: return@intercept originalResult
                     val settings = configuration.snapshot
-                    if (!environment.isModuleAllowed() || !settings.handleSwipeUpToMiniEnabled) {
+                    if (!environment.isModuleAllowed() || !settings.effectiveSwipeUpToMiniEnabled) {
                         return@intercept originalResult
                     }
                     val actionFlag = (chain.getArg(1) as? Number)?.toInt() ?: return@intercept originalResult

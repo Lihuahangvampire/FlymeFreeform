@@ -50,6 +50,67 @@ class ModuleSettingsSnapshotTest {
         assertFalse(restored.handleSwipeUpToMiniEnabled)
     }
 
+    /** @author bomo 三级门禁第二级：大类总闸默认全开，且写入 / 读回不变形。 */
+    @Test
+    fun categoryGatesDefaultOnAndSurviveRoundTrip() {
+        val defaults = ModuleSettingsSnapshot.readFrom(InMemoryPreferences())
+        assertTrue(defaults.categoryRadialEnabled)
+        assertTrue(defaults.categoryZoomEnabled)
+        assertTrue(defaults.categoryNotifyEnabled)
+        assertTrue(defaults.categorySystemEnabled)
+
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(categoryZoomEnabled = false).writeTo(preferences.edit()).commit()
+
+        val restored = ModuleSettingsSnapshot.readFrom(preferences)
+        assertFalse(restored.categoryZoomEnabled)
+        assertTrue(restored.categoryRadialEnabled)
+        assertTrue(restored.categoryNotifyEnabled)
+        assertTrue(restored.categorySystemEnabled)
+    }
+
+    /** @author bomo 老版本没有大类键：呼出菜单由两侧角区开关推导，系统增强由两个子开关推导。 */
+    @Test
+    fun legacyPreferencesDeriveCategoryGatesFromChildSwitches() {
+        val bothCornersOff =
+            InMemoryPreferences(
+                ModulePreferences.KEY_LEFT_CORNER_ENABLED to false,
+                ModulePreferences.KEY_RIGHT_CORNER_ENABLED to false,
+            )
+        assertFalse(ModuleSettingsSnapshot.readFrom(bothCornersOff).categoryRadialEnabled)
+
+        val leftCornerOn =
+            InMemoryPreferences(ModulePreferences.KEY_LEFT_CORNER_ENABLED to true)
+        assertTrue(ModuleSettingsSnapshot.readFrom(leftCornerOn).categoryRadialEnabled)
+
+        val systemFeaturesOff = InMemoryPreferences()
+        ModuleSettingsSnapshot(
+            outsideTapCloseMode = OutsideTapCloseMode.Disabled,
+            handleSwipeUpToMiniEnabled = false,
+        ).writeTo(systemFeaturesOff.edit()).commit()
+        for (key in RETIRED_CATEGORY_KEYS) {
+            systemFeaturesOff.edit().remove(key).commit()
+        }
+        assertFalse(ModuleSettingsSnapshot.readFrom(systemFeaturesOff).categorySystemEnabled)
+    }
+
+    /** @author bomo 系统增强大类关闭后，子开关的「生效值」必须整体失效，而不是各命令自行判断。 */
+    @Test
+    fun systemCategoryGateDisablesChildFeatures() {
+        val on =
+            ModuleSettingsSnapshot(
+                outsideTapCloseMode = OutsideTapCloseMode.DoubleTap,
+                handleSwipeUpToMiniEnabled = true,
+                categorySystemEnabled = true,
+            )
+        assertEquals(OutsideTapCloseMode.DoubleTap, on.effectiveOutsideTapCloseMode)
+        assertTrue(on.effectiveSwipeUpToMiniEnabled)
+
+        val off = on.copy(categorySystemEnabled = false)
+        assertEquals(OutsideTapCloseMode.Disabled, off.effectiveOutsideTapCloseMode)
+        assertFalse(off.effectiveSwipeUpToMiniEnabled)
+    }
+
     @Test
     fun pauseSwitchesRoundTripIndependently() {
         for (landscape in listOf(false, true)) {
@@ -235,6 +296,14 @@ class ModuleSettingsSnapshotTest {
         assertEquals(80, ModuleSettingsSnapshot().panelScalePercent)
     }
 }
+
+private val RETIRED_CATEGORY_KEYS =
+    listOf(
+        ModulePreferences.KEY_CATEGORY_RADIAL_ENABLED,
+        ModulePreferences.KEY_CATEGORY_ZOOM_ENABLED,
+        ModulePreferences.KEY_CATEGORY_NOTIFY_ENABLED,
+        ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED,
+    )
 
 private class InMemoryPreferences(vararg initialValues: Pair<String, Any>) : SharedPreferences {
     private val values = linkedMapOf(*initialValues)

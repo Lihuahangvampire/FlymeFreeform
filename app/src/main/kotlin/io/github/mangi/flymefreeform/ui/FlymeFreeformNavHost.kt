@@ -10,6 +10,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
+import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
@@ -62,6 +63,8 @@ internal fun FlymeFreeformNavHost(
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
     onPauseInGameModeChange: (Boolean) -> Unit,
+    /** @author bomo 功能大类总闸变更（三级门禁第二级）。 */
+    onCategoryEnabledChange: (ModuleCategory, Boolean) -> Unit,
     onRequestScopes: () -> Unit,
     onPinnedComponentsChange: (List<ComponentName>) -> Unit,
     onInnerPinnedComponentsChange: (List<ComponentName>) -> Unit,
@@ -114,6 +117,7 @@ internal fun FlymeFreeformNavHost(
                         onFillOuterWithRecentChange = onFillOuterWithRecentChange,
                         onPauseInLandscapeChange = onPauseInLandscapeChange,
                         onPauseInGameModeChange = onPauseInGameModeChange,
+                        onCategoryEnabledChange = onCategoryEnabledChange,
                         onRequestScopes = onRequestScopes,
                         onNavigateToPinnedApps = navigateToPinnedApps,
                     )

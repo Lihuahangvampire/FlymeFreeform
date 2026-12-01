@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
                     onFillOuterWithRecentChange = repository::setFillOuterWithRecent,
                     onPauseInLandscapeChange = repository::setPauseInLandscape,
                     onPauseInGameModeChange = repository::setPauseInGameMode,
+                    onCategoryEnabledChange = repository::setCategoryEnabled,
                     onRequestScopes = repository::requestMissingScopes,
                     onPinnedComponentsChange = repository::setPinnedComponents,
                     onInnerPinnedComponentsChange = repository::setInnerPinnedComponents,

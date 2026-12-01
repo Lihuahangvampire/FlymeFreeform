@@ -181,7 +181,12 @@ internal class ColorOsFreeformCoordinator(
             settings.pinsSaved != lastSettings.pinsSaved ||
                 settings.pinnedComponents != lastSettings.pinnedComponents
         lastSettings = settings
-        if (environmentState.isGestureAllowed(refreshKeyguard = true) && (settings.leftCornerEnabled || settings.rightCornerEnabled)) {
+        // @author bomo 三级门禁第二级：呼出菜单大类关闭时整条链路撤销（撤钩 + 撤窗 + 取消手势），
+        // 而不是留一个「判定为 false」的空转监听器继续占输入流。
+        if (environmentState.isGestureAllowed(refreshKeyguard = true) &&
+            settings.categoryRadialEnabled &&
+            (settings.leftCornerEnabled || settings.rightCornerEnabled)
+        ) {
             val resuming = !pointerRegistered
             registerPointerListener()
             if (resuming || selectionChanged || !catalogSnapshot.matches(settings) || catalogSnapshot.radialApps.isEmpty()) {
@@ -262,6 +267,8 @@ internal class ColorOsFreeformCoordinator(
         if (!pointerRegistered) return false
         val settings = lastSettings
         if (!settings.enabled) return false
+        // 呼出菜单大类关闭后，热区口径必须认为「没有角区」，抑制侧才不会继续吞边缘滑动。
+        if (!settings.categoryRadialEnabled) return false
         if (!settings.leftCornerEnabled && !settings.rightCornerEnabled) return false
         if (!environmentState.isGestureAllowed()) return false
         val metrics = context.resources.displayMetrics
@@ -598,12 +605,22 @@ internal class ColorOsFreeformCoordinator(
             }
             return
         }
-        when (val result = launcher.launch(entry.component)) {
-            FreeformLaunchResult.Started -> publishRecentFreeform(entry.component)
+        // @author bomo 三级门禁第二级：小窗大类关闭 → 不建小窗、不写「最近小窗」，
+        // 只做一次普通全屏启动，保证点击仍有反馈。
+        val zoomEnabled = lastSettings.categoryZoomEnabled
+        if (!zoomEnabled) {
+            logger(Log.INFO, "ZOOM_CATEGORY_OFF_FULLSCREEN ${entry.component.className}", null)
+        }
+        val launchResult =
+            if (zoomEnabled) launcher.launch(entry.component)
+            else launcher.launchFullscreen(entry.component)
+        when (launchResult) {
+            FreeformLaunchResult.Started ->
+                if (zoomEnabled) publishRecentFreeform(entry.component)
             FreeformLaunchResult.TargetUnavailable ->
                 logger(Log.WARN, "FREEFORM_LAUNCH_TARGET_UNAVAILABLE", null)
             is FreeformLaunchResult.Failed ->
-                logger(Log.WARN, result.diagnosticCode, result.cause)
+                logger(Log.WARN, launchResult.diagnosticCode, launchResult.cause)
         }
     }
 

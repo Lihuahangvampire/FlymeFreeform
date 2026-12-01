@@ -52,9 +52,33 @@ internal data class ModuleSettingsSnapshot(
     val innerSpinDepthEffect: Boolean = ModulePreferences.DEFAULT_INNER_SPIN_DEPTH_EFFECT,
     /** @author bomo 悬停消失超时（毫秒；0 = 不自动消失）。 */
     val hoverDismissTimeoutMs: Int = ModulePreferences.DEFAULT_HOVER_DISMISS_TIMEOUT_MS,
+
+    /*
+     * @author bomo 四大类总闸（三级门禁的第二级）。
+     *
+     * 关闭一个类 = 该类涉及的 Hook / 输入通道 / 窗口全部撤销，而不是在判定里短路：
+     * 只在判定里返回 false，会留下仍在吞触摸的信号器和空转的 monitor 通道。
+     */
+    val categoryRadialEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
+    val categoryZoomEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
+    val categoryNotifyEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
+    val categorySystemEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
+
+    /**
+     * @author bomo 「点窗外关闭小窗」的**生效**模式。
+     *
+     * 大类（系统增强）总闸关闭时按 [OutsideTapCloseMode.Disabled] 处理，
+     * 让 hook 侧走「不写触摸区」的分支，等于不干预原厂行为。
+     */
+    val effectiveOutsideTapCloseMode: OutsideTapCloseMode
+        get() = if (categorySystemEnabled) outsideTapCloseMode else OutsideTapCloseMode.Disabled
+
+    /** @author bomo 「把手柄上滑收起为小窗」是否生效（受系统增强大类总闸约束）。 */
+    val effectiveSwipeUpToMiniEnabled: Boolean
+        get() = categorySystemEnabled && handleSwipeUpToMiniEnabled
 
     fun writeTo(editor: SharedPreferences.Editor): SharedPreferences.Editor {
         editor
@@ -63,6 +87,10 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_RIGHT_CORNER_ENABLED, rightCornerEnabled)
             .putBoolean(ModulePreferences.KEY_PAUSE_IN_LANDSCAPE, pauseInLandscape)
             .putBoolean(ModulePreferences.KEY_PAUSE_IN_GAME_MODE, pauseInGameMode)
+            .putBoolean(ModulePreferences.KEY_CATEGORY_RADIAL_ENABLED, categoryRadialEnabled)
+            .putBoolean(ModulePreferences.KEY_CATEGORY_ZOOM_ENABLED, categoryZoomEnabled)
+            .putBoolean(ModulePreferences.KEY_CATEGORY_NOTIFY_ENABLED, categoryNotifyEnabled)
+            .putBoolean(ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED, categorySystemEnabled)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -311,6 +339,23 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.DEFAULT_HOVER_DISMISS_TIMEOUT_MS,
                     ),
                 )
+            // @author bomo 大类总闸的升级推导：老版本没有这四个键，
+            // 直接取默认 true 会让「用户其实只开了某一子项」的大类被强行打开，
+            // 直接取 false 又会把正在用的功能整块关掉。所以「键不存在」时按子项推导。
+            fun categoryFlag(key: String, derive: () -> Boolean): Boolean =
+                if (preferences.contains(key)) preferences.getBoolean(key, true) else derive()
+            val categoryRadialEnabled =
+                categoryFlag(ModulePreferences.KEY_CATEGORY_RADIAL_ENABLED) {
+                    leftEnabled || rightEnabled
+                }
+            val categoryZoomEnabled =
+                categoryFlag(ModulePreferences.KEY_CATEGORY_ZOOM_ENABLED) { true }
+            val categoryNotifyEnabled =
+                categoryFlag(ModulePreferences.KEY_CATEGORY_NOTIFY_ENABLED) { true }
+            val categorySystemEnabled =
+                categoryFlag(ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED) {
+                    handleSwipeUpToMiniEnabled || outsideTapCloseMode != OutsideTapCloseMode.Disabled
+                }
             val pinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_PINS)
             val innerPinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_INNER_PINS)
             val pins =
@@ -364,6 +409,10 @@ internal data class ModuleSettingsSnapshot(
                 innerSpinDampingPercent = innerSpinDampingPercent,
                 innerSpinDepthEffect = innerSpinDepthEffect,
                 hoverDismissTimeoutMs = hoverDismissTimeoutMs,
+                categoryRadialEnabled = categoryRadialEnabled,
+                categoryZoomEnabled = categoryZoomEnabled,
+                categoryNotifyEnabled = categoryNotifyEnabled,
+                categorySystemEnabled = categorySystemEnabled,
             )
         }
 
