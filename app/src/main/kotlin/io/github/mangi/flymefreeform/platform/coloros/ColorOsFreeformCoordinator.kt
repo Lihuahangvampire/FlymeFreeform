@@ -32,6 +32,7 @@ import io.github.mangi.flymefreeform.gesture.GestureAction
 import io.github.mangi.flymefreeform.hook.CornerSuppressionProbe
 import io.github.mangi.flymefreeform.hook.ModuleEnvironmentState
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
+import io.github.mangi.flymefreeform.hook.zoom.MiniWindowMute
 import io.github.mangi.flymefreeform.window.CornerRadialOverlayView
 import java.lang.reflect.Proxy
 import java.util.concurrent.ArrayBlockingQueue
@@ -63,6 +64,12 @@ internal class ColorOsFreeformCoordinator(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val launcher = ColorOsFreeformLauncher(context)
     private val sidebar = ColorOsSidebarClient(context, handler, logger)
+
+    /**
+     * @author bomo 长按迷你窗静音：走同一条指针流（浮动窗口手势），与角区手势共用输入但互不影响。
+     * 在 [start] 里创建：构造期拿不到已初始化的控制器状态，且 `packageManager` 首次访问开销大。
+     */
+    private var miniWindowMute: MiniWindowMute? = null
     @Volatile
     private var latestToolCatalog: String? = null
 
@@ -145,6 +152,14 @@ internal class ColorOsFreeformCoordinator(
         CornerSuppressionProbe.bind(::isCornerHotZoneHit)
         handler.post {
             recentFreeformEntries.addAll(configuration.readRecentFreeform())
+            miniWindowMute = MiniWindowMute(
+                context = context,
+                controller = controller,
+                configuration = configuration,
+                classLoader = classLoader,
+                handler = handler,
+                logger = logger,
+            )
             registerToolRequestReceiver()
             registerConfigPushReceiver()
             // 开机主动拉目录：Settings 副本不再依赖"用户先开一次面板"。
@@ -181,15 +196,24 @@ internal class ColorOsFreeformCoordinator(
             settings.pinsSaved != lastSettings.pinsSaved ||
                 settings.pinnedComponents != lastSettings.pinnedComponents
         lastSettings = settings
+        // @author bomo 长按静音被关掉（或模块整体停用 / 小窗大类关闸）时，把还静着的应用放回去：
+        // per-uid 增益留在 AudioService 里不会自己恢复，不回收就是「这个应用永久没声音」。
+        if (!settings.enabled || !settings.miniLongPressMuteActive) miniWindowMute?.releaseAll()
         // @author bomo 三级门禁第二级：呼出菜单大类关闭时整条链路撤销（撤钩 + 撤窗 + 取消手势），
         // 而不是留一个「判定为 false」的空转监听器继续占输入流。
-        if (environmentState.isGestureAllowed(refreshKeyguard = true) &&
-            settings.categoryRadialEnabled &&
-            (settings.leftCornerEnabled || settings.rightCornerEnabled)
-        ) {
+        val radialActive =
+            environmentState.isGestureAllowed(refreshKeyguard = true) &&
+                settings.categoryRadialEnabled &&
+                (settings.leftCornerEnabled || settings.rightCornerEnabled)
+        // @author bomo 指针流是两条功能共用的：长按静音（小窗域）不依赖菜单大类，只要它开着，
+        // 监听器就得留着；角区手势自己在 handlePointerEvent 里按大类总闸再判一次。
+        val muteActive = settings.enabled && settings.miniLongPressMuteActive
+        if (radialActive || muteActive) {
             val resuming = !pointerRegistered
             registerPointerListener()
-            if (resuming || selectionChanged || !catalogSnapshot.matches(settings) || catalogSnapshot.radialApps.isEmpty()) {
+            if (radialActive &&
+                (resuming || selectionChanged || !catalogSnapshot.matches(settings) || catalogSnapshot.radialApps.isEmpty())
+            ) {
                 appCatalog.refresh(settings, reloadApps = resuming || selectionChanged || catalogSnapshot.radialApps.isEmpty())
             }
         } else {
@@ -370,7 +394,16 @@ internal class ColorOsFreeformCoordinator(
 
     private fun handlePointerEvent(event: MotionEvent) {
         if (morePanelActive) return
+        // @author bomo 浮动窗口手势（长按迷你窗静音）：与角区手势共用一条指针流，先看它。
+        // 它自己按「模块 + 小窗大类 + 开关」判定，不受角区门禁影响；命中过就继续往下走，
+        // 系统那一侧本来也不会再收到这段长按（窗口在浮动形态里，点击由系统自己的触摸区处理）。
+        if (miniWindowMute?.onEvent(event) == true) return
         val settings = lastSettings
+        // @author bomo 菜单大类关闸时角区链路整条不工作（监听器可能因为长按静音还留着）。
+        if (!settings.categoryRadialEnabled) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) cancelActiveGesture()
+            return
+        }
         if (!pointerRegistered || !environmentState.isGestureAllowed()) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 logger(Log.WARN, "POINTER_DROP_ENV_reg=$pointerRegistered " + environmentState.diagSnapshot(), null)

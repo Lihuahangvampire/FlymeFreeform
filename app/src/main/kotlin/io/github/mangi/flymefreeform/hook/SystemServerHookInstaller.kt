@@ -8,6 +8,7 @@ import io.github.mangi.flymefreeform.hook.zoom.EdgeDragFullScreenHook
 import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomLandscapeSideHook
+import io.github.mangi.flymefreeform.hook.zoom.WindowMuteHookInstaller
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsFreeformCoordinator
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -43,6 +44,10 @@ internal class SystemServerHookInstaller(
         ZoomLandscapeSideHook(module, configuration).install(classLoader)
         // @author bomo 贴边浮标个数：getter 改返回值 + 加浮标入口改缓存字段，两条路任一生效。
         FloatHandleLimitHook(module, configuration).install(classLoader)
+        // @author bomo 长按静音的回收事件源：任务被移除 / 浮动退场各投一次。
+        WindowMuteHookInstaller(module) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }.install(classLoader)
         try {
             val controllerClass = classLoader.loadClass(FLEXIBLE_TASK_CONTROLLER_CLASS)
             val systemReady = controllerClass.getDeclaredMethod("systemReady", Boolean::class.javaPrimitiveType)

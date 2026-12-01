@@ -162,6 +162,16 @@ internal object ModulePreferences {
     const val MAX_FLOAT_HANDLE_MAX = 6
 
     /**
+     * @author bomo 长按迷你窗静音（P3-D1）：长按迷你窗把该窗口的声音按应用静音，再长按恢复。
+     *
+     * 只认**迷你窗**：长按普通小窗是系统自己的「缩成迷你窗」手势，在同一段长按里静音
+     * 会让用户每次想缩小窗口都把应用弄成静音。默认关：它改的是整应用的播放音量，
+     * 属于「用户不主动开就不该发生」的那一类。
+     */
+    const val KEY_ZOOM_MIN_LONG_PRESS_MUTE = "zoom_mini_long_press_mute_v1"
+    const val DEFAULT_ZOOM_MIN_LONG_PRESS_MUTE = false
+
+    /**
      * @author bomo 状态栏滚动通知（P3-C1）：新通知的「应用·标题 正文」占用状态栏时钟位置滚一遍。
      *
      * 与气泡不同，这一项**不设应用白名单**：默认对全部应用生效，用户只在过滤名单里挑掉不想要的。

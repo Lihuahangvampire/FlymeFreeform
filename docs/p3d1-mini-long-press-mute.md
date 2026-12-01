@@ -1,0 +1,78 @@
+# P3-D1 长按迷你窗静音（小窗域）
+
+按住一个**迷你**小窗约半秒，把这个应用的声音关掉，再长按一次恢复。
+这一批只做静音本身，不含「自动贴边 / 挂机不暂停」（那两个需要应用名单选择器，另批）。
+
+## 1. 行为边界
+
+- 只认迷你窗。长按**普通**小窗是系统自己的「缩成迷你窗」手势，如果同一段长按顺手静音，
+  用户每次想把窗口缩小都会把应用弄成静音——所以形态必须在按下那一刻就锁定。
+- 迷你窗、由它点开成的普通小窗、由它收成的贴边浮标，继续静音：静音跟着**窗口**走。
+- 窗口真的没了（退到后台、划掉任务、被杀）→ 自动恢复，不需要用户记得再长按一次。
+- 开关默认关。它改的是整应用的播放增益，属于「用户不主动开就不该发生」的那一类。
+- 受小窗大类总闸约束；关掉开关 / 关掉小窗大类 / 停用模块时，把还静着的应用全部放回去。
+
+## 2. 实现要点
+
+判定（`hook/zoom/MiniWindowMute.kt`）：
+
+1. `FlexibleTaskController#getTopZoomTask()` 拿当前浮动窗口；
+2. 触摸点必须落在 `getFlexibleTaskVisibleBounds(task)` 里——迷你窗是缩放后的窗口，
+   task 的 bounds 仍是整块显示区域，按它判会让「在迷你窗外面长按」也算命中；
+3. 形态按三级判据：`isTaskInFlexibleState(task, MINI=2)` → `Task.mFlexibleTaskZoomState == 2`
+   →（两条判据都读不到时）按可见宽高均小于屏幕 55% 兜底；
+4. 持续超过系统长按阈值、位移不超过 40px。
+
+执行：`AudioService.mPlaybackMonitor.mPamExt.setVolumeForUid(volume, uid, packageName, true)`，
+依次在 `mPamExt` 与 monitor 上找同名 4 参方法。静音写 0f，恢复写 1f，按 uid 生效，
+只影响这一个应用，不动系统音量、不动铃声。
+
+回收（`hook/zoom/WindowMuteHookInstaller.kt` + `WindowMuteEvents`）：
+
+- `Task#removeImmediately`（0 参 / 1 参）与 `Task#removeIfPossible`：任务移除，立即恢复；
+- `FlexibleTaskController#exitFlexibleTaskWindowInnerLocked(strategy)`：所有浮动退场都走这里。
+  退场当时分不出「关掉」还是「收成浮标」，所以只投「退场了」，900ms 后问系统
+  `FloatHandleController.getInstance().isInFloatingList(taskId)`：还在浮标列表就继续静音，
+  不在就恢复。**不能靠策略类名判方向**：ColorOS 17 收贴边时交来的类不是浮动策略类。
+
+触点来源复用了角区手势那条指针流（`ColorOsFreeformCoordinator#handlePointerEvent` 最前面），
+所以菜单大类关闸时监听器必须留着——为此把 `registerPointerListener()` 的条件改成
+「呼出菜单可用 **或** 长按静音可用」，角区链路自己在后面按 `categoryRadialEnabled` 再判一次。
+
+## 3. 真机验证（PKJ110 / ColorOS 17）
+
+已确认：
+
+- 钩子安装：`WINDOW_MUTE_HOOKS_INSTALLED_rm3_exit1`（三个移除入口 + 退场入口全部挂上）。
+- 触点送达 + 形态判定 + 包名/任务号解析：
+  `MINI_LONG_PRESS_NOT_MINI_apifalse_zoom1_vb1164x2069_tb1440x2560_task85_com.google.android.gm`
+  ——普通小窗上长按被正确拒绝（`zoom1` = ORDINARY），`vb` 是可见矩形、`tb` 是 task 矩形，
+  两者不等，说明可见矩形这一层确实生效；`apifalse` 说明 `isTaskInFlexibleState` 读得到。
+
+未亲测到底：**迷你窗上的静音与恢复**。本轮用 adb 合成手势没能稳定把窗口压成迷你窗
+（快速上滑手柄、拖角缩放两种方式都没在合成事件下生效，需要真实手指的按下坐标系），
+所以这一段留给用户实测一次——开关打开后长按一个迷你窗，日志应出现
+`MINI_LONG_PRESS_ARMED_api*_zoom2_*` 与 `MINI_LONG_PRESS_MUTE_<包名>`；再长按出现
+`MINI_LONG_PRESS_UNMUTE_<包名>`；把窗口划掉应出现 `MINI_LONG_PRESS_AUTO_UNMUTE_<包名>`。
+
+证据图：`docs/evidence/p3.7-mute-card.png`（设置卡，默认关）、
+`docs/evidence/p3.7-mute-zoom-window.png`（测试用的普通小窗）。
+
+## 4. 诊断日志
+
+| 日志 | 含义 |
+| --- | --- |
+| `WINDOW_MUTE_HOOKS_INSTALLED_rm<n>_exit<0/1>` | 移除入口挂上几个、退场入口是否挂上 |
+| `MINI_LONG_PRESS_ARMED_api.._zoom2_vb.._tb..` | 按下即锁定为迷你窗，等长按阈值 |
+| `MINI_LONG_PRESS_NOT_MINI_..`（每个窗口一次） | 按在普通小窗上，按设计不响应 |
+| `MINI_LONG_PRESS_MUTE_<包名>` / `UNMUTE_<包名>` | 静音 / 手动恢复成功 |
+| `MINI_LONG_PRESS_AUTO_UNMUTE_<包名>` | 窗口关闭后自动恢复 |
+| `MINI_LONG_PRESS_NO_TASK_ID_<包名>` | 拿不到任务号，放弃静音（宁可不动，也不留永久静音） |
+| `MINI_LONG_PRESS_MUTE_UNAVAILABLE_<包名>` | 反射没找到 `setVolumeForUid` |
+
+## 5. 踩坑
+
+- 拿不到任务号时**不静音**：静音靠「窗口没了」的事件回收，没有任务号就没法回收，
+  留一个永久静音比不生效糟糕得多。
+- 退场事件必须延迟复核浮标列表，否则「收成贴边」会被当成「关掉」而提前恢复音量。
+- 恢复失败要把台账留着，等关功能 / 停模块时的 `releaseAll()` 再试，不能一删了之。

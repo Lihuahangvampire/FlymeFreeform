@@ -62,6 +62,19 @@ internal object OemReflect {
         }.getOrNull()
     }
 
+    /** 调任意参数个数的方法（按参数个数定位）；匹配不到或参数类型不符都返回 null。 */
+    fun call(target: Any?, name: String, vararg arguments: Any?): Any? {
+        if (target == null) return null
+        return runCatching {
+            method(target.javaClass, name, arguments.size)
+                ?.apply { isAccessible = true }
+                ?.invoke(target, *arguments)
+        }.getOrNull()
+    }
+
+    /** 读 int 字段，含父类链；用于 `mTaskId` 这类跨版本位置会变的字段。 */
+    fun taskIdOf(instance: Any?): Int = readField(instance, "mTaskId") as? Int ?: -1
+
     private fun field(target: Class<*>, name: String): Field? {
         val key = target.name + "#" + name
         return fieldCache.getOrPut(key) {

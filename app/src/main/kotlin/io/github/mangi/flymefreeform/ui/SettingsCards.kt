@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -577,6 +578,7 @@ internal fun WindowInteractionCard(
     state: FrameworkConnectionState,
     onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
+    onMiniLongPressMuteChange: (Boolean) -> Unit,
 ) {
     val modes = OutsideTapCloseMode.entries
     CouiRowGroup {
@@ -605,6 +607,16 @@ internal fun WindowInteractionCard(
                 summary = stringResource(R.string.handle_swipe_up_to_mini_summary),
                 checked = state.settings.handleSwipeUpToMiniEnabled,
                 onCheckedChange = onHandleSwipeUpToMiniEnabledChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.VolumeOff,
+                title = stringResource(R.string.mini_long_press_mute_title),
+                summary = stringResource(R.string.mini_long_press_mute_summary),
+                checked = state.settings.miniLongPressMute,
+                onCheckedChange = onMiniLongPressMuteChange,
                 enabled = state.canChangeSettings,
             )
         }

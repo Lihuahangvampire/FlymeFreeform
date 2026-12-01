@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
                     onOutsideTapCloseModeChange = repository::setOutsideTapCloseMode,
                     onHandleSwipeUpToMiniEnabledChange =
                         repository::setHandleSwipeUpToMiniEnabled,
+                    onMiniLongPressMuteChange = repository::setMiniLongPressMute,
                     onZoomMaxWindowsChange = repository::setZoomMaxWindows,
                     onZoomAllowAnyAppChange = repository::setZoomAllowAnyApp,
                     onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,

@@ -96,6 +96,9 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 屏蔽悬浮通知（通知域）：关掉系统的横幅裁决。 */
     val headsUpSilenced: Boolean = ModulePreferences.DEFAULT_HEADS_UP_SILENCED,
+
+    /** @author bomo 长按迷你窗静音（小窗域）：按窗口静音，窗口真的关掉才恢复。 */
+    val miniLongPressMute: Boolean = ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_MUTE,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -128,6 +131,10 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 屏蔽悬浮通知是否生效（受通知大类总闸约束）。 */
     val headsUpSilencedActive: Boolean
         get() = categoryNotifyEnabled && headsUpSilenced
+
+    /** @author bomo 长按迷你窗静音是否生效（受小窗大类总闸约束）。 */
+    val miniLongPressMuteActive: Boolean
+        get() = categoryZoomEnabled && miniLongPressMute
 
     /** @author bomo 轻量打开：通知场景。 */
     val zoomLaunchNoticeActive: Boolean
@@ -208,6 +215,7 @@ internal data class ModuleSettingsSnapshot(
                 statusScrollExcluded.joinToString(SEPARATOR),
             )
             .putBoolean(ModulePreferences.KEY_HEADS_UP_SILENCED, headsUpSilenced)
+            .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE, miniLongPressMute)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -623,6 +631,11 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_HEADS_UP_SILENCED,
                         ModulePreferences.DEFAULT_HEADS_UP_SILENCED,
+                    ),
+                miniLongPressMute =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE,
+                        ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_MUTE,
                     ),
             )
         }

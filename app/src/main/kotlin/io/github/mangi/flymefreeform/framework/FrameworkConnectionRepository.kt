@@ -279,6 +279,10 @@ internal class FrameworkConnectionRepository(
     fun setHeadsUpSilenced(enabled: Boolean) =
         updateSettings { it.copy(headsUpSilenced = enabled) }
 
+    /** @author bomo 小窗域：长按迷你窗静音 / 再长按恢复。 */
+    fun setMiniLongPressMute(enabled: Boolean) =
+        updateSettings { it.copy(miniLongPressMute = enabled) }
+
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =
         updateSettings { it.copy(navHandleImmersive = enabled) }

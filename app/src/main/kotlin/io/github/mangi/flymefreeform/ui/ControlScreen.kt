@@ -139,6 +139,8 @@ internal fun ControlScreen(
     onHoverDismissTimeoutChange: (Int) -> Unit,
     onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
+    /** @author bomo 长按迷你窗静音（小窗域）。 */
+    onMiniLongPressMuteChange: (Boolean) -> Unit,
     /** @author bomo 小窗数量上限（0 = 跟随系统）。 */
     onZoomMaxWindowsChange: (Int) -> Unit,
     /** @author bomo 解除应用准入限制。 */
@@ -319,6 +321,7 @@ internal fun ControlScreen(
                                 onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
                                 onHandleSwipeUpToMiniEnabledChange =
                                     onHandleSwipeUpToMiniEnabledChange,
+                                onMiniLongPressMuteChange = onMiniLongPressMuteChange,
                             )
                         }
                     }
