@@ -107,3 +107,39 @@ pwsh -File tools/check-kotlin-file-size.ps1 -Fail 1500  # 超 1500 行直接失�
 3. 大类总闸与"撤钩"接到 App 侧作用域状态：目前只在 system_server 侧生效，
    UI 上应显示「该大类已关闭，相关 Hook 未安装」。
 
+
+## 8. P1-b 第二刀：`ControlScreen` 拆完（0.3.0-p1.3 / p1.4）
+
+`ui/ControlScreen.kt` 1608 → **637 行**，只留"入口 + 底栏 + 跨页共享件"：
+
+| 文件 | 行数 | 内容 |
+|---|---|---|
+| `ui/ControlScreen.kt` | 637 | `ControlScreen` 入口、`PanelBottomBar`、`CornerRangePreview`、`PreferenceIcon`、`TriggerShapePreference`、两个 Remote 滑块、框架状态文案 |
+| `ui/RadialSettingsCard.kt` | 333 | 扇形页主体 `SettingsCard` |
+| `ui/SettingsPickers.kt` | 406 | `SelectionColorPreference` + `HsvColorPicker` |
+| `ui/SettingsCards.kt` | 596 | 「更多」「交互」「通用」三页的卡片 |
+
+全部同包（`io.github.mangi.flymefreeform.ui`），只做物理搬迁：`private fun` → `internal fun`，
+被跨文件读取的 `TriggerRangePreview` / `FrameworkPresentation` 两个数据类同步放宽。
+`cornerRangePreview` 这个预览态仍留在 `ControlScreen` 作用域，靠回调下发给 `SettingsCard`，
+所以热区预览的实时联动没变。
+
+编译期只报过三类错：重复的 `@Composable`（切分点偏移一行）、`private in file` 符号不可见、
+`internal` 函数暴露 `private` 参数类型——都是搬迁必踩的，逐个放宽即可，没有逻辑改动。
+
+真机冒烟（PKJ110 / ColorOS 17.0.1.201）：
+
+- 扇形页：开关、形状切换、触发范围、面板缩放、扇形半径、选中圈厚度全部正常；
+  选中圈颜色点开后 HSV 面板就地展开（色板 + 色相条 + 跟随系统）。
+- 更多页：宽/高/圆角/水平/垂直五个 1% 步进滑块渲染与数值正确。
+- 交互页：点窗外关闭（双击）、快速上滑切换迷你窗。
+- 通用页：功能大类三个总闸（呼出菜单 / 小窗 / 系统增强）、框架服务已连接、
+  模块作用域三行全绿。
+
+证据：`docs/evidence/p1-b-controlscreen-split.png`、`docs/evidence/p1-b-general-tab.png`。
+
+## 9. 下一段
+
+1. `CornerRadialOverlayView`（1828）第二刀：内圈惯性 / 悬停状态机外置为 `window/radial/InnerSpinState`。
+2. `MorePanelUi`（1124）拆键盘与网格两块。
+3. 大类总闸在 UI 上回显「已关闭，Hook 未安装」的作用域状态。

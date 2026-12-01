@@ -46,3 +46,20 @@ google-services.json
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# 反编译 / 逆向临时产物（含超百兆的 dexdump，禁止入库）
+/smartsidebar-apk/
+/dexdump*.txt
+/tomb*.txt
+/crash*.txt
+
+# 本地构建日志与临时脚本
+/build_log.txt
+/build_rel*_log.txt
+/test*.log
+/brace_check.py
+/class_brace.py
+/clean-path.ps1
+/head_content.txt
+/head_endpoint.txt
+/read_lspd_db.py
