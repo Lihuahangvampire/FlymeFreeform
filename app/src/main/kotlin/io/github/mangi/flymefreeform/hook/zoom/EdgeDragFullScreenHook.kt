@@ -222,8 +222,18 @@ internal class EdgeDragFullScreenHook(
         const val TOUCH_REGION_MGR = "com.android.server.wm.FlexibleCaptionViewTouchRegionMgr"
         const val SCALE_MANAGER = "com.android.server.wm.FlexibleTaskScaleManager"
 
-        /** 侧边可拖区域宽度（dp）：太宽会抢走应用内容边缘的点击。 */
-        const val EDGE_DP = 18f
+        /**
+         * 侧边可拖区域宽度（dp）。
+         *
+         * 由 18dp 放大到 28dp（用户 2026-12-02 反馈「触发区域太小、要多按几次才中」）：
+         * 这条带子同时决定「手指按这里能不能被 caption 收到」（见 [hookTouchRegion]）与
+         * 「按到了算不算左右边缘」（见 [hookActionFlag]），改一处两处同时生效。
+         *
+         * 代价：窗口内侧贴着边缘的 28dp 里，应用自身的点击会被拖拽优先吃掉。
+         * 28dp 在 640dpi 上约 75px，仍在「手指宽度的一半」以内，取不到再往外靠就是窗口边框
+         * 本身，所以没有继续加大。
+         */
+        const val EDGE_DP = 28f
 
         /** 顶部留给横条与按钮的高度（dp）：固定值，按窗口缩放折算，别用比例。 */
         const val TOP_BAR_DP = 40f
