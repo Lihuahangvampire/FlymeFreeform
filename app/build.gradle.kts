@@ -70,6 +70,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.navigation3.runtime)
     compileOnly(libs.libxposed.api)
+    // 框架隐藏类（InputChannel / InputEventReceiver）编译期桩，运行时用设备的真实类。
+    compileOnly(project(":hidden-stubs"))
     implementation(libs.libxposed.service)
     implementation(libs.miuix.blur)
     implementation(libs.miuix.navigation3.ui)

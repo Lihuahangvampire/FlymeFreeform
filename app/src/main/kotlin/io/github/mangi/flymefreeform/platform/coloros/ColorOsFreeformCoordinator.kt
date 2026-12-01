@@ -29,6 +29,7 @@ import io.github.mangi.flymefreeform.gesture.CornerGestureConfig
 import io.github.mangi.flymefreeform.gesture.CornerGestureEngine
 import io.github.mangi.flymefreeform.gesture.CornerTriggerRegion
 import io.github.mangi.flymefreeform.gesture.GestureAction
+import io.github.mangi.flymefreeform.hook.CornerSuppressionProbe
 import io.github.mangi.flymefreeform.hook.ModuleEnvironmentState
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.window.CornerRadialOverlayView
@@ -116,6 +117,9 @@ internal class ColorOsFreeformCoordinator(
     @Volatile
     private var catalogSnapshot = AppCatalogSnapshot()
     private var pointerListener: Any? = null
+
+    /** ColorOS 17 起的主链路：本进程 gesture monitor（可按需 pilfer 抢流）。 */
+    private var gestureMonitor: SystemServerGestureMonitor? = null
     @Volatile
     private var pointerRegistered = false
     @Volatile
@@ -133,6 +137,9 @@ internal class ColorOsFreeformCoordinator(
     private var lastOverlayFailureLogAt = -OVERLAY_FAILURE_LOG_INTERVAL_MS
 
     fun start() {
+        // @author bomo 系统手势抑制侧（SystemGestureSuppressor）只负责在热区内吞事件，
+        // 「哪里算热区、现在该不该接管」一律回到这里判定，避免两条链路口径漂移。
+        CornerSuppressionProbe.bind(::isCornerHotZoneHit)
         handler.post {
             recentFreeformEntries.addAll(configuration.readRecentFreeform())
             registerToolRequestReceiver()
@@ -190,6 +197,7 @@ internal class ColorOsFreeformCoordinator(
     private fun registerPointerListener() {
         if (pointerRegistered) return
         val generation = pointerGeneration
+        if (registerGestureMonitor(generation)) return
         try {
             val listenerInterface =
                 Class.forName(
@@ -222,6 +230,47 @@ internal class ColorOsFreeformCoordinator(
         } catch (exception: RuntimeException) {
             logger(Log.WARN, "SYSTEM_POINTER_LISTENER_FAILED", exception)
         }
+    }
+
+    private fun registerGestureMonitor(generation: Long): Boolean {
+        val monitor =
+            SystemServerGestureMonitor(
+                context = context,
+                onEvent = { event -> enqueuePointerEvent(event, generation) },
+                logger = logger,
+            )
+        if (!monitor.start(MONITOR_NAME)) {
+            monitor.stop()
+            return false
+        }
+        gestureMonitor = monitor
+        pointerRegistered = true
+        logger(Log.INFO, "SYSTEM_GESTURE_MONITOR_REGISTERED", null)
+        return true
+    }
+
+    /**
+     * @author bomo 供系统手势抑制侧询问：这一点是否该由模块独占。
+     *
+     * 只做纯计算与状态读取，不碰窗口、不投递任务：调用方是 WMS 的输入线程，
+     * 任何阻塞都会直接体现为整机输入迟滞。
+     */
+    private fun isCornerHotZoneHit(x: Float, y: Float): Boolean {
+        if (!pointerRegistered) return false
+        val settings = lastSettings
+        if (!settings.enabled) return false
+        if (!settings.leftCornerEnabled && !settings.rightCornerEnabled) return false
+        if (!environmentState.isGestureAllowed()) return false
+        val metrics = context.resources.displayMetrics
+        return CornerTriggerRegion.detectSide(
+            x = x,
+            y = y,
+            displayWidth = metrics.widthPixels.toFloat(),
+            displayHeight = metrics.heightPixels.toFloat(),
+            zone = CornerTriggerRegion.of(settings, metrics.density),
+            leftEnabled = settings.leftCornerEnabled,
+            rightEnabled = settings.rightCornerEnabled,
+        ) != null
     }
 
     private fun enqueuePointerEvent(event: MotionEvent, generation: Long) {
@@ -279,8 +328,15 @@ internal class ColorOsFreeformCoordinator(
     private fun unregisterPointerListener() {
         pointerGeneration++
         clearPendingMove()
-        val listener = pointerListener ?: return
         pointerRegistered = false
+        val monitor = gestureMonitor
+        if (monitor != null) {
+            gestureMonitor = null
+            monitor.stop()
+            pointerListener = null
+            return
+        }
+        val listener = pointerListener ?: return
         try {
             val windowManagerService = readWindowManagerService()
             val unregister = findMethod(windowManagerService.javaClass, "unregisterPointerEventListener", 2)
@@ -382,12 +438,15 @@ internal class ColorOsFreeformCoordinator(
                 else -> if (gestureEngine.isClaimed) gestureEngine.cancel() else GestureAction.Ignore
             }
         when (action) {
-            is GestureAction.Activate ->
+            is GestureAction.Activate -> {
+                // @author bomo 只有确认是角落斜推的这一帧才抢流：DOWN 就抢会把普通点击一并吞掉。
+                gestureMonitor?.pilfer()
                 showOverlay(
                     side = action.side,
                     x = action.x,
                     y = action.y,
                 )
+            }
             is GestureAction.Update -> {
                 val selected = overlay?.updateGesture(action.x, action.y)
                 gestureEngine.setSelection(selected)
@@ -399,6 +458,7 @@ internal class ColorOsFreeformCoordinator(
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             activeEnvironmentApproved = false
             activeGestureConfig = null
+            gestureMonitor?.stopPilfer()
         }
     }
 
@@ -835,6 +895,9 @@ internal class ColorOsFreeformCoordinator(
         val EMPTY_ICON = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
         const val CATALOG_THREAD_NAME = "FlymeFreeform-Catalog"
+
+        /** gesture monitor 通道名，仅用于输入系统侧的诊断识别。 */
+        const val MONITOR_NAME = "FlymeFreeform-corner"
 
         /** 设置侧目录副本的图标边长（px）。 */
         const val TOOL_ICON_PX = 72

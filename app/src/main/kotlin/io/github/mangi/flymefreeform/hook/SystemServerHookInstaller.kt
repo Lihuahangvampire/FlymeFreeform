@@ -17,6 +17,8 @@ internal class SystemServerHookInstaller(
 
     fun install(classLoader: ClassLoader) {
         installResourcesFallback()
+        // @author bomo 必须早于协调器：角区按下的第一条流就要被吞掉，否则系统手势已经起势。
+        SystemGestureSuppressor(module).install(classLoader)
         OutsideTapCloseHookInstaller(module, configuration, environment).install(classLoader)
         HandleSwipeUpHookInstaller(module, configuration, environment).install(classLoader)
         try {

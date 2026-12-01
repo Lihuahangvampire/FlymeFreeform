@@ -34,7 +34,14 @@ internal class SystemUiHookInstaller(
                     val result = chain.proceed()
                     val context = chain.thisObject as? Context
                     if (context != null && bound.compareAndSet(false, true)) {
-                        startInputMonitor(context)
+                        // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
+                        // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用
+                        // 底部按钮，属于纯副作用，默认不再启用；保留实现供旧版本回退。
+                        if (ENABLE_SPY_FALLBACK) {
+                            startInputMonitor(context)
+                        } else {
+                            module.log(Log.INFO, TAG, "SYSTEMUI_CORNER_SPY_DISABLED", null)
+                        }
                     }
                     result
                 }
@@ -63,6 +70,9 @@ internal class SystemUiHookInstaller(
 
     private companion object {
         const val TAG = "FlymeFreeform"
+
+        /** 旧链路（SystemUI SPY 窗口）总闸；仅在 gesture monitor 完全不可用时才需要打开。 */
+        const val ENABLE_SPY_FALLBACK = false
         val SYSTEM_UI_APPLICATION_CLASSES =
             listOf(
                 // ColorOS 17

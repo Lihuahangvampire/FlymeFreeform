@@ -1,0 +1,182 @@
+package io.github.mangi.flymefreeform.platform.coloros
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.hardware.input.InputManager
+import android.os.HandlerThread
+import android.os.Process
+import android.util.Log
+import android.view.Display
+import android.view.InputChannel
+import android.view.InputEvent
+import android.view.InputEventReceiver
+import android.view.MotionEvent
+import java.lang.reflect.Method
+
+/**
+ * @author bomo system_server 进程内的角落 gesture monitor。
+ *
+ * 为什么必须建在本进程：`pilferPointers()` 抢下的只是「这一条 monitor 通道」的投递权，事件仍然
+ * 落在本进程。monitor 若建在 SystemUI，抢完之后 MOVE 全进 SystemUI，system_server 里的
+ * [ColorOsFreeformCoordinator] 只收到 DOWN，引擎停在 Armed，扇形表现为「间歇性呼不出」。
+ * 这也是 ColorOS 17 上不再用 SystemUI SPY 窗口（type=2024）的关键原因：那个窗口还会盖住
+ * 应用底部按钮，且在 17 上收不到事件。
+ *
+ * 硬性约束：
+ * 1. 每个事件都必须 `finishInputEvent`，否则通道被判 not responsive 后不再投递；
+ * 2. 建立失败必须把系统侧通道 dispose 掉，绝不留一条没人读的活通道；
+ * 3. 任何异常都不得抛到 system_server 的输入线程之外；
+ * 4. 抢流只在协调器判定引擎 Activate 之后发生（DOWN 就抢会把普通点击一并吞掉）。
+ */
+@SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+internal class SystemServerGestureMonitor(
+    context: Context,
+    private val onEvent: (MotionEvent) -> Unit,
+    private val logger: (priority: Int, code: String, throwable: Throwable?) -> Unit,
+) {
+    private val inputManager: InputManager? =
+        runCatching { context.getSystemService(InputManager::class.java) }.getOrNull()
+
+    private val monitorGestureInput: Method? =
+        runCatching {
+            InputManager::class.java
+                .getMethod("monitorGestureInput", String::class.java, Integer.TYPE)
+                .apply { isAccessible = true }
+        }.getOrNull()
+
+    private val getInputChannel: Method? =
+        runCatching { INPUT_MONITOR_CLASS.getMethod("getInputChannel").apply { isAccessible = true } }.getOrNull()
+
+    private val pilferPointers: Method? =
+        runCatching { INPUT_MONITOR_CLASS.getMethod("pilferPointers").apply { isAccessible = true } }.getOrNull()
+
+    private var thread: HandlerThread? = null
+    private var monitor: Any? = null
+    private var receiver: InputEventReceiver? = null
+
+    @Volatile
+    private var pilfered = false
+
+    /** 建 monitor；返回 false 表示没建起来，调用方自行回退。 */
+    fun start(name: String): Boolean {
+        if (receiver != null) return true
+        val manager = inputManager ?: return fail("MONITOR_INPUT_MANAGER_MISSING")
+        val monitorMethod = monitorGestureInput ?: return fail("MONITOR_API_MISSING")
+        val channelMethod = getInputChannel ?: return fail("MONITOR_CHANNEL_API_MISSING")
+        if (pilferPointers == null) return fail("MONITOR_PILFER_API_MISSING")
+
+        var worker: HandlerThread? = null
+        return try {
+            val started = HandlerThread(THREAD_NAME, Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+            worker = started
+            val created = monitorMethod.invoke(manager, name, Display.DEFAULT_DISPLAY)
+            val rawChannel = channelMethod.invoke(created)
+            val channel = rawChannel as? InputChannel
+            if (channel == null) {
+                releaseQuietly(rawChannel)
+                started.quitSafely()
+                fail("MONITOR_CHANNEL_MISSING")
+            } else {
+                val createdReceiver =
+                    object : InputEventReceiver(channel, started.looper) {
+                        override fun onInputEvent(event: InputEvent) {
+                            deliver(event)
+                        }
+
+                        // Android 14 起框架先调双参版本；本类覆写它可避免被基类内部转调链绕开。
+                        override fun onInputEvent(event: InputEvent, displayId: Int) {
+                            deliver(event)
+                        }
+
+                        private fun deliver(event: InputEvent) {
+                            var handled = false
+                            try {
+                                val motion = event as? MotionEvent
+                                if (motion != null) {
+                                    try {
+                                        onEvent(motion)
+                                    } catch (error: RuntimeException) {
+                                        logger(Log.WARN, "MONITOR_EVENT_DISPATCH_FAILED", error)
+                                    }
+                                    handled = pilfered
+                                }
+                            } finally {
+                                try {
+                                    finishInputEvent(event, handled)
+                                } catch (_: IllegalArgumentException) {
+                                    // 通道已释放，无需再 finish。
+                                }
+                            }
+                        }
+                    }
+                thread = worker
+                monitor = created
+                receiver = createdReceiver
+                pilfered = false
+                logger(Log.INFO, "MONITOR_READY_$name", null)
+                true
+            }
+        } catch (error: Throwable) {
+            runCatching { worker?.quitSafely() }
+            thread = null
+            monitor = null
+            receiver = null
+            logger(Log.WARN, "MONITOR_START_FAILED", error)
+            false
+        }
+    }
+
+    /**
+     * 抢下这条流：调用后应用侧会收到 ACTION_CANCEL，后续事件只投给我们。
+     * 可重复调用（每次手势开始只需一次），抬指时由 [stopPilfer] 复位。
+     */
+    fun pilfer(): Boolean {
+        if (pilfered) return true
+        val instance = monitor ?: return false
+        val method = pilferPointers ?: return false
+        return try {
+            method.invoke(instance)
+            pilfered = true
+            true
+        } catch (error: ReflectiveOperationException) {
+            logger(Log.WARN, "MONITOR_PILFER_FAILED", error)
+            false
+        } catch (error: RuntimeException) {
+            logger(Log.WARN, "MONITOR_PILFER_FAILED", error)
+            false
+        }
+    }
+
+    /** 一段手势结束（UP/CANCEL）后复位，下一段手势重新按需抢流。 */
+    fun stopPilfer() {
+        pilfered = false
+    }
+
+    fun stop() {
+        val current = receiver
+        receiver = null
+        monitor = null
+        pilfered = false
+        if (current != null) {
+            runCatching { current.javaClass.getMethod("dispose").invoke(current) }
+        }
+        val worker = thread
+        thread = null
+        runCatching { worker?.quitSafely() }
+    }
+
+    private fun releaseQuietly(channel: Any?) {
+        if (channel == null) return
+        runCatching { channel.javaClass.getMethod("dispose").invoke(channel) }
+    }
+
+    private fun fail(code: String): Boolean {
+        logger(Log.WARN, code, null)
+        return false
+    }
+
+    private companion object {
+        const val THREAD_NAME = "FlymeFreeform-corner-system"
+        val INPUT_MONITOR_CLASS: Class<*> = Class.forName("android.view.InputMonitor")
+    }
+}

@@ -1,5 +1,21 @@
 # 第三方资源声明
 
+## 代码与设计来源
+
+本项目以 GPL-3.0 发布。以下参考项目同为 GPL-3.0：本项目**未整文件复制**其源码，
+但部分实现思路与平台行为结论（ColorOS 输入链路、系统手势入口）来自这些项目，按要求在此标注。
+
+| 项目 | 版本 / 提交 | 许可 | 使用方式 |
+| --- | --- | --- | --- |
+| Hoerire/Free | 4.1.5 (`af5de23`) | GPL-3.0 | 输入链路架构参考：system_server 内 gesture monitor + `pilferPointers`、`SystemGesturesPointerEventListener` 抑制思路、ColorOS 17 上 SPY 窗口失效的实测结论。本项目对应实现为 `SystemServerGestureMonitor.kt`、`SystemGestureSuppressor.kt`、`CornerSuppressionProbe.kt`，按本仓库分层与命名重写；热区门禁改由协调器统一提供。 |
+| Hexue3/oupao-window | 4.5.3x (`70b04f8`) | GPL-3.0 | 仅作行为参考（反编译产物，不复制代码）；差异功能按本架构重写，见 `docs/refactor-integration-plan.md`。 |
+| suqi8/coui | 2.1.0 | Apache-2.0 | Maven 依赖：`coui-ui` / `coui-preference` / `coui-icons` / `coui-blur` / `coui-navigation3-ui`。 |
+| Markus-Q/ColorOS-17-Jetpack-Compose | 仓库主干 | 见仓库 | 仅作 ColorOS 17 视觉标定参考，不引入代码。 |
+
+与原项目的语义差异（例如热区内纯垂直上滑不再交还系统手势）在对应源码注释中标注。
+
+## 图标资源
+
 应用图标中的蓝色气泡图案取自魅族 22 的 Flyme 12.6.0.0A 官方固件，原资源属于“系统界面工具”应用，该应用包含“应用小窗”组件。固件来源：[Flyme 系统更新页面](https://www.flyme.com/firmwarelist-207.html#3)。
 
 本项目保留原始透明 PNG 的图案与配色，增加白色自适应背景、比例留白与单色着色配置。图案的相关权利归原权利人所有，不属于本项目原创资源。固件内未发现该图标的独立再分发许可；公开分发前仍需确认相应授权，本声明不构成授权。
