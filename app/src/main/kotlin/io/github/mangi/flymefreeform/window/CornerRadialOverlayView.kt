@@ -128,6 +128,7 @@ import io.github.mangi.flymefreeform.gesture.RadialLayout
 import io.github.mangi.flymefreeform.platform.coloros.AppCatalogSnapshot
 import io.github.mangi.flymefreeform.platform.coloros.RadialAppEntry
 import io.github.mangi.flymefreeform.ui.theme.CornerOverlayTheme
+import io.github.mangi.flymefreeform.window.radial.InnerSpinMath
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1067,33 +1068,34 @@ internal class CornerRadialOverlayView(
      * 内圈 ≤5 时按内圈数量均匀铺满 84° 弧（首尾相接仍可循环转动）。
      */
     private fun innerSpinStepDegrees(count: Int): Float =
-        when {
-            count > INNER_SPIN_MAX_SLOTS -> INNER_SPIN_STEP_DEGREES
-            count > 0 -> INNER_SPAN_DEGREES / count
-            else -> INNER_SPAN_DEGREES
-        }
+        InnerSpinMath.stepDegrees(
+            count = count,
+            maxSlots = INNER_SPIN_MAX_SLOTS,
+            fixedStepDegrees = INNER_SPIN_STEP_DEGREES,
+            spanDegrees = INNER_SPAN_DEGREES,
+        )
 
     /**
      * @author bomo 应用 k 在滚轮窗口内的位置（度，[0,84)）；窗口外返回 null。
      * 应用首尾相接成环：`((k + 0.5) * step + offset) mod (N * step)`，
      * 滑动 offset 变化时一侧滑出、另一侧补齐，实现无缝循环。
      */
-    private fun innerSpinWindowPosition(k: Int, count: Int): Float? {
-        if (count <= 0) return null
-        val step = innerSpinStepDegrees(count)
-        val ringLength = count * step
-        val raw = (k + 0.5f) * step + innerAngleOffset
-        val wrapped = ((raw % ringLength) + ringLength) % ringLength
-        return wrapped.takeIf { it < INNER_SPAN_DEGREES }
-    }
+    private fun innerSpinWindowPosition(k: Int, count: Int): Float? =
+        InnerSpinMath.windowPosition(
+            k = k,
+            count = count,
+            angleOffset = innerAngleOffset,
+            stepDegrees = innerSpinStepDegrees(count),
+            spanDegrees = INNER_SPAN_DEGREES,
+        )
 
     /** @author bomo 窗口内位置 pos（度）→ 实际显示角度（度，含 side 基准）。 */
     private fun innerSpinDisplayAngle(pos: Float): Float =
-        if (side == CornerSide.Left) {
-            -INNER_SAFE_DEGREES - pos
-        } else {
-            -180f + INNER_SAFE_DEGREES + pos
-        }
+        InnerSpinMath.displayAngle(
+            position = pos,
+            leftSide = side == CornerSide.Left,
+            safeDegrees = INNER_SAFE_DEGREES,
+        )
 
     /**
      * @author bomo 计算内圈中心点 + 对应 [catalog.radialApps] 下标。
@@ -1311,8 +1313,7 @@ internal class CornerRadialOverlayView(
     }
 
     private fun stepInnerSpinInertia(dt: Float) {
-        val damping = innerSpinDampingPercent / 100f
-        innerSpinVelocity *= damping
+        innerSpinVelocity = InnerSpinMath.decayedVelocity(innerSpinVelocity, innerSpinDampingPercent)
         if (abs(innerSpinVelocity) < INNER_SPIN_ADSORB_VELOCITY_DEG) {
             startInnerSpinSnap()
             return
@@ -1325,7 +1326,7 @@ internal class CornerRadialOverlayView(
     private fun startInnerSpinSnap() {
         val start = innerAngleOffset
         val step = innerSpinStepDegrees(innerApps().size)
-        val target = round(innerAngleOffset / step) * step
+        val target = InnerSpinMath.snapTarget(innerAngleOffset, step)
         if (abs(target - start) < 0.01f) {
             normalizeInnerSpinOffset()
             return
@@ -1349,10 +1350,12 @@ internal class CornerRadialOverlayView(
     private fun normalizeInnerSpinOffset() {
         val count = innerApps().size
         if (count > 0) {
-            val ringLength = count * innerSpinStepDegrees(count)
-            var offset = ((innerAngleOffset % ringLength) + ringLength) % ringLength
-            if (offset > ringLength / 2f) offset -= ringLength
-            innerAngleOffset = offset
+            innerAngleOffset =
+                InnerSpinMath.normalizeOffset(
+                    offset = innerAngleOffset,
+                    count = count,
+                    stepDegrees = innerSpinStepDegrees(count),
+                )
         }
         innerSpinVelocity = 0f
         innerSpinAnimating = false
@@ -1362,21 +1365,16 @@ internal class CornerRadialOverlayView(
     }
 
     /** @author bomo 吸附短弹簧缓动（easeOutBack：快速到位 + 轻微回弹）。 */
-    private fun snapEasing(t: Float): Float {
-        val c1 = 1.70158f
-        val c3 = c1 + 1f
-        val x = t - 1f
-        return 1f + c3 * x * x * x + c1 * x * x
-    }
+    private fun snapEasing(t: Float): Float = InnerSpinMath.snapEasing(t)
 
     /** @author bomo 转动立体感：窗口正面（中间档位）放大，两端缩小；关闭开关时恒为 1。 */
     private fun innerSpinDepthScale(innerOrdinal: Int): Float {
         if (!innerSpinDepthEffect) return 1f
-        val count = innerSpinTargets.size
-        if (count <= 1) return 1f
-        val center = (count - 1) / 2f
-        val distance = abs(innerOrdinal - center) / center.coerceAtLeast(1f)
-        return 1f + INNER_SPIN_DEPTH_AMPLITUDE * (1f - distance)
+        return InnerSpinMath.depthScale(
+            ordinal = innerOrdinal,
+            count = innerSpinTargets.size,
+            amplitude = INNER_SPIN_DEPTH_AMPLITUDE,
+        )
     }
 
     /** @author bomo 悬停滚轮模式重算内圈布局（跟手 / 惯性 / 吸附每帧调用）。 */

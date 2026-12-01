@@ -211,3 +211,39 @@ I FlymeFreeform: OVERLAY_REMOVE path=onDismissRequested<-requestDismiss<-timeout
 第一次点 ✕：关键词清空、回到 `D` 段全量列表、面板仍在（+0.6s / +2.6s 两次 dump 都在）；
 第二次点 ✕：面板关闭。
 证据：`docs/evidence/p1-b-two-stage-close.png`。
+
+## 14. 内圈滚轮第 1 步：几何/动画数学抽成纯函数（0.3.0-p1.8，versionCode 41）
+
+`CornerRadialOverlayView` 里内圈滚轮的公式和状态长期搅在一起（`innerAngleOffset` 是 Compose 状态，
+`innerSpinVelocity` / `ValueAnimator` 每帧改它，绘制侧再用 `derivedStateOf` 读），
+一次性搬状态机必然出现"能编译但手感变了"。所以拆两步，这一步只动**纯数学**：
+
+新增 `window/radial/InnerSpinMath.kt`（`internal object`，8 个无状态函数，全部显式传参）：
+
+| 函数 | 替代的原内联代码 |
+| --- | --- |
+| `stepDegrees(count, maxSlots, fixedStep, span)` | `innerSpinStepDegrees` 的 `when` 分支 |
+| `windowPosition(k, count, offset, step, span)` | `innerSpinWindowPosition` 的取模成环 |
+| `displayAngle(pos, leftSide, safe)` | `innerSpinDisplayAngle` 的左右基准 |
+| `normalizeOffset(offset, count, step)` | `normalizeInnerSpinOffset` 的 `[-ring/2, ring/2]` 归一 |
+| `snapEasing(t)` | `snapEasing` 的 easeOutBack 常量 |
+| `depthScale(ordinal, count, amplitude)` | `innerSpinDepthScale` 的中间档位放大 |
+| `decayedVelocity(v, dampingPercent)` | `stepInnerSpinInertia` 里的 `velocity *= damping` |
+| `snapTarget(offset, step)` | `startInnerSpinSnap` 的 `round(offset/step)*step` |
+
+调用点全部改成委托，**公式、运算顺序、浮点常量都没改**（这一步的目标是"手感零变化"，
+不是优化）。`innerSpinDepthEffect` 开关判断和 `count <= 1` 早退仍留在 View 侧，
+数学函数保持纯粹。
+
+说明一点：这一步**没有减少行数**（`CornerRadialOverlayView` 1828 → 1838，
+带名参数的委托调用和原公式差不多长），收益在内圈几何从此可单测、可复用，
+第 2 步整体搬 `InnerSpinState` 时不会把公式一起搬错。
+
+真机验证（PKJ110 / ColorOS 17.0.1.201，内圈已配 5 个 pin）：
+
+- 角落斜滑呼出 → 悬停（0.25s）→ 内圈变成可滚动窗口，外圈静止；
+- 第二次触摸沿弧拖动并松手：内圈连续转动、窗口内应用整组置换（GitHub / Gmail / 音乐 / 抖音
+  的先后顺序变化，边界有新条目补进来），惯性衰减后吸附停住；
+- 停住后再间隔 0.7s 抓两帧，**两帧字节完全一致** → 没有吸附抖动/来回摆。
+
+证据：`docs/evidence/p1-c-inner-spin-rotate.png`（转动中）、`p1-c-inner-spin-settled.png`（吸附静止）。
