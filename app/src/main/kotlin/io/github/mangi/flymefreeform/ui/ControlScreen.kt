@@ -139,6 +139,10 @@ internal fun ControlScreen(
     onHoverDismissTimeoutChange: (Int) -> Unit,
     onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
+    /** @author bomo 小窗数量上限（0 = 跟随系统）。 */
+    onZoomMaxWindowsChange: (Int) -> Unit,
+    /** @author bomo 解除应用准入限制。 */
+    onZoomAllowAnyAppChange: (Boolean) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -261,6 +265,13 @@ internal fun ControlScreen(
                                 onCheckedChange = {
                                     onCategoryEnabledChange(ModuleCategory.Zoom, it)
                                 },
+                            )
+                        }
+                        item(key = "zoom_limit") {
+                            ZoomLimitCard(
+                                state = cardState,
+                                onZoomMaxWindowsChange = onZoomMaxWindowsChange,
+                                onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
                             )
                         }
                         item(key = "window_interaction") {

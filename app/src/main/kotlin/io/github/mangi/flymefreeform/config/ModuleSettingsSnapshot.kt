@@ -63,6 +63,12 @@ internal data class ModuleSettingsSnapshot(
     val categoryZoomEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
     val categoryNotifyEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
     val categorySystemEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
+
+    /** @author bomo 同时存在的普通小窗上限；0 = 跟随系统。迷你窗不计入额度。 */
+    val zoomMaxWindows: Int = ModulePreferences.DEFAULT_ZOOM_MAX_WINDOWS,
+
+    /** @author bomo 解除应用准入限制（原厂黑名单里的应用也能进小窗）。 */
+    val zoomAllowAnyApp: Boolean = ModulePreferences.DEFAULT_ZOOM_ALLOW_ANY_APP,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -75,6 +81,14 @@ internal data class ModuleSettingsSnapshot(
      */
     val effectiveOutsideTapCloseMode: OutsideTapCloseMode
         get() = if (categorySystemEnabled) outsideTapCloseMode else OutsideTapCloseMode.Disabled
+
+    /** @author bomo 数量上限是否生效（受小窗大类总闸约束；0 = 跟随系统即不干预）。 */
+    val zoomLimitActive: Boolean
+        get() = categoryZoomEnabled && zoomMaxWindows > 0
+
+    /** @author bomo 准入豁免是否生效（受小窗大类总闸约束）。 */
+    val zoomAllowAnyAppEffective: Boolean
+        get() = categoryZoomEnabled && zoomAllowAnyApp
 
     /** @author bomo 「把手柄上滑收起为小窗」是否生效（受系统增强大类总闸约束）。 */
     val effectiveSwipeUpToMiniEnabled: Boolean
@@ -91,6 +105,11 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_CATEGORY_ZOOM_ENABLED, categoryZoomEnabled)
             .putBoolean(ModulePreferences.KEY_CATEGORY_NOTIFY_ENABLED, categoryNotifyEnabled)
             .putBoolean(ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED, categorySystemEnabled)
+            .putInt(
+                ModulePreferences.KEY_ZOOM_MAX_WINDOWS,
+                ModulePreferences.coerceZoomMaxWindows(zoomMaxWindows),
+            )
+            .putBoolean(ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP, zoomAllowAnyApp)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -356,6 +375,18 @@ internal data class ModuleSettingsSnapshot(
                 categoryFlag(ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED) {
                     handleSwipeUpToMiniEnabled || outsideTapCloseMode != OutsideTapCloseMode.Disabled
                 }
+            val zoomMaxWindows =
+                ModulePreferences.coerceZoomMaxWindows(
+                    preferences.getInt(
+                        ModulePreferences.KEY_ZOOM_MAX_WINDOWS,
+                        ModulePreferences.DEFAULT_ZOOM_MAX_WINDOWS,
+                    ),
+                )
+            val zoomAllowAnyApp =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP,
+                    ModulePreferences.DEFAULT_ZOOM_ALLOW_ANY_APP,
+                )
             val pinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_PINS)
             val innerPinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_INNER_PINS)
             val pins =
@@ -413,6 +444,8 @@ internal data class ModuleSettingsSnapshot(
                 categoryZoomEnabled = categoryZoomEnabled,
                 categoryNotifyEnabled = categoryNotifyEnabled,
                 categorySystemEnabled = categorySystemEnabled,
+                zoomMaxWindows = zoomMaxWindows,
+                zoomAllowAnyApp = zoomAllowAnyApp,
             )
         }
 

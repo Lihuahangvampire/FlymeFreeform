@@ -109,9 +109,23 @@ internal object ModulePreferences {
      */
     const val KEY_CATEGORY_RADIAL_ENABLED = "category_radial_enabled_v1"
     const val KEY_CATEGORY_ZOOM_ENABLED = "category_zoom_enabled_v1"
+
+    /** @author bomo 同时存在的普通小窗上限；0 = 跟随系统。迷你窗不占额度。 */
+    const val KEY_ZOOM_MAX_WINDOWS = "zoom_max_windows_v1"
+
+    /** @author bomo 解除应用准入限制：让原厂黑名单里的应用也能进小窗。 */
+    const val KEY_ZOOM_ALLOW_ANY_APP = "zoom_allow_any_app_v1"
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
     const val KEY_CATEGORY_SYSTEM_ENABLED = "category_system_enabled_v1"
     const val DEFAULT_CATEGORY_ENABLED = true
+
+    /** @author bomo 小窗数量上限默认 0 = 跟随系统（等于本模块不干预数量）。 */
+    const val DEFAULT_ZOOM_MAX_WINDOWS = 0
+    const val MIN_ZOOM_MAX_WINDOWS = 0
+    const val MAX_ZOOM_MAX_WINDOWS = 12
+
+    /** @author bomo 应用准入默认不解除：原厂黑名单有它的道理，交用户显式打开。 */
+    const val DEFAULT_ZOOM_ALLOW_ANY_APP = false
 
     const val DEFAULT_CORNER_TRIGGER_RANGE_DP = 84
     val DEFAULT_OUTSIDE_TAP_CLOSE_MODE = OutsideTapCloseMode.SingleTap
@@ -152,6 +166,10 @@ internal object ModulePreferences {
 
     fun isToolComponent(component: ComponentName): Boolean =
         component.packageName == TOOL_PACKAGE && component.className.isNotEmpty()
+
+    /** @author bomo 小窗数量上限钳制；0 = 跟随系统。 */
+    fun coerceZoomMaxWindows(value: Int): Int =
+        value.coerceIn(MIN_ZOOM_MAX_WINDOWS, MAX_ZOOM_MAX_WINDOWS)
 
     fun coerceCornerTriggerRangeDp(value: Int): Int =
         value.coerceIn(MIN_CORNER_TRIGGER_RANGE_DP, MAX_CORNER_TRIGGER_RANGE_DP)

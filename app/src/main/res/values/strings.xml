@@ -151,4 +151,11 @@
     <string name="coui_page_pending_title">该页还在迁移中</string>
     <string name="coui_page_pending_summary">本页设置项会在后续逐个搬到 ColorOS 风格组件上，功能与开关位置不变。</string>
     <string name="coui_gate_off_hint">已关闭：以下设置不生效</string>
+    <!-- @author bomo P3-A1 小窗数量与准入 -->
+    <string name="zoom_limit_title">同时最多小窗数</string>
+    <string name="zoom_limit_summary">超出上限时由系统按自己的规则收掉多余的窗口。选“跟随系统”则完全不改原厂上限。</string>
+    <string name="zoom_limit_follow_system">跟随系统</string>
+    <string name="zoom_limit_count">%1$d 个</string>
+    <string name="zoom_allow_any_app_title">解除应用准入限制</string>
+    <string name="zoom_allow_any_app_summary">让原厂标记为“不支持小窗”的应用也能进小窗。系统分享面板与选择器不受影响。</string>
 </resources>

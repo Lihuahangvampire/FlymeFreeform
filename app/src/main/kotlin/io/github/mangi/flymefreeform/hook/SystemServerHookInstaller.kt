@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.hook
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsFreeformCoordinator
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -21,6 +22,10 @@ internal class SystemServerHookInstaller(
         SystemGestureSuppressor(module).install(classLoader)
         OutsideTapCloseHookInstaller(module, configuration, environment).install(classLoader)
         HandleSwipeUpHookInstaller(module, configuration, environment).install(classLoader)
+        // @author bomo 小窗数量上限与准入：只挂 system_server 的窗口裁决，不影响角区手势。
+        FlexibleWindowLimitHook(module, configuration) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }.install(classLoader)
         try {
             val controllerClass = classLoader.loadClass(FLEXIBLE_TASK_CONTROLLER_CLASS)
             val systemReady = controllerClass.getDeclaredMethod("systemReady", Boolean::class.javaPrimitiveType)

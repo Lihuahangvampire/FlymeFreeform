@@ -289,6 +289,54 @@ internal fun DampingSlider(
     )
 }
 
+/**
+ * @author bomo P3-A1 小窗数量上限与准入豁免（移植自 Free 的 `FlexibleWindowLimitHook`）。
+ *
+ * “跟随系统”= 本模块完全不干预数量，只保留准入豁免的子功能；两者独立开关，
+ * 因为用户常常只想放开原厂黑名单，并不想改系统的小窗个数。
+ */
+@Composable
+internal fun ZoomLimitCard(
+    state: FrameworkConnectionState,
+    onZoomMaxWindowsChange: (Int) -> Unit,
+    onZoomAllowAnyAppChange: (Boolean) -> Unit,
+) {
+    val counts = (ModulePreferences.MIN_ZOOM_MAX_WINDOWS..ModulePreferences.MAX_ZOOM_MAX_WINDOWS).toList()
+    CouiRowGroup {
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.Layers,
+                title = stringResource(R.string.zoom_limit_title),
+                summary = stringResource(R.string.zoom_limit_summary),
+                entries =
+                    counts.map { count ->
+                        if (count == 0) {
+                            stringResource(R.string.zoom_limit_follow_system)
+                        } else {
+                            stringResource(R.string.zoom_limit_count, count)
+                        }
+                    },
+                selectedIndex =
+                    counts.indexOf(state.settings.zoomMaxWindows).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index ->
+                    counts.getOrNull(index)?.let(onZoomMaxWindowsChange)
+                },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.zoom_allow_any_app_title),
+                summary = stringResource(R.string.zoom_allow_any_app_summary),
+                checked = state.settings.zoomAllowAnyApp,
+                onCheckedChange = onZoomAllowAnyAppChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun WindowInteractionCard(
     state: FrameworkConnectionState,

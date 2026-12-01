@@ -243,6 +243,14 @@ internal class FrameworkConnectionRepository(
     fun setPauseInGameMode(enabled: Boolean) =
         updateSettings { it.copy(pauseInGameMode = enabled) }
 
+    /** @author bomo 小窗数量上限（0 = 跟随系统；迷你窗不占额度）。 */
+    fun setZoomMaxWindows(count: Int) =
+        updateSettings { it.copy(zoomMaxWindows = ModulePreferences.coerceZoomMaxWindows(count)) }
+
+    /** @author bomo 解除应用准入限制（原厂黑名单里的应用也能进小窗）。 */
+    fun setZoomAllowAnyApp(enabled: Boolean) =
+        updateSettings { it.copy(zoomAllowAnyApp = enabled) }
+
     /**
      * @author bomo 四大类总闸（三级门禁第二级）。
      *
