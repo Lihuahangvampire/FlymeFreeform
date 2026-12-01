@@ -14,6 +14,10 @@ internal data class FrameworkConnectionState(
     val isUpdating: Boolean = false,
     val isRequestingScope: Boolean = false,
     val issue: FrameworkConnectionIssue? = null,
+    /**
+     * @author bomo 大类总闸关闭时本页卡片整体置灰用：只屏蔽写入，不改真实配置值。
+     */
+    val settingsLocked: Boolean = false,
 ) {
     val moduleEnabled: Boolean
         get() = settings.enabled
@@ -23,14 +27,16 @@ internal data class FrameworkConnectionState(
 
     val canChangeSettings: Boolean
         get() =
-            status == FrameworkConnectionStatus.Connected &&
+            !settingsLocked &&
+                status == FrameworkConnectionStatus.Connected &&
                 !isUpdating &&
                 !isRequestingScope &&
                 missingScopes.isEmpty()
 
     val canRequestScope: Boolean
         get() =
-            status == FrameworkConnectionStatus.Connected &&
+            !settingsLocked &&
+                status == FrameworkConnectionStatus.Connected &&
                 !isUpdating &&
                 !isRequestingScope &&
                 missingScopes.isNotEmpty()

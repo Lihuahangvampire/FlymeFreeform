@@ -136,3 +136,21 @@ COUI 的浮层宿主（`LocalDialogStates`）是由 `Scaffold` **向下**提供�
 `adb install -r` / 应用内升级的瞬间，旧进程的服务 binder 还没走完死亡回调，新进程又注册一个，`liveServices.size` 变成 2；旧逻辑一见 2 个就判 `MultipleServices` 并整页只读，而且回落成**模块默认值**（面板缩放变 80%、选中圈厚度变 100%、角落范围变 84dp），看起来像"配置被重置"，必须重启应用进程才恢复。
 
 修法：`FrameworkConnectionRepository.hasDistinctFrameworks()` 按「框架名 + 框架版本」去重——同源的多实例只当一次，继续连第一个并打 `MULTI_SERVICE_SAME_FRAMEWORK` 日志；只有真出现两套不同框架（会争抢同一份配置）才拦。验证：装完立即打开，通用页直接显示 `LSPosed 2.2.2 · Service API 102 已连接`，`50 dp / 90% / 100% / 250%` 原值全部保留。
+
+## 6. p2.4：页面栈自管（弃 navigation3）+ 大类总闸置灰
+
+### 6.1 `ui/nav/PageStackHost.kt`
+
+`rememberSaveable` 存一个 `AppPage` 枚举（`Settings` / `PinnedApps`），`PageStackHost` 负责两件事：压栈时用 `BackHandler` 接管系统返回，以及 180ms 左右滑过渡（前进从右侧进、返回向右侧出）。
+
+navigation3（`NavDisplay` / `rememberNavBackStack`）连同 `miuix-navigation3-ui` 一起从 `libs.versions.toml` 与 `app/build.gradle.kts` 移除，APK 少约 295 KB。真机验证：进入扇形应用页 → 系统返回键回设置页 → 底栏切换、滑条、行点击全部正常，无"返回后首次点击被吞"。
+
+### 6.2 总闸关闭 → 本页置灰
+
+`FrameworkConnectionState` 新增 `settingsLocked: Boolean = false`，`canChangeSettings` 首位判它。`ControlScreen` 按当前 tab 取对应大类总闸，关闭时把 `state.copy(settingsLocked = true)` 传给该页卡片：
+
+- 开关本身保持真实 `checked`（关掉的是功能，不是配置），
+- 其余卡片走 COUI 的 `enabled = false` 变淡 + 不可点，属于"置灰不隐藏"，
+- 恢复总闸后立即可编辑，无需重进页面。
+
+验证见 `docs/evidence/p2.4-gate-off-dim.png`（小窗页总闸关闭：总闸开关转灰，下方「点击小窗外关闭」「快速上滑切换为迷你窗」两行整体变淡）。

@@ -4,26 +4,18 @@ import android.content.ComponentName
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
-import androidx.navigation3.ui.NavDisplay
+import io.github.mangi.flymefreeform.ui.nav.AppPage
+import io.github.mangi.flymefreeform.ui.nav.PageStackHost
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
-import kotlinx.serialization.Serializable
-
-@Serializable
-internal sealed interface AppRoute : NavKey {
-    @Serializable
-    data object Settings : AppRoute
-
-    @Serializable
-    data object PinnedApps : AppRoute
-}
 
 @Composable
 internal fun FlymeFreeformNavHost(
@@ -69,31 +61,15 @@ internal fun FlymeFreeformNavHost(
     onPinnedComponentsChange: (List<ComponentName>) -> Unit,
     onInnerPinnedComponentsChange: (List<ComponentName>) -> Unit,
 ) {
-    val backStack = rememberNavBackStack(AppRoute.Settings)
-    val popBackStack = remember(backStack) {
-        {
-            if (backStack.size > 1) {
-                backStack.removeLastOrNull()
-            }
-            Unit
-        }
-    }
-    val navigateToPinnedApps = remember(backStack) {
-        {
-            if (backStack.lastOrNull() != AppRoute.PinnedApps) {
-                backStack.add(AppRoute.PinnedApps)
-            }
-        }
-    }
+    // @author bomo 自管页面栈（见 PageStackHost 注释：不用 navigation3 的原因）。
+    var page by rememberSaveable { mutableStateOf(AppPage.Settings) }
+    val navigateToPinnedApps: () -> Unit = { page = AppPage.PinnedApps }
+    val popBackStack: () -> Unit = { page = AppPage.Settings }
 
-    NavDisplay(
-        backStack = backStack,
-        modifier = Modifier.fillMaxSize(),
-        onBack = popBackStack,
-        entryProvider =
-            entryProvider {
-                entry<AppRoute.Settings> {
-                    ControlScreen(
+    PageStackHost(current = page, onBack = popBackStack) { current ->
+        when (current) {
+            AppPage.Settings ->
+                ControlScreen(
                         state = state,
                         onModuleEnabledChange = onModuleEnabledChange,
                         onLeftCornerEnabledChange = onLeftCornerEnabledChange,
@@ -121,16 +97,15 @@ internal fun FlymeFreeformNavHost(
                         onRequestScopes = onRequestScopes,
                         onNavigateToPinnedApps = navigateToPinnedApps,
                     )
-                }
-                entry<AppRoute.PinnedApps> {
-                    PinnedAppsScreen(
-                        state = state,
-                        apps = apps,
-                        onBack = popBackStack,
-                        onPinnedComponentsChange = onPinnedComponentsChange,
-                        onInnerPinnedComponentsChange = onInnerPinnedComponentsChange,
-                    )
-                }
-            },
-    )
+
+            AppPage.PinnedApps ->
+                PinnedAppsScreen(
+                    state = state,
+                    apps = apps,
+                    onBack = popBackStack,
+                    onPinnedComponentsChange = onPinnedComponentsChange,
+                    onInnerPinnedComponentsChange = onInnerPinnedComponentsChange,
+                )
+        }
+    }
 }

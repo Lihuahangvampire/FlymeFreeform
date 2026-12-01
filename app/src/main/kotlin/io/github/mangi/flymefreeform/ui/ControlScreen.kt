@@ -166,6 +166,19 @@ internal fun ControlScreen(
         }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val windowWidth = maxWidth
+        // @author bomo 大类总闸关闭时本页其余卡片整体置灰：COUI 行按 enabled=false 变淡且不响应点击。
+        // 只把 canChangeSettings 抹成 false 传给卡片，行本身的开关状态（checked）保持真实值，
+        // 这样用户仍能看出"功能是关的"而不是"配置丢了"。
+        val categoryOn =
+            when (selectedTab) {
+                0 -> state.settings.categoryRadialEnabled
+                1 -> state.settings.categoryZoomEnabled
+                2 -> state.settings.categoryNotifyEnabled
+                3 -> state.settings.categorySystemEnabled
+                else -> true
+            }
+        val cardState = if (categoryOn) state else state.copy(settingsLocked = true)
+
         Scaffold(
             topBar = {
                 SmallTopAppBar(title = stringResource(R.string.screen_settings_title))
@@ -206,7 +219,7 @@ internal fun ControlScreen(
                         }
                         item(key = "settings") {
                             SettingsCard(
-                                state,
+                                cardState,
                                 onLeftCornerEnabledChange,
                                 onRightCornerEnabledChange,
                                 onCornerTriggerRangeChange,
@@ -223,13 +236,13 @@ internal fun ControlScreen(
                         }
                         item(key = "radial_apps_policy") {
                             RadialAppsPolicyCard(
-                                state = state,
+                                state = cardState,
                                 onFillOuterWithRecentChange = onFillOuterWithRecentChange,
                             )
                         }
                         item(key = "radial_hover") {
                             RadialHoverCard(
-                                state = state,
+                                state = cardState,
                                 onHoverTimeoutChange = onHoverTimeoutChange,
                                 onInnerSpinDampingChange = onInnerSpinDampingChange,
                                 onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
@@ -252,7 +265,7 @@ internal fun ControlScreen(
                         }
                         item(key = "window_interaction") {
                             WindowInteractionCard(
-                                state = state,
+                                state = cardState,
                                 onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
                                 onHandleSwipeUpToMiniEnabledChange =
                                     onHandleSwipeUpToMiniEnabledChange,
