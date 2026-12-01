@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      @author bomo 仅 Debug 构建：给「屏蔽悬浮通知」做真机验证用的高优先级通知探针。
+      系统的 `cmd notification post` 走的是 shell_cmd 通道（重要级别 3），本来就弹不出横幅，
+      拿它测这件事只会得到假阳性；这里自建一条重要级别 4 的通道，才能看见「开着被拦 / 关着会弹」。
+      Release 构建不包含这个 receiver，也不申请通知权限。
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <receiver
+            android:name=".debug.HeadsUpProbeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.mangi.flymefreeform.debug.HEADSUP_PROBE" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

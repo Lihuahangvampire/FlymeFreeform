@@ -71,6 +71,8 @@ internal fun FlymeFreeformNavHost(
     onStatusScrollEnabledChange: (Boolean) -> Unit,
     onStatusScrollRoundsChange: (Int) -> Unit,
     onStatusScrollSpeedChange: (Int) -> Unit,
+    /** @author bomo 通知域：屏蔽系统悬浮横幅。 */
+    onHeadsUpSilencedChange: (Boolean) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -122,6 +124,7 @@ internal fun FlymeFreeformNavHost(
                         onStatusScrollEnabledChange = onStatusScrollEnabledChange,
                         onStatusScrollRoundsChange = onStatusScrollRoundsChange,
                         onStatusScrollSpeedChange = onStatusScrollSpeedChange,
+                        onHeadsUpSilencedChange = onHeadsUpSilencedChange,
                         onFillOuterWithRecentChange = onFillOuterWithRecentChange,
                         onPauseInLandscapeChange = onPauseInLandscapeChange,
                         onPauseInGameModeChange = onPauseInGameModeChange,

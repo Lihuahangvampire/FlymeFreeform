@@ -184,5 +184,7 @@
     <string name="status_scroll_speed_title">滚动速度</string>
     <string name="status_scroll_speed_summary">每秒滚过的像素。字多又着急看时可调快。</string>
     <string name="status_scroll_speed_value">%1$d px/s</string>
-    <string name="notify_pending_summary">气泡通知、内容浮层、即时建议与收纳箱会逐个加进来；现在这一页只有状态栏滚动通知。</string>
+    <string name="notify_pending_summary">气泡通知、内容浮层、即时建议与收纳箱会逐个加进来；现在这一页有状态栏滚动与悬浮通知屏蔽。</string>
+    <string name="heads_up_silenced_title">屏蔽悬浮通知</string>
+    <string name="heads_up_silenced_summary">新通知不再从屏幕顶部弹出来，照常进通知栏、照常响铃震动。来电横幅保留，避免漏接。</string>
 </resources>

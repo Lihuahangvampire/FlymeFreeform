@@ -185,6 +185,14 @@ internal object ModulePreferences {
     /** 过滤名单（逗号分隔）：主应用写包名，分身写 `包名#userId`；表内应用的通知不进滚动。 */
     const val KEY_STATUS_SCROLL_EXCLUDED = "status_scroll_excluded_v1"
 
+    /**
+     * @author bomo P3-C2 屏蔽悬浮通知：裁决入口是 SystemUI 的
+     * `VisualInterruptionDecisionProviderImpl.makeAndLogHeadsUpDecision`。
+     * 默认关 —— 静音全系统横幅是很强的改动，交用户显式打开。
+     */
+    const val KEY_HEADS_UP_SILENCED = "heads_up_silenced_v1"
+    const val DEFAULT_HEADS_UP_SILENCED = false
+
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
 
     /** @author bomo 系统大类（点窗外关闭 / 横条沉浸等）总闸。 */

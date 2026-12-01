@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
                     onStatusScrollEnabledChange = repository::setStatusScrollEnabled,
                     onStatusScrollRoundsChange = repository::setStatusScrollRounds,
                     onStatusScrollSpeedChange = repository::setStatusScrollSpeed,
+                    onHeadsUpSilencedChange = repository::setHeadsUpSilenced,
                     onFillOuterWithRecentChange = repository::setFillOuterWithRecent,
                     onPauseInLandscapeChange = repository::setPauseInLandscape,
                     onPauseInGameModeChange = repository::setPauseInGameMode,

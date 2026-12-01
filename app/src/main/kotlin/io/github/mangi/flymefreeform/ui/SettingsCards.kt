@@ -523,6 +523,31 @@ internal fun StatusTickerCard(
 }
 
 /**
+ * @author bomo 通知域（P3-C2）：屏蔽悬浮通知。
+ *
+ * 只关「横幅」这一层：通知照常进通知栏、照常响铃震动，只是不再从顶部弹出来盖住屏幕。
+ * 通话类通知保留横幅（见 HeadsUpSilenceHook 的豁免说明）。
+ */
+@Composable
+internal fun HeadsUpSilenceCard(
+    state: FrameworkConnectionState,
+    onHeadsUpSilencedChange: (Boolean) -> Unit,
+) {
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.VisibilityOff,
+                title = stringResource(R.string.heads_up_silenced_title),
+                summary = stringResource(R.string.heads_up_silenced_summary),
+                checked = state.settings.headsUpSilenced,
+                enabled = state.canChangeSettings,
+                onCheckedChange = onHeadsUpSilencedChange,
+            )
+        }
+    }
+}
+
+/**
  * @author bomo 系统外观（P3-A2）：横条沉浸。
  *
  * 与系统自带的「隐藏手势指示条」不是一回事 —— 那个连 inset 一起撤，应用会重新布局下沉；

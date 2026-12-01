@@ -275,6 +275,10 @@ internal class FrameworkConnectionRepository(
     fun setStatusScrollSpeed(speed: Int) =
         updateSettings { it.copy(statusScrollSpeed = ModulePreferences.coerceStatusScrollSpeed(speed)) }
 
+    /** @author bomo 通知域：屏蔽系统悬浮通知横幅。 */
+    fun setHeadsUpSilenced(enabled: Boolean) =
+        updateSettings { it.copy(headsUpSilenced = enabled) }
+
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =
         updateSettings { it.copy(navHandleImmersive = enabled) }
