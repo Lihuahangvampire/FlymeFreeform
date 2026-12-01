@@ -189,3 +189,36 @@ MINI_SEEN|t93_vb1012,192,1360,811_HIT|t92_vb138,366,1302,2435_miss
   留一个永久静音比不生效糟糕得多。
 - 退场事件必须延迟复核浮标列表，否则「收成贴边」会被当成「关掉」而提前恢复音量。
 - 恢复失败要把台账留着，等关功能 / 停模块时的 `releaseAll()` 再试，不能一删了之。
+
+## 6. 附：贴边浮标（侧边小条）这一条链路
+
+第 5 轮反馈暴露了一个对象错位：从 p3.7 到 p3.12 改的都是**迷你窗**（还显示画面、约 1/4 屏），
+而用户实际点的是**贴边浮标**（只露一条边的收起形态）。两者不在同一条触摸链路上——
+浮标的触摸在 SystemUI 的 `com.oplus.zoom.ui.floathandle.FloatHandleTouchHandler`，
+根本不会经过 system_server 侧那个窗口指针监听器。所以「怎么按都没反应」与操作无关。
+
+现在两条链路并行保留，互不干扰：
+
+| | 迷你窗 | 贴边浮标 |
+| --- | --- | --- |
+| 触摸入口 | `system_server` 窗口指针（`registerPointerEventListener` 同类） | SystemUI `FloatHandleTouchHandler#processTouchEvent` |
+| 应用识别 | 遍历任务树，按可见矩形命中 | `mStatus.mFloatHandleInfo.{packageName,taskId}` |
+| 传递方式 | 进程内直接调 `applyToggle` | `Settings.Global["flymefreeform_mute_request"]`（`包名\|任务号\|序号`） |
+| 落账 | `MiniWindowMute.applyToggle` | 同左，ContentObserver 收单 |
+
+拆成「SystemUI 只发请求、system_server 才动音频」的原因：音频服务在 system_server 进程内，
+SystemUI 拿到的 `audio` 只是 BinderProxy，`setVolumeForUid` 在这种调用侧上不保证生效（p3.8 实测过）。
+
+日志：
+
+| 日志 | 含义 |
+| --- | --- |
+| `FLOAT_HANDLE_MUTE_INSTALLED` | SystemUI 侧钩子挂载成功 |
+| `FLOAT_HANDLE_MUTE_DOWN_<包名>_t<任务号>` | 按下即解析出目标（每秒最多一行） |
+| `FLOAT_HANDLE_MUTE_NO_TARGET` | 收到触摸但读不到目标（字段名变了，或这一下不是浮标） |
+| `FLOAT_HANDLE_MUTE_REQ_<包名>_t<任务号>_ok<0/1>` | 已写请求，是否写成功 |
+| `PILL_LONG_PRESS_REQ_<包名>_t<任务号>` / `PILL_LONG_PRESS_MUTE_<包名>` | system_server 收到请求并完成静音 |
+| `PILL_LONG_PRESS_UNMUTE_<包名>` | 再次长按恢复 |
+
+已用 `settings put global flymefreeform_mute_request '包名|任务号|序号'` 单独验证过后半段：
+对正在播放的抖音精选写请求 → `dumpsys audio` 的 `appVolume Map` 该包变 0.0，再写一次恢复原值。

@@ -73,6 +73,7 @@ internal class MiniWindowMute(
         // AudioService 拿到的是不是真对象、mPlaybackMonitor / mPamExt / setVolumeForUid 在不在。
         handler.post(::probeAudio)
         startDebugProbe()
+        observeMuteRequests()
     }
 
     /**
@@ -290,10 +291,10 @@ internal class MiniWindowMute(
             val apiSaysMini = isInState(task, ColorOsFlexibleWindowState.MINI)
             val state = ColorOsFlexibleWindowState.zoomStateOf(task)
             val hit = visible.contains(x.toInt(), y.toInt())
-            val area = visible.width().toLong() * visible.height()
-            // 全屏窗口的可见矩形就是整块屏幕，按点判定必中，但它跟迷你窗没关系，不进日志。
-            val floating = area * 100 < screenArea * 80
-            if (floating && shown < 8) {
+            val area = visible.width().toLong() * visible.height()            // 全屏窗口的可见矩形就是整块屏幕，按点判定必中，但它跟迷你窗没关系；空矩形（在别的
+            // 任务栈里、当前不可见）也不进日志，否则有效行会被几十条 0,0,0,0 挤掉。
+            val floating = area > 0 && area * 100 < screenArea * 80
+            if (floating && shown < 12) {
                 shown++
                 trace
                     .append("|t").append(OemReflect.taskIdOf(task))
@@ -301,6 +302,7 @@ internal class MiniWindowMute(
                     .append("_api").append(apiSaysMini)
                     .append("_z").append(state)
                     .append(if (hit) "_HIT" else "_miss")
+                    .append("_").append(OemReflect.callNoArg(task, "getBasePackageName") as? String)
             }
             // 不管这一下按没按中，只要树里存在迷你窗就每秒记一次：命中判定失手时也能从
             // 日志看出「迷你窗在哪、当时判成了什么」，不用再猜。
@@ -406,10 +408,15 @@ internal class MiniWindowMute(
         }
         val found = LinkedHashSet<Any>()
         val seen = HashSet<Int>()
+        var visited = 0
         fun walk(value: Any?, depth: Int) {
-            if (value == null || depth > 4) return
+            // 深度要给够：rootWindowContainer → DisplayContent → TaskDisplayArea → 子容器 才是 Task，
+            // 只走 4 层会漏掉挂在次级 TaskDisplayArea（迷你窗/浮窗所在的那层）里的任务。
+            if (value == null || depth > 10 || visited > TASK_WALK_LIMIT) return
             if (!seen.add(System.identityHashCode(value))) return
-            if (looksLikeTask(value)) return
+            visited++
+            // 注意：遇到 Task 不能停。迷你窗/浮窗常常是同一个根任务下的子任务，
+            // 早退就再也走不到 Task.mChildren 里的那一层。
             when (value) {
                 is Iterable<*> -> {
                     if (value.any { looksLikeTask(it) }) found.add(value)
@@ -436,7 +443,7 @@ internal class MiniWindowMute(
             }
         }
         walk(root, 0)
-        logger(Log.WARN, "MINI_TASK_SOURCES_n" + found.size, null)
+        logger(Log.WARN, "MINI_TASK_SOURCES_n" + found.size + "_visited" + visited, null)
         taskSourcesCache = found.toList()
         return taskSourcesCache!!
     }
@@ -500,6 +507,18 @@ internal class MiniWindowMute(
             )
             return
         }
+        applyToggle(packageName, OemReflect.taskIdOf(task), "MINI")
+    }
+
+    /**
+     * 把「这个包当前是否静音」翻一面。窗口侧（长按迷你窗）和侧边小条侧（长按浮标，
+     * 请求从 SystemUI 经 `Settings.Global` 过来）共用这一份台账，谁按都是同一个状态。
+     *
+     * @param packageName 目标应用
+     * @param taskId 这个窗口的任务号，用来在窗口关掉时自动恢复；拿不到就拒绝静音
+     * @param source 日志前缀（MINI / PILL），只为读日志时能分清是哪条路径触发的
+     */
+    private fun applyToggle(packageName: String, taskId: Int, source: String) {
         val uid =
             runCatching { context.packageManager.getApplicationInfo(packageName, 0).uid }
                 .getOrNull()
@@ -510,7 +529,7 @@ internal class MiniWindowMute(
         val previous = muted.remove(uid)
         if (previous != null) {
             if (setVolumeForUid(RESTORE_VOLUME, uid, packageName)) {
-                logger(Log.INFO, "MINI_LONG_PRESS_UNMUTE_$packageName", null)
+                logger(Log.INFO, source + "_UNMUTE_$packageName", null)
             } else {
                 // 恢复失败就记回台账：窗口关掉时还会再试一次，不能让应用留在静音里。
                 muted[uid] = previous
@@ -518,7 +537,6 @@ internal class MiniWindowMute(
             }
             return
         }
-        val taskId = OemReflect.taskIdOf(task)
         if (taskId <= 0) {
             // 拿不到任务号就跟不了「这个窗口没了」：宁可不静音，也不要把应用永久静音。
             logger(Log.WARN, "MINI_LONG_PRESS_NO_TASK_ID_$packageName", null)
@@ -529,8 +547,55 @@ internal class MiniWindowMute(
             return
         }
         muted[uid] = MutedWindow(packageName, taskId)
-        logger(Log.INFO, "MINI_LONG_PRESS_MUTE_$packageName", null)
+        logger(Log.INFO, source + "_MUTE_$packageName", null)
     }
+
+    /**
+     * 侧边小条（贴边浮标）的长按静音：宿主在 SystemUI 进程，够不到 `AudioService`，
+     * 所以那边只写一条请求到 `Settings.Global`，这里监听到就落账执行。
+     *
+     * 请求格式：`包名|任务号|序号`。序号用来丢弃重复回调（ContentObserver 会连着来好几次）。
+     */
+    private fun observeMuteRequests() {
+        runCatching {
+            val uri = Settings.Global.getUriFor(PILL_REQUEST_KEY)
+            val observer =
+                object : android.database.ContentObserver(handler) {
+                    override fun onChange(selfChange: Boolean) {
+                        runCatching { handleMuteRequest() }
+                    }
+                }
+            context.contentResolver.registerContentObserver(uri, false, observer)
+            pillObserver = observer
+        }.onFailure { logger(Log.WARN, "MINI_MUTE_REQ_OBSERVE_FAILED", it) }
+    }
+
+    private fun handleMuteRequest() {
+        val settings = configuration.snapshot
+        if (!settings.enabled || !settings.miniLongPressMuteActive) {
+            // 功能关掉时不许留下静音态：有台账就整体放回去。
+            releaseAll()
+            return
+        }
+        val raw =
+            runCatching { Settings.Global.getString(context.contentResolver, PILL_REQUEST_KEY) }
+                .getOrNull()
+                ?: return
+        if (raw.isEmpty()) return
+        val parts = raw.split('|')
+        if (parts.size < 3) return
+        val seq = parts[2].toLongOrNull() ?: return
+        if (seq == lastPillSeq) return
+        lastPillSeq = seq
+        val packageName = parts[0]
+        val taskId = parts[1].toIntOrNull() ?: -1
+        logger(Log.INFO, "PILL_LONG_PRESS_REQ_${packageName}_t$taskId", null)
+        applyToggle(packageName, taskId, "PILL_LONG_PRESS")
+    }
+
+    private var pillObserver: android.database.ContentObserver? = null
+
+    private var lastPillSeq = 0L
 
     /** 窗口所属包名：先问任务本身，再退回根 Activity / base intent 的组件。 */
     private fun packageNameOf(task: Any): String? {
@@ -747,6 +812,12 @@ internal class MiniWindowMute(
         const val DEBUG_UID_KEY = "flymefreeform_debug_uid"
         const val DEBUG_VOL_KEY = "flymefreeform_debug_vol"
         const val DEBUG_POLL_MS = 1500L
+
+        /** 任务树遍历的节点上限：走到这个数就收手，避免 WM 结构太大时把输入线程拖住。 */
+        const val TASK_WALK_LIMIT = 20000
+
+        /** SystemUI 侧浮标长按写过来的请求键（`包名|任务号|序号`）。 */
+        const val PILL_REQUEST_KEY = "flymefreeform_mute_request"
 
         /** 可能返回「全部浮动任务」的候选方法名；不存在就跳过，最后还有字段扫描兜底。 */
         val TASK_LIST_METHODS =
