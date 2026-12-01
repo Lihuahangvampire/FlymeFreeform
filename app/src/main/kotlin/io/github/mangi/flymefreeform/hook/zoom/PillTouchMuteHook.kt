@@ -105,11 +105,18 @@ internal class PillTouchMuteHook(
         return snapshot.enabled && snapshot.miniLongPressMuteActive
     }
 
+    /**
+     * 只旁听，不接管。
+     *
+     * 早期版本在按住到阈值时就触发，并把随后的抬手吞掉；真机结果是：小条松手后不回弹，
+     * 停在手指离开的位置，还要再点一下才收回去——因为原厂的抬手事件被我们吃掉了，
+     * 它自己的回弹/收起动画就没机会跑。现在改成**抬手时判定**，任何事件都不拦截，
+     * 原厂那条长按拖拽与回弹照常走，我们只在这条流里读一下时长与位移。
+     */
     private fun handleTouch(owner: Any, event: MotionEvent): Boolean {
         val state = states[owner] ?: PressState().also { states[owner] = it }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                cancelPending(state)
                 state.fired = false
                 state.armed = false
                 if (!isActive()) return false
@@ -137,9 +144,6 @@ internal class PillTouchMuteHook(
                         null,
                     )
                 }
-                val runnable = Runnable { fire(state) }
-                state.pending = runnable
-                handler.postDelayed(runnable, HOLD_MS)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!state.armed) return false
@@ -147,19 +151,22 @@ internal class PillTouchMuteHook(
                 val dy = event.y - state.y
                 if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) cancel(state)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val wasFired = state.fired
+            MotionEvent.ACTION_UP -> {
+                val held = SystemClock.uptimeMillis() - state.downAt
+                val armed = state.armed
+                cancel(state)
+                if (armed && held >= HOLD_MS) fire(state)
+                state.fired = false
+            }
+            MotionEvent.ACTION_CANCEL -> {
                 cancel(state)
                 state.fired = false
-                return wasFired
             }
         }
         return false
     }
 
     private fun fire(state: PressState) {
-        if (!state.armed) return
-        state.armed = false
         state.fired = true
         val packageName = state.packageName ?: return
         runCatching { onToggle(packageName, state.taskId) }
@@ -333,10 +340,15 @@ internal class PillTouchMuteHook(
         /** 本 ROM 浮标 View（oplus-services.jar，system_server 进程内）。 */
         const val VIEW_CLASS = "com.android.server.wm.floathandle.FloatHandleView"
 
-        /** 与迷你窗那条一致：按住 280ms 即算长按。 */
-        const val HOLD_MS = 280L
+        /**
+         * 长按判定阈值：本 ROM 自己的长按阈值是 **400ms**
+         * （`FloatHandleView.LONG_PRESS_TIME_OUT = 400`，dex 里直接读到的常量）。
+         * 取 450ms 是为了保证「我们认定长按时，原厂已经进入它自己的长按态」，
+         * 这样抬手会走原厂的收尾（回弹/收边），不会因为被当成单击而把小窗展开。
+         */
+        const val HOLD_MS = 450L
 
         /** 位移容差：超过就不算「按住不动」。 */
-        const val SLOP_PX = 40f
+        const val SLOP_PX = 80f
     }
 }
