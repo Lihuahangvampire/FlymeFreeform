@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -93,6 +94,9 @@ internal fun FlymeFreeformNavHost(
 ) {
     // @author bomo 自管页面栈（见 PageStackHost 注释：不用 navigation3 的原因）。
     var page by rememberSaveable { mutableStateOf(AppPage.Settings) }
+    // @author bomo 底栏分类存在页面栈这一层：二级页返回时 ControlScreen 会离开组合，
+    // 内部 rememberSaveable 会被登记表回收，导致「从名单页返回就跳回菜单页」。
+    var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     val navigateToPinnedApps: () -> Unit = { page = AppPage.PinnedApps }
     val navigateToAutoDockApps: () -> Unit = { page = AppPage.AutoDockApps }
     val navigateToHeadsUpApps: () -> Unit = { page = AppPage.HeadsUpApps }
@@ -148,6 +152,8 @@ internal fun FlymeFreeformNavHost(
                         onCategoryEnabledChange = onCategoryEnabledChange,
                         onRequestScopes = onRequestScopes,
                         onNavigateToPinnedApps = navigateToPinnedApps,
+                        selectedTab = settingsTab,
+                        onSelectTab = { settingsTab = it },
                     )
 
             AppPage.PinnedApps ->

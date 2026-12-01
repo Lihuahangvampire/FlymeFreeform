@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
+import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 
 /** @author bomo 自动贴边的应用名单：勾上的应用上滑回桌面会收成贴边浮标。 */
@@ -27,6 +28,11 @@ internal fun AutoDockAppsScreen(
         selected = state.settings.autoDockPackages.toSet(),
         canChange = state.canChangeSettings,
         onBack = onBack,
-        onSelectedChange = { onAutoDockPackagesChange(it.toList()) },
+        // @author bomo 同 HeadsUpAppsScreen：顺手清掉历史遗留的侧边栏工具伪包名。
+        onSelectedChange = {
+            onAutoDockPackagesChange(
+                it.filterNot { pkg -> pkg == ModulePreferences.TOOL_PACKAGE }.toList(),
+            )
+        },
     )
 }

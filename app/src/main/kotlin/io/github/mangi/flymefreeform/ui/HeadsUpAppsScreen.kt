@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
+import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 
 /** @author bomo 名单里的应用不再弹横幅；未进名单的照常弹。 */
@@ -26,6 +27,12 @@ internal fun HeadsUpAppsScreen(
         selected = state.settings.headsUpSilencePackages.toSet(),
         canChange = state.canChangeSettings,
         onBack = onBack,
-        onSelectedChange = { onHeadsUpSilencePackagesChange(it.toList()) },
+        // @author bomo 顺手清掉历史上被勾进来的侧边栏工具伪包名：
+        // 工具不是可启动应用、按包名永远命中不了，留着只会让「已选」计数对不上列表。
+        onSelectedChange = {
+            onHeadsUpSilencePackagesChange(
+                it.filterNot { pkg -> pkg == ModulePreferences.TOOL_PACKAGE }.toList(),
+            )
+        },
     )
 }

@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
+import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.ui.coui.CouiIcon
 import io.github.mangi.flymefreeform.ui.coui.CouiSection
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -64,17 +65,33 @@ internal fun AppPickerScreen(
     onSelectedChange: (Set<String>) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    // @author bomo 两处必须做在前面的清洗，否则勾选会「一次全亮、计数只加一」：
+    // 1. 侧边栏工具共享伪包名 [ModulePreferences.TOOL_PACKAGE]，多个工具在图里是同一个包名；
+    //    而名单存的是包名，勾一个等于勾了全部工具，且它们不是可启动应用，本就不该出现在名单里。
+    // 2. 少数应用有多个 launcher activity，按包名去重后一个应用只留一条。
+    val pickableApps =
+        remember(apps) {
+            apps
+                .filterNot { ModulePreferences.isToolComponent(it.component) }
+                .distinctBy { it.component.packageName }
+        }
     val candidates =
-        remember(apps, query) {
+        remember(pickableApps, query) {
             if (query.isBlank()) {
-                apps
+                pickableApps
             } else {
-                apps.filter {
+                pickableApps.filter {
                     it.label.contains(query, ignoreCase = true) ||
                         it.component.packageName.contains(query, ignoreCase = true)
                 }
             }
         }
+    // @author bomo 已选的应用排前面。排序基准取「进页面那一刻」的已选集合：
+    // 如果跟着每次勾选即时重排，被点的条目会立刻从指头下面弹到顶部，连点就会勾错下一个。
+    // 退出再进来（或列表重新加载）时才按最新选择重排。
+    val pinnedAtEntry = remember(pickableApps) { selected }
+    val (picked, others) = candidates.partition { it.component.packageName in pinnedAtEntry }
+    val ordered = picked + others
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Box(
             modifier = Modifier.padding(top = 8.dp, start = 8.dp).size(48.dp).clip(CircleShape)
@@ -103,7 +120,7 @@ internal fun AppPickerScreen(
         }
         // weight 而不是固定高度：键盘弹出时列表跟着缩短，不会有一截被键盘顶出屏幕。
         LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)) {
-            if (candidates.isEmpty()) {
+            if (ordered.isEmpty()) {
                 item(key = "picker_no_match") {
                     BasicComponent(
                         title = stringResource(R.string.no_matching_apps),
@@ -111,7 +128,7 @@ internal fun AppPickerScreen(
                     )
                 }
             } else {
-                items(candidates, key = { it.component.flattenToString() }) { app ->
+                items(ordered, key = { it.component.packageName }) { app ->
                     val checked = app.component.packageName in selected
                     BasicComponent(
                         title = app.label,

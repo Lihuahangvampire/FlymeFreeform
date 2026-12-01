@@ -62,7 +62,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -179,11 +178,20 @@ internal fun ControlScreen(
     onCategoryEnabledChange: (ModuleCategory, Boolean) -> Unit,
     onRequestScopes: () -> Unit,
     onNavigateToPinnedApps: () -> Unit,
+    /**
+     * @author bomo 当前底栏分类（0 菜单 / 1 小窗 / 2 通知 / 3 系统 / 4 通用）。
+     *
+     * 状态由 [FlymeFreeformNavHost] 持有：二级页（固定应用 / 名单页）返回走的是
+     * `page = Settings`，本页会整块离开组合，`rememberSaveable` 在离开时会被登记表回收，
+     * 于是回到分类 0。放在页面栈那一层才不会丢。
+     */
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit,
 ) {
     // @author bomo P2：五底栏分类：0 菜单 / 1 小窗 / 2 通知 / 3 系统 / 4 通用。
     // 顶栏与底栏换成 COUI（ColorOS 17 转录），页内卡片按页逐批迁移；
     // 还没搬的卡片仍走 Miuix 主题（外层 COUITheme 里嵌着 FlymeFreeformTheme）。
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
     // @author bomo 拖动任一条触发热区滑条时，用「其余项的已确认值 + 正在拖动的草稿值」
     // 拼出预览快照；松手即置空收回预览。三条滑条共用同一个预览通道。
     var cornerRangePreview by remember { mutableStateOf<TriggerRangePreview?>(null) }
@@ -216,7 +224,7 @@ internal fun ControlScreen(
                 SmallTopAppBar(title = stringResource(R.string.screen_settings_title))
             },
             bottomBar = {
-                SettingsBottomBar(selected = selectedTab, onSelect = { selectedTab = it })
+                SettingsBottomBar(selected = selectedTab, onSelect = onSelectTab)
             },
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
