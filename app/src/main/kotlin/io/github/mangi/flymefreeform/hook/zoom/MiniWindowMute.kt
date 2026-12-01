@@ -53,6 +53,13 @@ internal class MiniWindowMute(
     /** 已经报过「按下了一个浮动窗口但不是迷你窗」的任务号：每个窗口只报一次，避免每次点击都刷日志。 */
     private val reportedNonMini = HashSet<Int>()
 
+    /** 系统任务类，用来从控制器的集合字段里挑出真正的 Task 元素。 */
+    private val taskClass: Class<*>? =
+        runCatching { Class.forName(TASK_CLASS, false, classLoader) }.getOrNull()
+
+    /** 控制器上「装着 Task 的集合字段」名，懒扫描一次后缓存。 */
+    private var listFieldNames: List<String>? = null
+
     /** 已解析过的浮标控制器（`FloatHandleController.getInstance()`）；不存在则为 null。 */
     @Volatile
     private var floatHandle: Any? = null
@@ -92,8 +99,7 @@ internal class MiniWindowMute(
                 pressedTask = task
                 armed = true
                 handler.postDelayed(fire, longPressTimeout)
-            }
-            MotionEvent.ACTION_MOVE -> {
+            }            MotionEvent.ACTION_MOVE -> {
                 if (!armed) return fired
                 val dx = event.x - downX
                 val dy = event.y - downY
@@ -146,48 +152,125 @@ internal class MiniWindowMute(
      *
      * 「可见矩形」用系统自己的 `getFlexibleTaskVisibleBounds()`：迷你窗是缩放后的窗口，
      * task 的 bounds 仍是整块显示区域，按它判定会让「在迷你窗外面长按」也算命中。
+     *
+     * 候选任务不止「最上层那一个」：ColorOS 17 把窗口缩成迷你窗之后，最上层的浮动任务
+     * 可能仍是原来那个大窗口（迷你窗是同一任务缩放后的另一层），只问 `getTopZoomTask()`
+     * 会一直拿到那个大窗口、永远判成「不是迷你窗」。所以把所有浮动任务都过一遍，
+     * 取「可见矩形包含按下点」的那个。
      */
     private fun miniWindowAt(x: Float, y: Float): Any? {
-        val task = OemReflect.callNoArg(controller, "getTopZoomTask") ?: return null
-        val taskBounds = OemReflect.callNoArg(task, "getBounds") as? Rect ?: return null
-        val visible =
-            (OemReflect.call(controller, "getFlexibleTaskVisibleBounds", task) as? Rect)
-                ?.takeIf { !it.isEmpty } ?: taskBounds
-        if (!visible.contains(x.toInt(), y.toInt())) return null
         val metrics = context.resources.displayMetrics
-        val apiSaysMini = isInState(task, ColorOsFlexibleWindowState.MINI)
-        val state = ColorOsFlexibleWindowState.zoomStateOf(task)
-        val size =
-            "vb" + visible.width() + "x" + visible.height() +
-                "_tb" + taskBounds.width() + "x" + taskBounds.height()
-        val mini =
-            when {
-                apiSaysMini == true -> true
-                state == ColorOsFlexibleWindowState.MINI -> true
-                apiSaysMini == false -> false
-                state != ColorOsFlexibleWindowState.UNREADABLE -> false
-                // 两条系统判据都拿不到时才按尺寸兜底：宽高都明显小于屏幕才算迷你窗。
-                visible.width() > 0 && visible.height() > 0 ->
-                    visible.width() * 100 <= metrics.widthPixels * MINI_MAX_SIZE_PERCENT &&
-                        visible.height() * 100 <= metrics.heightPixels * MINI_MAX_SIZE_PERCENT
-                else -> false
+        val candidates = zoomTasks()
+        if (candidates.isEmpty()) return null
+        var trace = StringBuilder()
+        for (task in candidates) {
+            val taskBounds = OemReflect.callNoArg(task, "getBounds") as? Rect ?: continue
+            val visible =
+                (OemReflect.call(controller, "getFlexibleTaskVisibleBounds", task) as? Rect)
+                    ?.takeIf { !it.isEmpty } ?: taskBounds
+            val apiSaysMini = isInState(task, ColorOsFlexibleWindowState.MINI)
+            val state = ColorOsFlexibleWindowState.zoomStateOf(task)
+            val hit = visible.contains(x.toInt(), y.toInt())
+            trace
+                .append("|t").append(OemReflect.taskIdOf(task))
+                .append("_vb").append(rectText(visible))
+                .append("_api").append(apiSaysMini)
+                .append("_z").append(state)
+                .append(if (hit) "_HIT" else "_miss")
+            if (!hit) continue
+            val mini =
+                when {
+                    apiSaysMini == true -> true
+                    state == ColorOsFlexibleWindowState.MINI -> true
+                    apiSaysMini == false -> false
+                    state != ColorOsFlexibleWindowState.UNREADABLE -> false
+                    // 两条系统判据都拿不到时才按尺寸兜底：宽高都明显小于屏幕才算迷你窗。
+                    visible.width() > 0 && visible.height() > 0 ->
+                        visible.width() * 100 <= metrics.widthPixels * MINI_MAX_SIZE_PERCENT &&
+                            visible.height() * 100 <= metrics.heightPixels * MINI_MAX_SIZE_PERCENT
+                    else -> false
+                }
+            if (mini) {
+                logger(
+                    Log.INFO,
+                    "MINI_LONG_PRESS_ARMED_x" + x.toInt() + "_y" + y.toInt() + "_api$apiSaysMini" +
+                        "_zoom${state}_vb" + rectText(visible),
+                    null,
+                )
+                return task
             }
-        if (mini) {
-            logger(Log.INFO, "MINI_LONG_PRESS_ARMED_api$apiSaysMini" + "_zoom${state}_$size", null)
-            return task
+            // 普通小窗上的长按要留给系统的「缩成迷你窗」。每个窗口只报一次，用来区分
+            // 「判据说不是迷你窗」和「事件根本没到」——两者在用户看来都是「没反应」。
+            val taskId = OemReflect.taskIdOf(task)
+            if (taskId > 0 && reportedNonMini.add(taskId)) {
+                logger(
+                    Log.INFO,
+                    "MINI_LONG_PRESS_NOT_MINI_api$apiSaysMini" + "_zoom${state}_vb" + rectText(visible) +
+                        "_task${taskId}_" + (OemReflect.callNoArg(task, "getBasePackageName") as? String),
+                    null,
+                )
+            }
+            return null
         }
-        // 普通小窗上的长按要留给系统的「缩成迷你窗」。每个窗口只报一次，用来区分
-        // 「判据说不是迷你窗」和「事件根本没到」——两者在用户看来都是「没反应」。
-        val taskId = OemReflect.taskIdOf(task)
-        if (taskId > 0 && reportedNonMini.add(taskId)) {
-            logger(
-                Log.INFO,
-                "MINI_LONG_PRESS_NOT_MINI_api$apiSaysMini" + "_zoom${state}_$size" +
-                    "_task${taskId}_" + (OemReflect.callNoArg(task, "getBasePackageName") as? String),
-                null,
-            )
-        }
+        // 一下都没命中：把每个候选任务的可见矩形都打出来，直接对坐标就知道差在哪。
+        logger(Log.INFO, "MINI_TOUCH_MISS_x" + x.toInt() + "_y" + y.toInt() + trace, null)
         return null
+    }
+
+    private fun rectText(rect: Rect): String =
+        rect.left.toString() + "," + rect.top + "," + rect.right + "," + rect.bottom
+
+    /** 当前所有浮动任务：先按已知方法取，再扫描控制器上的集合字段兜底（只扫一次记住字段）。 */
+    private fun zoomTasks(): List<Any> {
+        val out = LinkedHashSet<Any>()
+        (OemReflect.callNoArg(controller, "getTopZoomTask"))?.let(out::add)
+        for (name in TASK_LIST_METHODS) {
+            val value = OemReflect.callNoArg(controller, name) ?: continue
+            collectTasks(value, out)
+        }
+        for (name in listFields()) {
+            collectTasks(OemReflect.readField(controller, name) ?: continue, out)
+        }
+        return out.toList()
+    }
+    private fun collectTasks(value: Any, out: MutableSet<Any>) {
+        when (value) {
+            is Iterable<*> -> value.forEach { if (looksLikeTask(it)) out.add(it!!) }
+            is Map<*, *> -> value.values.forEach { if (looksLikeTask(it)) out.add(it!!) }
+        }
+    }
+
+    private fun looksLikeTask(value: Any?): Boolean {
+        if (value == null) return false
+        val type = taskClass ?: return false
+        if (!type.isInstance(value)) return false
+        return OemReflect.taskIdOf(value) > 0
+    }
+
+    /** 控制器上「元素的类型是 Task」的集合字段名；只扫一次。 */
+    private fun listFields(): List<String> {
+        if (listFieldNames != null) return listFieldNames!!
+        val names =
+            runCatching {
+                controller.javaClass.declaredFields
+                    .filter { field ->
+                        Iterable::class.java.isAssignableFrom(field.type) ||
+                            Map::class.java.isAssignableFrom(field.type)
+                    }
+                    .onEach { it.isAccessible = true }
+                    .mapNotNull { field ->
+                        val value = runCatching { field.get(controller) }.getOrNull() ?: return@mapNotNull null
+                        val element =
+                            when (value) {
+                                is Iterable<*> -> value.firstOrNull()
+                                is Map<*, *> -> value.values.firstOrNull()
+                                else -> null
+                            }
+                        if (looksLikeTask(element) || element == null) field.name else null
+                    }
+            }.getOrDefault(emptyList())
+        listFieldNames = names
+        return names
     }
 
     private fun isInState(task: Any, state: Int): Boolean? =
@@ -376,5 +459,10 @@ internal class MiniWindowMute(
 
         const val FLOAT_HANDLE_CONTROLLER = "com.android.server.wm.FloatHandleController"
         const val AUDIO_SERVICE_CLASS = "com.android.server.audio.AudioService"
+        const val TASK_CLASS = "com.android.server.wm.Task"
+
+        /** 可能返回「全部浮动任务」的候选方法名；不存在就跳过，最后还有字段扫描兜底。 */
+        val TASK_LIST_METHODS =
+            listOf("getZoomTaskList", "getFlexibleTaskList", "getAllZoomTasks", "getZoomTasks")
     }
 }

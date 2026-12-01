@@ -39,7 +39,20 @@
 所以菜单大类关闸时监听器必须留着——为此把 `registerPointerListener()` 的条件改成
 「呼出菜单可用 **或** 长按静音可用」，角区链路自己在后面按 `categoryRadialEnabled` 再判一次。
 
-## 3. 首轮真机反馈与两处修正（p3.8）
+## 4. 第二轮反馈：按在迷你窗上，但我们只看了「最上层那一个」（p3.9）
+
+第二轮日志只有一条 `MINI_LONG_PRESS_NOT_MINI_apifalse_zoom1_vb1164x2069_tb1440x2560_task88_com.ss.android.yumme.video`，
+按下点 (1069,1150)。也就是说：`getTopZoomTask()` 给的是那个**大窗口**（1164×2069，普通小窗态），
+迷你窗根本没被检查到——两轮日志里同一个应用还同时出现过 task87 / task88，说明缩成迷你窗之后
+浮动任务不止一个，最上层那个不一定是视觉上那个小的。
+
+修法：不再只问 `getTopZoomTask()`，改为把所有浮动任务都过一遍（已知方法名 + 扫控制器上装着
+`Task` 的集合字段，字段名只扫一次记住），取「可见矩形包含按下点」的那个再判形态。
+另外补了坐标日志：命中打 `MINI_LONG_PRESS_ARMED_x.._y.._vb<l,t,r,b>`，一个都没命中打
+`MINI_TOUCH_MISS_x.._y..|t<id>_vb.._api.._z.._HIT|miss`，把每个候选任务的矩形都列出来，
+对一次坐标就能定位差在哪。
+
+## 5. 首轮修正回顾（p3.8）
 
 用户实测：抖音精选开视频 → 右滑变迷你窗 → 长按，声音照旧。日志给出现场：
 
@@ -64,7 +77,7 @@
 `MINI_LONG_PRESS_NO_UID_*`、`MINI_LONG_PRESS_FIRED_after<ms>`、`MINI_TOUCH_UP_hold<ms>_fired<0/1>`，
 包名解析也加了 `getRootActivity` / `mRealActivity` / `getBaseIntent` 三级兜底。
 
-## 4. 真机验证（PKJ110 / ColorOS 17）
+## 6. 真机验证（PKJ110 / ColorOS 17）
 
 已确认：
 
