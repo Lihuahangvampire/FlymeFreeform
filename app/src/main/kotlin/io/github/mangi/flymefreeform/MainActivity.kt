@@ -5,10 +5,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.remember
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.ui.FlymeFreeformNavHost
 import io.github.mangi.flymefreeform.ui.theme.FlymeFreeformTheme
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
+import io.github.suqi8.coui.kmp.theme.ThemeController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,9 +27,13 @@ class MainActivity : ComponentActivity() {
             (application as FlymeFreeformApplication).frameworkConnectionRepository
         val appRepository =
             (application as FlymeFreeformApplication).launcherAppRepository
+        val couiController = ThemeController(colorSchemeMode = ColorSchemeMode.MonetSystem)
         setContent {
             val state = repository.state.collectAsStateWithLifecycle().value
             val apps = appRepository.apps.collectAsStateWithLifecycle().value
+            // @author bomo P2：外层 COUI 主题（跟随系统深浅色 + 壁纸取色），内层保留 Miuix 主题
+            // 给尚未迁移的旧卡片用，逐页搬完后内层会被摘掉。
+            COUITheme(controller = couiController) {
             FlymeFreeformTheme {
                 FlymeFreeformNavHost(
                     state = state,
@@ -57,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     onPinnedComponentsChange = repository::setPinnedComponents,
                     onInnerPinnedComponentsChange = repository::setInnerPinnedComponents,
                 )
+            }
             }
         }
     }

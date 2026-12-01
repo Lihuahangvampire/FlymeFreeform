@@ -142,4 +142,13 @@
     <string name="category_notify_summary">通知相关增强（当前占位，无子功能）</string>
     <string name="category_system_title">系统增强</string>
     <string name="category_system_summary">点窗外关闭、手柄上滑收起等对系统窗口行为的干预</string>
+    <!-- @author bomo P2：COUI 五底栏与迁移占位文案 -->
+    <string name="tab_menu">菜单</string>
+    <string name="tab_zoom">小窗</string>
+    <string name="tab_notify">通知</string>
+    <string name="tab_system">系统</string>
+    <string name="tab_general">通用</string>
+    <string name="coui_page_pending_title">该页还在迁移中</string>
+    <string name="coui_page_pending_summary">本页设置项会在后续逐个搬到 ColorOS 风格组件上，功能与开关位置不变。</string>
+    <string name="coui_gate_off_hint">已关闭：以下设置不生效</string>
 </resources>

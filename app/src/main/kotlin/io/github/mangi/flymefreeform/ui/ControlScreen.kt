@@ -85,6 +85,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.ui.coui.CouiCardSpacing
+import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
+import io.github.mangi.flymefreeform.ui.coui.CouiScreenMargin
+import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
+import io.github.suqi8.coui.kmp.basic.NavigationBar
+import io.github.suqi8.coui.kmp.basic.NavigationBarItem
+import io.github.suqi8.coui.kmp.basic.Scaffold
+import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
@@ -92,26 +100,16 @@ import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
-import io.github.mangi.flymefreeform.ui.component.TopBarBackdrop
-import io.github.mangi.flymefreeform.ui.component.captureForTopBar
-import io.github.mangi.flymefreeform.ui.component.rememberTopBarBackdrop
-import io.github.mangi.flymefreeform.ui.component.topBarContainerColor
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlin.math.roundToInt
 
 @Composable
@@ -156,10 +154,9 @@ internal fun ControlScreen(
     onRequestScopes: () -> Unit,
     onNavigateToPinnedApps: () -> Unit,
 ) {
-    val scrollBehavior = MiuixScrollBehavior()
-    val backdrop = rememberTopBarBackdrop()
-    val topBarColor = topBarContainerColor(backdrop)
-    // @author bomo 底部导航分类：0 扇形 / 1 更多 / 2 交互 / 3 通用。
+    // @author bomo P2：五底栏分类：0 菜单 / 1 小窗 / 2 通知 / 3 系统 / 4 通用。
+    // 顶栏与底栏换成 COUI（ColorOS 17 转录），页内卡片按页逐批迁移；
+    // 还没搬的卡片仍走 Miuix 主题（外层 COUITheme 里嵌着 FlymeFreeformTheme）。
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     // @author bomo 拖动任一条触发热区滑条时，用「其余项的已确认值 + 正在拖动的草稿值」
     // 拼出预览快照；松手即置空收回预览。三条滑条共用同一个预览通道。
@@ -167,128 +164,174 @@ internal fun ControlScreen(
     LaunchedEffect(state.canChangeSettings) {
         if (!state.canChangeSettings) cornerRangePreview = null
     }
+    val moduleSummary =
+        when {
+            !state.canChangeSettings -> stringResource(R.string.module_enabled_summary_waiting)
+            state.settings.enabled -> stringResource(R.string.module_enabled_summary_on)
+            else -> stringResource(R.string.module_enabled_summary_off)
+        }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val windowWidth = maxWidth
-        val isWideScreen = windowWidth >= WideWindowMinWidth
         Scaffold(
-            contentWindowInsets =
-                WindowInsets.systemBars
-                    .union(WindowInsets.displayCutout)
-                    .union(WindowInsets.ime),
             topBar = {
-                TopBarBackdrop(backdrop) {
-                    if (isWideScreen) {
-                        SmallTopAppBar(
-                            title = stringResource(R.string.screen_settings_title),
-                            color = topBarColor,
-                            scrollBehavior = scrollBehavior,
-                        )
-                    } else {
-                        TopAppBar(
-                            title = stringResource(R.string.screen_settings_title),
-                            color = topBarColor,
-                            scrollBehavior = scrollBehavior,
-                        )
-                    }
-                }
+                SmallTopAppBar(title = stringResource(R.string.screen_settings_title))
             },
             bottomBar = {
-                PanelBottomBar(selected = selectedTab, onSelect = { selectedTab = it })
+                SettingsBottomBar(selected = selectedTab, onSelect = { selectedTab = it })
             },
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
             val safeStart = innerPadding.calculateStartPadding(layoutDirection)
             val safeEnd = innerPadding.calculateEndPadding(layoutDirection)
             val safeWidth = (windowWidth - safeStart - safeEnd).coerceAtLeast(0.dp)
-            val centeredSide = maxOf(ScreenHorizontalMargin, (safeWidth - ScreenContentMaxWidth) / 2)
-            Box(modifier = Modifier.fillMaxSize().captureForTopBar(backdrop)) {
-                LazyColumn(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .consumeWindowInsets(innerPadding)
-                            .scrollEndHaptic()
-                            .overScrollVertical()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                    verticalArrangement = Arrangement.spacedBy(CardSpacing),
-                    contentPadding =
-                        PaddingValues(
-                            start = safeStart + centeredSide,
-                            top = innerPadding.calculateTopPadding() + ScreenTopSpacing,
-                            end = safeEnd + centeredSide,
-                            bottom = innerPadding.calculateBottomPadding() + ScreenBottomSpacing,
-                        ),
-                    overscrollEffect = null,
-                ) {
-                    // @author bomo 按底部导航分类展示：0 扇形 / 1 更多 / 2 交互 / 3 通用。
-                    when (selectedTab) {
-                        0 -> {
-                            item(key = "settings") {
-                                SettingsCard(
-                                    state,
-                                    onModuleEnabledChange,
-                                    onLeftCornerEnabledChange,
-                                    onRightCornerEnabledChange,
-                                    onCornerTriggerRangeChange,
-                                    onTriggerShapeChange = onTriggerShapeChange,
-                                    onTriggerHorizontalDpChange = onTriggerHorizontalDpChange,
-                                    onTriggerVerticalDpChange = onTriggerVerticalDpChange,
-                                    onCornerRangePreviewChange = { cornerRangePreview = it },
-                                    onPanelScaleChange = onPanelScaleChange,
-                                    onRadialRadiusChange = onRadialRadiusChange,
-                                    onSelectionRingWidthChange = onSelectionRingWidthChange,
-                                    onSelectionRingColorChange = onSelectionRingColorChange,
-                                    onNavigateToPinnedApps,
-                                )
-                            }
-                            item(key = "radial_apps_policy") {
-                                RadialAppsPolicyCard(
-                                    state = state,
-                                    onFillOuterWithRecentChange = onFillOuterWithRecentChange,
-                                )
-                            }
-                            item(key = "radial_hover") {
-                                RadialHoverCard(
-                                    state = state,
-                                    onHoverTimeoutChange = onHoverTimeoutChange,
-                                    onInnerSpinDampingChange = onInnerSpinDampingChange,
-                                    onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
-                                    onHoverDismissTimeoutChange = onHoverDismissTimeoutChange,
-                                )
-                            }
+            val centeredSide = maxOf(CouiScreenMargin, (safeWidth - ScreenContentMaxWidth) / 2)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
+                verticalArrangement = Arrangement.spacedBy(CouiCardSpacing),
+                contentPadding =
+                    PaddingValues(
+                        start = safeStart + centeredSide,
+                        top = innerPadding.calculateTopPadding() + 8.dp,
+                        end = safeEnd + centeredSide,
+                        bottom = innerPadding.calculateBottomPadding() + 16.dp,
+                    ),
+            ) {
+                when (selectedTab) {
+                    0 -> {
+                        // @author bomo 每个大类页第一张卡就是本大类总闸，关掉即撤钩。
+                        item(key = "menu_gate") {
+                            CouiSwitchRow(
+                                title = stringResource(R.string.category_radial_title),
+                                summary = stringResource(R.string.category_radial_summary),
+                                checked = state.settings.categoryRadialEnabled,
+                                enabled = state.canChangeSettings,
+                                onCheckedChange = {
+                                    onCategoryEnabledChange(ModuleCategory.Radial, it)
+                                },
+                            )
                         }
-                        1 -> {
-                            item(key = "more_panel_custom") {
-                                MorePanelCustomCard(
-                                    state = state,
-                                    onMorePanelGeometryChange = onMorePanelGeometryChange,
-                                )
-                            }
+                        item(key = "settings") {
+                            SettingsCard(
+                                state,
+                                onModuleEnabledChange,
+                                onLeftCornerEnabledChange,
+                                onRightCornerEnabledChange,
+                                onCornerTriggerRangeChange,
+                                onTriggerShapeChange = onTriggerShapeChange,
+                                onTriggerHorizontalDpChange = onTriggerHorizontalDpChange,
+                                onTriggerVerticalDpChange = onTriggerVerticalDpChange,
+                                onCornerRangePreviewChange = { cornerRangePreview = it },
+                                onPanelScaleChange = onPanelScaleChange,
+                                onRadialRadiusChange = onRadialRadiusChange,
+                                onSelectionRingWidthChange = onSelectionRingWidthChange,
+                                onSelectionRingColorChange = onSelectionRingColorChange,
+                                onNavigateToPinnedApps = onNavigateToPinnedApps,
+                            )
                         }
-                        2 -> {
-                            item(key = "window_interaction") {
-                                WindowInteractionCard(
-                                    state = state,
-                                    onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
-                                    onHandleSwipeUpToMiniEnabledChange =
-                                        onHandleSwipeUpToMiniEnabledChange,
-                                )
-                            }
+                        item(key = "radial_apps_policy") {
+                            RadialAppsPolicyCard(
+                                state = state,
+                                onFillOuterWithRecentChange = onFillOuterWithRecentChange,
+                            )
                         }
-                        else -> {
-                            item(key = "category_master") {
-                                CategoryMasterCard(state, onCategoryEnabledChange)
-                            }
-                            item(key = "runtime") { RuntimeCard(state, onRequestScopes) }
-                            item(key = "environment") {
-                                EnvironmentCard(
-                                    state,
-                                    onPauseInLandscapeChange,
-                                    onPauseInGameModeChange,
-                                )
-                            }
-                            item(key = "about") { AboutCard() }
+                        item(key = "radial_hover") {
+                            RadialHoverCard(
+                                state = state,
+                                onHoverTimeoutChange = onHoverTimeoutChange,
+                                onInnerSpinDampingChange = onInnerSpinDampingChange,
+                                onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
+                                onHoverDismissTimeoutChange = onHoverDismissTimeoutChange,
+                            )
                         }
+                    }
+
+                    1 -> {
+                        item(key = "zoom_gate") {
+                            CouiSwitchRow(
+                                title = stringResource(R.string.category_zoom_title),
+                                summary = stringResource(R.string.category_zoom_summary),
+                                checked = state.settings.categoryZoomEnabled,
+                                enabled = state.canChangeSettings,
+                                onCheckedChange = {
+                                    onCategoryEnabledChange(ModuleCategory.Zoom, it)
+                                },
+                            )
+                        }
+                        item(key = "window_interaction") {
+                            WindowInteractionCard(
+                                state = state,
+                                onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
+                                onHandleSwipeUpToMiniEnabledChange =
+                                    onHandleSwipeUpToMiniEnabledChange,
+                            )
+                        }
+                        item(key = "zoom_pending") {
+                            CouiNoteCard(
+                                title = stringResource(R.string.coui_page_pending_title),
+                                summary = stringResource(R.string.coui_page_pending_summary),
+                            )
+                        }
+                    }
+
+                    2 -> {
+                        item(key = "notify_gate") {
+                            CouiSwitchRow(
+                                title = stringResource(R.string.category_notify_title),
+                                summary = stringResource(R.string.category_notify_summary),
+                                checked = state.settings.categoryNotifyEnabled,
+                                enabled = state.canChangeSettings,
+                                onCheckedChange = {
+                                    onCategoryEnabledChange(ModuleCategory.Notify, it)
+                                },
+                            )
+                        }
+                        item(key = "notify_pending") {
+                            CouiNoteCard(
+                                title = stringResource(R.string.coui_page_pending_title),
+                                summary = stringResource(R.string.coui_page_pending_summary),
+                            )
+                        }
+                    }
+
+                    3 -> {
+                        item(key = "system_gate") {
+                            CouiSwitchRow(
+                                title = stringResource(R.string.category_system_title),
+                                summary = stringResource(R.string.category_system_summary),
+                                checked = state.settings.categorySystemEnabled,
+                                enabled = state.canChangeSettings,
+                                onCheckedChange = {
+                                    onCategoryEnabledChange(ModuleCategory.System, it)
+                                },
+                            )
+                        }
+                        item(key = "system_pending") {
+                            CouiNoteCard(
+                                title = stringResource(R.string.coui_page_pending_title),
+                                summary = stringResource(R.string.coui_page_pending_summary),
+                            )
+                        }
+                    }
+
+                    else -> {
+                        item(key = "module_gate") {
+                            CouiSwitchRow(
+                                title = stringResource(R.string.module_enabled_title),
+                                summary = moduleSummary,
+                                checked = state.settings.enabled,
+                                enabled = state.canChangeSettings,
+                                onCheckedChange = onModuleEnabledChange,
+                            )
+                        }
+                        item(key = "runtime") { RuntimeCard(state, onRequestScopes) }
+                        item(key = "environment") {
+                            EnvironmentCard(
+                                state,
+                                onPauseInLandscapeChange,
+                                onPauseInGameModeChange,
+                            )
+                        }
+                        item(key = "about") { AboutCard() }
                     }
                 }
             }
@@ -304,6 +347,30 @@ internal fun ControlScreen(
             )
         }
     }
+}
+
+/** @author bomo 五底栏：菜单 / 小窗 / 通知 / 系统 / 通用（COUI NavigationBar）。 */
+@Composable
+private fun SettingsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
+    NavigationBar {
+        SettingsTab.entries.forEach { tab ->
+            NavigationBarItem(
+                selected = selected == tab.ordinal,
+                onClick = { onSelect(tab.ordinal) },
+                icon = tab.icon,
+                label = stringResource(tab.labelRes),
+            )
+        }
+    }
+}
+
+/** @author bomo 底栏分类项；顺序即下标，和 [ControlScreen] 的 `when (selectedTab)` 对齐。 */
+private enum class SettingsTab(@StringRes val labelRes: Int, val icon: ImageVector) {
+    Menu(R.string.tab_menu, Icons.Rounded.Adjust),
+    Zoom(R.string.tab_zoom, Icons.Rounded.Layers),
+    Notify(R.string.tab_notify, Icons.Rounded.Notifications),
+    System(R.string.tab_system, Icons.Rounded.TouchApp),
+    General(R.string.tab_general, Icons.Rounded.Info),
 }
 
 @Composable
@@ -537,58 +604,6 @@ internal fun PreferenceIcon(imageVector: ImageVector, enabled: Boolean = true) {
  * @author bomo 设置页底部导航栏：扇形 / 更多 / 交互 / 通用 四分类。
  * 选中项以系统强调色高亮，点击切换分类。
  */
-@Composable
-private fun PanelBottomBar(selected: Int, onSelect: (Int) -> Unit) {
-    val navTabs =
-        listOf(
-            Triple(Icons.Rounded.Adjust, "扇形", 0),
-            Triple(Icons.Rounded.Apps, "更多", 1),
-            Triple(Icons.Rounded.TouchApp, "交互", 2),
-            Triple(Icons.Rounded.Info, "通用", 3),
-        )
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(64.dp)
-                .background(MiuixTheme.colorScheme.surface)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        navTabs.forEach { (icon, label, index) ->
-            val active = index == selected
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onSelect(index) }
-                        .padding(top = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    modifier = Modifier.size(22.dp),
-                    tint =
-                        if (active) MiuixTheme.colorScheme.primary
-                        else MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = label,
-                    fontSize = 11.sp,
-                    color =
-                        if (active) MiuixTheme.colorScheme.primary
-                        else MiuixTheme.colorScheme.onBackground.copy(alpha = 0.55f),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun frameworkPresentation(state: FrameworkConnectionState): FrameworkPresentation =
