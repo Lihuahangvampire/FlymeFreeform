@@ -67,15 +67,32 @@
 1. **抢不过系统的长按**。迷你窗自己也吃长按（弹菜单），按系统长按阈值（约 400ms）等，
    手势已经被它收走，我们只能收到 94ms 就结束的一段。改为 **280ms** 判定，
    并在 `ACTION_UP / ACTION_CANCEL` 时按实际按住时长兜底补判（系统先收手势也认）。
-2. **按 uid 静音这条路径原本是坏的**。`ServiceManager.getService("audio")` 拿到的是
-   BinderProxy，上面根本没有 `mPlaybackMonitor`（Free 的实现就是这样读，读到的必然是 null，
-   所以它那版静音在本 ROM 上其实不生效）。改为反射 `com.android.server.audio.AudioService`
-   的静态实例字段拿真对象，日志会打 `MINI_MUTE_AUDIO_SRC_<字段名>`；拿不到再逐层报
-   `MINI_MUTE_AUDIO_NO_SERVICE / NO_MONITOR / NO_METHOD`，不再静默失败。
+2. **按 uid 静音这条路径拿不到对象**。`AudioService` 本来就跑在 system_server 里，
+   `ServiceManager.getService("audio")` 在本进程内返回的是它自己那个 Binder 对象而不是代理，
+   这才是主路径；上一版只找静态实例字段（本 ROM 没有这个字段）所以直接 `NO_SERVICE`。
+   现在按「静态字段 → ServiceManager」两级取，并在开机时就把整条链走一遍打一行
+   `MINI_MUTE_AUDIO_PROBE_ok_..._sig(...)`。
 
-同时把静音路径上原本静默的早退全部补了日志：`MINI_LONG_PRESS_NO_PACKAGE_*`、
-`MINI_LONG_PRESS_NO_UID_*`、`MINI_LONG_PRESS_FIRED_after<ms>`、`MINI_TOUCH_UP_hold<ms>_fired<0/1>`，
-包名解析也加了 `getRootActivity` / `mRealActivity` / `getBaseIntent` 三级兜底。
+## 5.1 第三轮：链路的每一层都已按行验证（p3.10）
+
+用户第三轮日志：
+
+```
+MINI_LONG_PRESS_ARMED_x1206_y490_apitrue_zoom2_vb1012,192,1360,811   ← 迷你窗命中（遍历候选生效）
+MINI_LONG_PRESS_FIRED_after291                                      ← 280ms 判定生效
+MINI_MUTE_AUDIO_NO_SERVICE                                          ← 只剩音频对象这一层
+```
+
+改完之后开机日志（无需长按即可看到）：
+
+```
+MINI_MUTE_AUDIO_SRC_AudioService
+MINI_MUTE_AUDIO_PROBE_ok_monitorPlaybackActivityMonitor_extPlaybackActivityMonitorExtImpl_method1_sig(float,int,String,boolean)
+```
+
+`setVolumeForUid` 实际签名是 `(float volume, int uid, String packageName, boolean)`，
+和我们传的完全一致；调用处改成按参数类型拼实参（各版本 float/int 先后顺序不同），
+并打 `MINI_MUTE_AUDIO_CALL_on<类名>_ok<0/1>`。
 
 ## 6. 真机验证（PKJ110 / ColorOS 17）
 

@@ -68,6 +68,41 @@ internal class MiniWindowMute(
 
     init {
         WindowMuteEvents.observe(::onWindowClosed, ::onWindowExited)
+        // 开机就把「按 uid 静音」这条链走一遍并打一行结果：不用等用户去长按，日志就能看出
+        // AudioService 拿到的是不是真对象、mPlaybackMonitor / mPamExt / setVolumeForUid 在不在。
+        handler.post(::probeAudio)
+    }
+
+    private fun probeAudio() {
+        val service = audioService()
+        if (service == null) {
+            logger(Log.WARN, "MINI_MUTE_AUDIO_PROBE_no_service", null)
+            return
+        }
+        val monitor = OemReflect.readField(service, "mPlaybackMonitor") ?: playbackMonitorField(service)
+        if (monitor == null) {
+            logger(
+                Log.WARN,
+                "MINI_MUTE_AUDIO_PROBE_no_monitor_on" + service.javaClass.simpleName,
+                null,
+            )
+            return
+        }
+        val ext = OemReflect.readField(monitor, "mPamExt")
+        val types =
+            listOfNotNull(ext, monitor)
+                .firstNotNullOfOrNull { OemReflect.method(it.javaClass, "setVolumeForUid", 4) }
+                ?.parameterTypes
+                ?.joinToString(",") { it.simpleName }
+        val hasMethod = types != null
+        logger(
+            Log.INFO,
+            "MINI_MUTE_AUDIO_PROBE_ok_monitor" + monitor.javaClass.simpleName +
+                "_ext" + (if (ext != null) ext.javaClass.simpleName else "none") +
+                "_method" + (if (hasMethod) 1 else 0) +
+                "_sig(" + (types ?: "-") + ")",
+            null,
+        )
     }
 
     /** 关功能 / 模块停用时把还静着的应用全部放回去，否则会一直没声音。 */
@@ -389,7 +424,7 @@ internal class MiniWindowMute(
             logger(Log.WARN, "MINI_MUTE_AUDIO_NO_SERVICE", null)
             return false
         }
-        val monitor = OemReflect.readField(audioService, "mPlaybackMonitor")
+        val monitor = OemReflect.readField(audioService, "mPlaybackMonitor") ?: playbackMonitorField(audioService)
         if (monitor == null) {
             logger(
                 Log.WARN,
@@ -399,37 +434,105 @@ internal class MiniWindowMute(
             return false
         }
         val ext = OemReflect.readField(monitor, "mPamExt")
-        for (target in listOfNotNull(ext, monitor)) {
+        val targets = buildList {
+            if (ext != null) add(ext)
+            add(monitor)
+            // 字段名换了也要能用：谁身上有 4 参 setVolumeForUid 就拿谁试。
+            fieldValues(monitor).forEach { if (it !== ext) add(it) }
+        }
+        for (target in targets) {
             val method = OemReflect.method(target.javaClass, "setVolumeForUid", 4) ?: continue
             method.isAccessible = true
-            return runCatching { method.invoke(target, volume, uid, packageName, true) }.isSuccess
+            val ok = runCatching { method.invoke(target, *argsFor(method, volume, uid, packageName)) }.isSuccess
+            logger(
+                if (ok) Log.INFO else Log.WARN,
+                "MINI_MUTE_AUDIO_CALL_on" + target.javaClass.simpleName + "_ok" + (if (ok) 1 else 0),
+                null,
+            )
+            if (ok) return true
         }
         logger(Log.WARN, "MINI_MUTE_AUDIO_NO_METHOD_on" + monitor.javaClass.simpleName, null)
         return false
     }
 
+    /** 按参数类型拼实参：各版本 `setVolumeForUid` 的参数顺序不完全一样（float/int 谁在前）。 */
+    private fun argsFor(method: java.lang.reflect.Method, volume: Float, uid: Int, pkg: String): Array<Any?> {
+        var ints = 0
+        return method.parameterTypes.map { type ->
+            when {
+                type == Float::class.javaPrimitiveType || type == java.lang.Float::class.java -> volume
+                type == Int::class.javaPrimitiveType || type == Integer::class.java -> {
+                    // 第一个 int 是 uid；若还有第二个 int，当成 flag（1 = 静音生效）。
+                    if (ints++ == 0) uid else 1
+                }
+                type == String::class.java -> pkg
+                type == Boolean::class.javaPrimitiveType || type == java.lang.Boolean::class.java -> true
+                else -> null
+            }
+        }.toTypedArray()
+    }
+
+    /** 按类型名找 `PlaybackActivityMonitor`（字段名各版本会变）。 */
+    private fun playbackMonitorField(audioService: Any): Any? =
+        fieldValues(audioService).firstOrNull {
+            it.javaClass.name.contains("PlaybackActivityMonitor")
+        }
+
+    private fun fieldValues(owner: Any): List<Any> {
+        var type: Class<*>? = owner.javaClass
+        val out = ArrayList<Any>()
+        while (type != null && type != Any::class.java) {
+            for (field in type.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(field.modifiers)) continue
+                if (field.type.isPrimitive) continue
+                runCatching {
+                    field.isAccessible = true
+                    val value = field.get(owner) ?: return@runCatching
+                    if (value !is String && value !is Number) out.add(value)
+                }
+            }
+            type = type.superclass
+        }
+        return out
+    }
+
     /**
      * 拿到 system_server 里那份 `AudioService` 实例。
      *
-     * 注意 `ServiceManager.getService("audio")` 给的是 BinderProxy，上面没有 `mPlaybackMonitor`，
-     * 照着它读字段只会拿到 null（Free 的实现就是这样，实际读不到）。所以先按静态实例字段找真的
-     * AudioService 对象，实在找不到才退回 Binder（退回那次必然失败，但日志能说清是哪一层断了）。
+     * `AudioService` 就跑在 system_server 里，所以 `ServiceManager.getService("audio")` 在
+     * **本进程内**返回的是它自己那个 Binder 对象（就是 AudioService 实例），不是 BinderProxy——
+     * 这条是主路径。先试静态实例字段（有的 ROM 会留一个），没有再退回 ServiceManager。
+     * 两条都拿不到时打 `MINI_MUTE_AUDIO_NO_SERVICE`，拿到时打 `SRC_static_<字段>` / `SRC_binder_<类名>`。
      */
     private fun audioService(): Any? {
         audioServiceCache?.let { return it }
-        audioServiceCache =
+        val fromStatic =
             runCatching {
                 val type = Class.forName(AUDIO_SERVICE_CLASS, false, classLoader)
                 type.declaredFields.firstNotNullOfOrNull { field ->
                     if (!java.lang.reflect.Modifier.isStatic(field.modifiers)) return@firstNotNullOfOrNull null
                     if (!type.isAssignableFrom(field.type)) return@firstNotNullOfOrNull null
                     field.isAccessible = true
-                    val value = field.get(null) ?: return@firstNotNullOfOrNull null
-                    logger(Log.INFO, "MINI_MUTE_AUDIO_SRC_" + field.name, null)
-                    value
+                    field.get(null) ?: return@firstNotNullOfOrNull null
                 }
             }.getOrNull()
-        return audioServiceCache
+        if (fromStatic != null) {
+            logger(Log.INFO, "MINI_MUTE_AUDIO_SRC_STATIC", null)
+            audioServiceCache = fromStatic
+            return fromStatic
+        }
+        val fromBinder =
+            runCatching {
+                Class.forName("android.os.ServiceManager")
+                    .getMethod("getService", String::class.java)
+                    .invoke(null, "audio")
+            }.getOrNull()
+        if (fromBinder != null) {
+            logger(Log.INFO, "MINI_MUTE_AUDIO_SRC_" + fromBinder.javaClass.simpleName, null)
+            audioServiceCache = fromBinder
+            return fromBinder
+        }
+        return null
     }
 
     private var audioServiceCache: Any? = null
