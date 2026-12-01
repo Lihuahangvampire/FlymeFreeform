@@ -139,7 +139,7 @@
     <string name="category_zoom_title">小窗</string>
     <string name="category_zoom_summary">小窗启动协议、窗口手势与最近小窗；关闭后点击只做普通全屏启动</string>
     <string name="category_notify_title">通知</string>
-    <string name="category_notify_summary">通知相关增强（当前占位，无子功能）</string>
+    <string name="category_notify_summary">读通知不用下拉：状态栏滚动、气泡与收纳箱。</string>
     <string name="category_system_title">系统增强</string>
     <string name="category_system_summary">点窗外关闭、手柄上滑收起等对系统窗口行为的干预</string>
     <!-- @author bomo P2：COUI 五底栏与迁移占位文案 -->
@@ -176,4 +176,13 @@
     <string name="float_handle_max_title">贴边浮标数量</string>
     <string name="float_handle_max_summary">小窗贴边收起后，屏幕边上最多同时保留几个浮标。原厂手机只留 2 个，多出来的会被自动收掉。</string>
     <string name="float_handle_max_count">%1$d 个</string>
+    <string name="status_scroll_title">状态栏滚动通知</string>
+    <string name="status_scroll_summary">来通知时在状态栏最左侧滚一行文字，不用下拉通知栏也能读到内容。滚动期间时钟与通知图标暂时收起，字体和颜色跟着时钟走。</string>
+    <string name="status_scroll_rounds_title">滚动轮数</string>
+    <string name="status_scroll_rounds_summary">一行内容滚几遍。轮数越多，停留越久。</string>
+    <string name="status_scroll_rounds_value">%1$d 轮</string>
+    <string name="status_scroll_speed_title">滚动速度</string>
+    <string name="status_scroll_speed_summary">每秒滚过的像素。字多又着急看时可调快。</string>
+    <string name="status_scroll_speed_value">%1$d px/s</string>
+    <string name="notify_pending_summary">气泡通知、内容浮层、即时建议与收纳箱会逐个加进来；现在这一页只有状态栏滚动通知。</string>
 </resources>

@@ -465,6 +465,64 @@ internal fun ZoomPlacementCard(
 }
 
 /**
+ * @author bomo 通知域（P3-C1）：状态栏滚动通知。
+ *
+ * 三个设置刻意只有「开关 / 轮数 / 速度」：滚动条本身不提供字号与颜色，
+ * 一律复制状态栏时钟，这样深浅色与状态栏着色都不用再单独适配。
+ */
+@Composable
+internal fun StatusTickerCard(
+    state: FrameworkConnectionState,
+    onStatusScrollEnabledChange: (Boolean) -> Unit,
+    onStatusScrollRoundsChange: (Int) -> Unit,
+    onStatusScrollSpeedChange: (Int) -> Unit,
+) {
+    val rounds = (ModulePreferences.MIN_STATUS_SCROLL_ROUNDS..ModulePreferences.MAX_STATUS_SCROLL_ROUNDS).toList()
+    val speeds =
+        listOf(
+            ModulePreferences.MIN_STATUS_SCROLL_SPEED,
+            100,
+            150,
+            200,
+            ModulePreferences.MAX_STATUS_SCROLL_SPEED,
+        ).distinct()
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Notifications,
+                title = stringResource(R.string.status_scroll_title),
+                summary = stringResource(R.string.status_scroll_summary),
+                checked = state.settings.statusScrollEnabled,
+                enabled = state.canChangeSettings,
+                onCheckedChange = onStatusScrollEnabledChange,
+            )
+        }
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.History,
+                title = stringResource(R.string.status_scroll_rounds_title),
+                summary = stringResource(R.string.status_scroll_rounds_summary),
+                entries = rounds.map { stringResource(R.string.status_scroll_rounds_value, it) },
+                selectedIndex = rounds.indexOf(state.settings.statusScrollRounds).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index -> rounds.getOrNull(index)?.let(onStatusScrollRoundsChange) },
+            )
+        }
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.Speed,
+                title = stringResource(R.string.status_scroll_speed_title),
+                summary = stringResource(R.string.status_scroll_speed_summary),
+                entries = speeds.map { stringResource(R.string.status_scroll_speed_value, it) },
+                selectedIndex = speeds.indexOf(state.settings.statusScrollSpeed).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index -> speeds.getOrNull(index)?.let(onStatusScrollSpeedChange) },
+            )
+        }
+    }
+}
+
+/**
  * @author bomo 系统外观（P3-A2）：横条沉浸。
  *
  * 与系统自带的「隐藏手势指示条」不是一回事 —— 那个连 inset 一起撤，应用会重新布局下沉；

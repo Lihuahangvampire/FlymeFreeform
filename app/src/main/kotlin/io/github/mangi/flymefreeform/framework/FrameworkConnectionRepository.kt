@@ -263,6 +263,18 @@ internal class FrameworkConnectionRepository(
     fun setEdgeDragFullScreen(enabled: Boolean) =
         updateSettings { it.copy(edgeDragFullScreen = enabled) }
 
+    /** @author bomo 通知域：状态栏滚动通知总开关。 */
+    fun setStatusScrollEnabled(enabled: Boolean) =
+        updateSettings { it.copy(statusScrollEnabled = enabled) }
+
+    /** @author bomo 通知域：滚动轮数（1..5）。 */
+    fun setStatusScrollRounds(rounds: Int) =
+        updateSettings { it.copy(statusScrollRounds = ModulePreferences.coerceStatusScrollRounds(rounds)) }
+
+    /** @author bomo 通知域：滚动速度（px/s，40..300）。 */
+    fun setStatusScrollSpeed(speed: Int) =
+        updateSettings { it.copy(statusScrollSpeed = ModulePreferences.coerceStatusScrollSpeed(speed)) }
+
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =
         updateSettings { it.copy(navHandleImmersive = enabled) }

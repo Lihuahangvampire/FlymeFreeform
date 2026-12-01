@@ -161,7 +161,33 @@ internal object ModulePreferences {
     const val MIN_FLOAT_HANDLE_MAX = 0
     const val MAX_FLOAT_HANDLE_MAX = 6
 
+    /**
+     * @author bomo 状态栏滚动通知（P3-C1）：新通知的「应用·标题 正文」占用状态栏时钟位置滚一遍。
+     *
+     * 与气泡不同，这一项**不设应用白名单**：默认对全部应用生效，用户只在过滤名单里挑掉不想要的。
+     * 默认关 —— 它会临时顶掉时钟，属于改变状态栏外观，交用户显式打开。
+     */
+    const val KEY_STATUS_SCROLL_ENABLED = "status_scroll_enabled_v1"
+    const val DEFAULT_STATUS_SCROLL_ENABLED = false
+
+    /** 滚动轮数：一条通知滚几遍才收。 */
+    const val KEY_STATUS_SCROLL_ROUNDS = "status_scroll_rounds_v1"
+    const val DEFAULT_STATUS_SCROLL_ROUNDS = 1
+    const val MIN_STATUS_SCROLL_ROUNDS = 1
+    const val MAX_STATUS_SCROLL_ROUNDS = 5
+
+    /** 滚动速度（像素/秒）。150 在 640dpi 上约每秒 1.5 个字。 */
+    const val KEY_STATUS_SCROLL_SPEED = "status_scroll_speed_px_v1"
+    const val DEFAULT_STATUS_SCROLL_SPEED = 150
+    const val MIN_STATUS_SCROLL_SPEED = 40
+    const val MAX_STATUS_SCROLL_SPEED = 300
+
+    /** 过滤名单（逗号分隔）：主应用写包名，分身写 `包名#userId`；表内应用的通知不进滚动。 */
+    const val KEY_STATUS_SCROLL_EXCLUDED = "status_scroll_excluded_v1"
+
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
+
+    /** @author bomo 系统大类（点窗外关闭 / 横条沉浸等）总闸。 */
     const val KEY_CATEGORY_SYSTEM_ENABLED = "category_system_enabled_v1"
     const val DEFAULT_CATEGORY_ENABLED = true
 
@@ -235,6 +261,14 @@ internal object ModulePreferences {
     /** @author bomo 贴边浮标个数钳制；0 = 跟随系统。 */
     fun coerceFloatHandleMax(value: Int): Int =
         value.coerceIn(MIN_FLOAT_HANDLE_MAX, MAX_FLOAT_HANDLE_MAX)
+
+    /** @author bomo 滚动轮数钳制。 */
+    fun coerceStatusScrollRounds(value: Int): Int =
+        value.coerceIn(MIN_STATUS_SCROLL_ROUNDS, MAX_STATUS_SCROLL_ROUNDS)
+
+    /** @author bomo 滚动速度钳制（px/s）；下限保证读得清，上限避免一闪而过。 */
+    fun coerceStatusScrollSpeed(value: Int): Int =
+        value.coerceIn(MIN_STATUS_SCROLL_SPEED, MAX_STATUS_SCROLL_SPEED)
 
     fun coerceCornerTriggerRangeDp(value: Int): Int =
         value.coerceIn(MIN_CORNER_TRIGGER_RANGE_DP, MAX_CORNER_TRIGGER_RANGE_DP)

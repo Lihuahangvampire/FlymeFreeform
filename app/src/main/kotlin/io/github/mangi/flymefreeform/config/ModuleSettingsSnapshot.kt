@@ -86,6 +86,13 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 贴边浮标同时保留个数；0 = 跟随系统。 */
     val floatHandleMax: Int = ModulePreferences.DEFAULT_FLOAT_HANDLE_MAX,
+
+    /** @author bomo 状态栏滚动通知（通知域）：原始开关、轮数、速度与过滤名单。 */
+    val statusScrollEnabled: Boolean = ModulePreferences.DEFAULT_STATUS_SCROLL_ENABLED,
+    val statusScrollRounds: Int = ModulePreferences.DEFAULT_STATUS_SCROLL_ROUNDS,
+    val statusScrollSpeed: Int = ModulePreferences.DEFAULT_STATUS_SCROLL_SPEED,
+    /** 键格式：主应用 `包名`，分身 `包名#userId`。 */
+    val statusScrollExcluded: List<String> = emptyList(),
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -139,6 +146,14 @@ internal data class ModuleSettingsSnapshot(
     val floatHandleMaxActive: Boolean
         get() = categoryZoomEnabled && floatHandleMax > 0
 
+    /**
+     * @author bomo 状态栏滚动是否生效（受通知大类总闸约束）。
+     *
+     * 与其它派生属性一样：大类关掉 = 钩子根本不装，而不是判 false。
+     */
+    val statusScrollActive: Boolean
+        get() = categoryNotifyEnabled && statusScrollEnabled
+
     /** @author bomo 「把手柄上滑收起为小窗」是否生效（受系统增强大类总闸约束）。 */
     val effectiveSwipeUpToMiniEnabled: Boolean
         get() = categorySystemEnabled && handleSwipeUpToMiniEnabled
@@ -171,6 +186,19 @@ internal data class ModuleSettingsSnapshot(
             .putInt(
                 ModulePreferences.KEY_FLOAT_HANDLE_MAX,
                 ModulePreferences.coerceFloatHandleMax(floatHandleMax),
+            )
+            .putBoolean(ModulePreferences.KEY_STATUS_SCROLL_ENABLED, statusScrollEnabled)
+            .putInt(
+                ModulePreferences.KEY_STATUS_SCROLL_ROUNDS,
+                ModulePreferences.coerceStatusScrollRounds(statusScrollRounds),
+            )
+            .putInt(
+                ModulePreferences.KEY_STATUS_SCROLL_SPEED,
+                ModulePreferences.coerceStatusScrollSpeed(statusScrollSpeed),
+            )
+            .putString(
+                ModulePreferences.KEY_STATUS_SCROLL_EXCLUDED,
+                statusScrollExcluded.joinToString(SEPARATOR),
             )
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
@@ -272,6 +300,9 @@ internal data class ModuleSettingsSnapshot(
     }
 
     companion object {
+        /** 名单类字段的统一分隔符：逗号，写入前会 trim 掉空格。 */
+        private const val SEPARATOR = ","
+
         fun readFrom(preferences: SharedPreferences): ModuleSettingsSnapshot {
             val enabled =
                 preferences.getBoolean(
@@ -488,6 +519,12 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.DEFAULT_FLOAT_HANDLE_MAX,
                     ),
                 )
+            val statusScrollExcluded =
+                (preferences.getString(ModulePreferences.KEY_STATUS_SCROLL_EXCLUDED, "") ?: "")
+                    .split(SEPARATOR)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
             val pinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_PINS)
             val innerPinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_INNER_PINS)
             val pins =
@@ -554,6 +591,26 @@ internal data class ModuleSettingsSnapshot(
                 zoomLaunchInterApp = zoomLaunchInterApp,
                 zoomLandscapeSide = zoomLandscapeSide,
                 floatHandleMax = floatHandleMax,
+                statusScrollEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_STATUS_SCROLL_ENABLED,
+                        ModulePreferences.DEFAULT_STATUS_SCROLL_ENABLED,
+                    ),
+                statusScrollRounds =
+                    ModulePreferences.coerceStatusScrollRounds(
+                        preferences.getInt(
+                            ModulePreferences.KEY_STATUS_SCROLL_ROUNDS,
+                            ModulePreferences.DEFAULT_STATUS_SCROLL_ROUNDS,
+                        ),
+                    ),
+                statusScrollSpeed =
+                    ModulePreferences.coerceStatusScrollSpeed(
+                        preferences.getInt(
+                            ModulePreferences.KEY_STATUS_SCROLL_SPEED,
+                            ModulePreferences.DEFAULT_STATUS_SCROLL_SPEED,
+                        ),
+                    ),
+                statusScrollExcluded = statusScrollExcluded,
             )
         }
 

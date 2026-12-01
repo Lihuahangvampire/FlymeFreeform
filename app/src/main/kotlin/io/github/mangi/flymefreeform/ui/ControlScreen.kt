@@ -155,6 +155,10 @@ internal fun ControlScreen(
     onZoomLandscapeSideChange: (Int) -> Unit,
     /** @author bomo 贴边浮标同时保留个数（0 = 跟随系统）。 */
     onFloatHandleMaxChange: (Int) -> Unit,
+    /** @author bomo 通知域：状态栏滚动通知的开关 / 轮数 / 速度。 */
+    onStatusScrollEnabledChange: (Boolean) -> Unit,
+    onStatusScrollRoundsChange: (Int) -> Unit,
+    onStatusScrollSpeedChange: (Int) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -329,10 +333,18 @@ internal fun ControlScreen(
                                 },
                             )
                         }
+                        item(key = "notify_ticker") {
+                            StatusTickerCard(
+                                state = cardState,
+                                onStatusScrollEnabledChange = onStatusScrollEnabledChange,
+                                onStatusScrollRoundsChange = onStatusScrollRoundsChange,
+                                onStatusScrollSpeedChange = onStatusScrollSpeedChange,
+                            )
+                        }
                         item(key = "notify_pending") {
                             CouiNoteCard(
                                 title = stringResource(R.string.coui_page_pending_title),
-                                summary = stringResource(R.string.coui_page_pending_summary),
+                                summary = stringResource(R.string.notify_pending_summary),
                             )
                         }
                     }
