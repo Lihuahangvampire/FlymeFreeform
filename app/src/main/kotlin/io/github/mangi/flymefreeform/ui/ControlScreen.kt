@@ -141,6 +141,10 @@ internal fun ControlScreen(
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
     /** @author bomo 长按迷你窗静音（小窗域）。 */
     onMiniLongPressActionChange: (String) -> Unit,
+    /** @author bomo 小窗域：自动贴边。 */
+    onAutoDockEnabledChange: (Boolean) -> Unit,
+    onAutoDockPackagesChange: (List<String>) -> Unit,
+    onNavigateToAutoDockApps: () -> Unit,
     /** @author bomo 小窗数量上限（0 = 跟随系统）。 */
     onZoomMaxWindowsChange: (Int) -> Unit,
     /** @author bomo 解除应用准入限制。 */
@@ -322,6 +326,8 @@ internal fun ControlScreen(
                                 onHandleSwipeUpToMiniEnabledChange =
                                     onHandleSwipeUpToMiniEnabledChange,
                                 onMiniLongPressActionChange = onMiniLongPressActionChange,
+                                onAutoDockEnabledChange = onAutoDockEnabledChange,
+                                onNavigateToAutoDockApps = onNavigateToAutoDockApps,
                             )
                         }
                     }

@@ -2,6 +2,8 @@ package io.github.mangi.flymefreeform.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.ElectricalServices
@@ -579,6 +581,8 @@ internal fun WindowInteractionCard(
     onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
+    onAutoDockEnabledChange: (Boolean) -> Unit,
+    onNavigateToAutoDockApps: () -> Unit,
 ) {
     val modes = OutsideTapCloseMode.entries
     val longPressActions =
@@ -633,6 +637,34 @@ internal fun WindowInteractionCard(
                 onSelectedIndexChange = { index ->
                     longPressActions.getOrNull(index)?.let(onMiniLongPressActionChange)
                 },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.OpenWith,
+                title = stringResource(R.string.auto_dock_title),
+                summary = stringResource(R.string.auto_dock_summary),
+                checked = state.settings.autoDockEnabled,
+                onCheckedChange = onAutoDockEnabledChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiArrow(
+                icon = Icons.Rounded.Apps,
+                title = stringResource(R.string.auto_dock_apps_row),
+                summary = stringResource(R.string.auto_dock_apps_row_summary),
+                valueText =
+                    if (state.settings.autoDockPackages.isEmpty()) {
+                        stringResource(R.string.auto_dock_apps_empty)
+                    } else {
+                        stringResource(
+                            R.string.auto_dock_apps_value,
+                            state.settings.autoDockPackages.size,
+                        )
+                    },
+                onClick = onNavigateToAutoDockApps,
+                enabled = state.canChangeSettings,
             )
         }
     }

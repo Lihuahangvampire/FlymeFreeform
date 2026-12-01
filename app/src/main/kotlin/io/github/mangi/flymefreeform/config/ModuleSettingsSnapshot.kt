@@ -102,6 +102,12 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 长按改成「暂停播放」而不是静音（小窗域）。两者互斥，由同一个选项切换。 */
     val miniLongPressPause: Boolean = false,
+
+    /** @author bomo 自动贴边开关（小窗域）：名单里的应用上滑回桌面时收成浮标。 */
+    val autoDockEnabled: Boolean = ModulePreferences.DEFAULT_AUTO_DOCK_ENABLED,
+
+    /** @author bomo 自动贴边的应用名单（包名）。 */
+    val autoDockPackages: List<String> = emptyList(),
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -142,6 +148,10 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 长按暂停播放是否生效（受小窗大类总闸约束）。 */
     val miniLongPressPauseActive: Boolean
         get() = categoryZoomEnabled && miniLongPressPause
+
+    /** @author bomo 自动贴边是否生效（受小窗大类总闸约束；名单为空视为关闭）。 */
+    val autoDockActive: Boolean
+        get() = categoryZoomEnabled && autoDockEnabled && autoDockPackages.isNotEmpty()
 
     /** @author bomo 长按动作对外的三态：关闭 / 静音 / 暂停播放。 */
     val miniLongPressAction: String
@@ -233,6 +243,11 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_HEADS_UP_SILENCED, headsUpSilenced)
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE, miniLongPressMute)
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE, miniLongPressPause)
+            .putBoolean(ModulePreferences.KEY_AUTO_DOCK_ENABLED, autoDockEnabled)
+            .putString(
+                ModulePreferences.KEY_AUTO_DOCK_PACKAGES,
+                autoDockPackages.joinToString(SEPARATOR),
+            )
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -659,6 +674,17 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE,
                         ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_PAUSE,
                     ),
+                autoDockEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_AUTO_DOCK_ENABLED,
+                        ModulePreferences.DEFAULT_AUTO_DOCK_ENABLED,
+                    ),
+                autoDockPackages =
+                    (preferences.getString(ModulePreferences.KEY_AUTO_DOCK_PACKAGES, "") ?: "")
+                        .split(SEPARATOR)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct(),
             )
         }
 

@@ -23,15 +23,42 @@ internal object OemReflect {
     fun method(target: Class<*>, name: String, arity: Int): Method? {
         val key = target.name + "#" + name + "/" + arity
         return methodCache.getOrPut(key) {
-            runCatching {
-                target.declaredMethods.firstOrNull { it.name == name && it.parameterCount == arity }
-                    ?: target.methods.firstOrNull { it.name == name && it.parameterCount == arity }
-            }.getOrNull()
+            find(target) { it.name == name && it.parameterCount == arity }
         }
     }
 
-    /** 读实例字段（含私有）；找不到返回 null。 */
-    fun readField(target: Any?, name: String): Any? {
+    /** 按「方法名 + 参数类型」找方法；参数类型按可赋值匹配，先查本类再沿父类链。 */
+    fun method(target: Class<*>, name: String, vararg parameterTypes: Class<*>): Method? =
+        find(target) { candidate ->
+            candidate.name == name &&
+                candidate.parameterCount == parameterTypes.size &&
+                candidate.parameterTypes.withIndex().all { (index, type) ->
+                    type.isAssignableFrom(parameterTypes[index]) ||
+                        (type.isPrimitive && type == parameterTypes[index])
+                }
+        }
+
+    /**
+     * 沿父类链按谓词找方法。
+     *
+     * 必须走父类链：`WindowContainer.getChildCount/getChildAt` 是 protected、且只声明在父类上，
+     * 只用 `Class.methods`（仅 public）或只查本类都会拿不到——自动贴边因此空收任务（实测）。
+     */
+    private fun find(target: Class<*>, predicate: (Method) -> Boolean): Method? {
+        var cursor: Class<*>? = target
+        while (cursor != null) {
+            val declared = runCatching { cursor.declaredMethods.firstOrNull(predicate) }.getOrNull()
+            if (declared != null) {
+                return runCatching { declared.apply { isAccessible = true } }.getOrNull()
+            }
+            cursor = cursor.superclass
+        }
+        return runCatching {
+            target.methods.firstOrNull(predicate)?.apply { isAccessible = true }
+        }.getOrNull()
+    }
+
+    /** 读实例字段（含私有）；找不到返回 null。 */    fun readField(target: Any?, name: String): Any? {
         if (target == null) return null
         return runCatching {
             field(target.javaClass, name)?.get(target)

@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity() {
                     onHandleSwipeUpToMiniEnabledChange =
                         repository::setHandleSwipeUpToMiniEnabled,
                     onMiniLongPressActionChange = repository::setMiniLongPressAction,
+                    onAutoDockEnabledChange = repository::setAutoDockEnabled,
+                    onAutoDockPackagesChange = repository::setAutoDockPackages,
                     onZoomMaxWindowsChange = repository::setZoomMaxWindows,
                     onZoomAllowAnyAppChange = repository::setZoomAllowAnyApp,
                     onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,

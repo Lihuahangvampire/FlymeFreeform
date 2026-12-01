@@ -292,6 +292,14 @@ internal class FrameworkConnectionRepository(
             )
         }
 
+    /** @author bomo 小窗域：自动贴边开关。 */
+    fun setAutoDockEnabled(enabled: Boolean) =
+        updateSettings { it.copy(autoDockEnabled = enabled) }
+
+    /** @author bomo 小窗域：自动贴边的应用名单。 */
+    fun setAutoDockPackages(packages: List<String>) =
+        updateSettings { it.copy(autoDockPackages = packages.distinct()) }
+
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =
         updateSettings { it.copy(navHandleImmersive = enabled) }

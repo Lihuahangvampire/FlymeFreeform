@@ -197,6 +197,18 @@ internal object ModulePreferences {
     fun isLongPressPause(action: String): Boolean = action == LONG_PRESS_ACTION_PAUSE
 
     /**
+     * @author bomo 自动贴边（P3-D2）：名单里的应用全屏时上滑回桌面，自动收成贴边浮标。
+     *
+     * 默认关，且**名单为空时等于关**：这是会改变「返回桌面」结果的功能，用户没点名应用
+     * 就不该发生。判定只看一次前台切换的终点是不是桌面（见 AutoDockPolicy）。
+     */
+    const val KEY_AUTO_DOCK_ENABLED = "zoom_auto_dock_enabled_v1"
+    const val DEFAULT_AUTO_DOCK_ENABLED = false
+
+    /** 自动贴边的应用名单（包名，分隔符拼接）。 */
+    const val KEY_AUTO_DOCK_PACKAGES = "zoom_auto_dock_packages_v1"
+
+    /**
      * @author bomo 状态栏滚动通知（P3-C1）：新通知的「应用·标题 正文」占用状态栏时钟位置滚一遍。
      *
      * 与气泡不同，这一项**不设应用白名单**：默认对全部应用生效，用户只在过滤名单里挑掉不想要的。

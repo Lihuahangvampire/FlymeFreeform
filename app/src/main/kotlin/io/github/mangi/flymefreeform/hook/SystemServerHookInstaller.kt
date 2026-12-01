@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.hook.launch.ActivityStarterZoomInjector
+import io.github.mangi.flymefreeform.hook.zoom.AutoDockHook
 import io.github.mangi.flymefreeform.hook.zoom.EdgeDragFullScreenHook
 import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleLimitHook
@@ -19,6 +20,11 @@ internal class SystemServerHookInstaller(
     private val bound = AtomicBoolean(false)
     private val environment = ModuleEnvironmentState(configuration) { code, exception ->
         module.log(Log.WARN, TAG, code, exception)
+    }
+
+    /** @author bomo 自动贴边：前台观察钩子在 install 阶段挂，执行器等 controller 就绪后回填。 */
+    private val autoDock = AutoDockHook(module, configuration) { priority, code, throwable ->
+        module.log(priority, TAG, code, throwable)
     }
 
     fun install(classLoader: ClassLoader) {
@@ -48,6 +54,8 @@ internal class SystemServerHookInstaller(
         WindowMuteHookInstaller(module) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)
         }.install(classLoader)
+        // @author bomo 自动贴边：只在「桌面成为前台」这一次切换上接管，执行器稍后回填。
+        autoDock.install(classLoader)
         try {
             val controllerClass = classLoader.loadClass(FLEXIBLE_TASK_CONTROLLER_CLASS)
             val systemReady = controllerClass.getDeclaredMethod("systemReady", Boolean::class.javaPrimitiveType)
@@ -59,6 +67,7 @@ internal class SystemServerHookInstaller(
                     val result = chain.proceed()
                     val controller = chain.thisObject
                     if (controller != null && bound.compareAndSet(false, true)) {
+                        autoDock.attach(controller)
                         ColorOsFreeformCoordinator(
                             module = module,
                             controller = controller,

@@ -53,6 +53,9 @@ internal fun FlymeFreeformNavHost(
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
     /** @author bomo 长按迷你窗静音（小窗域）。 */
     onMiniLongPressActionChange: (String) -> Unit,
+    /** @author bomo 小窗域：自动贴边。 */
+    onAutoDockEnabledChange: (Boolean) -> Unit,
+    onAutoDockPackagesChange: (List<String>) -> Unit,
     /** @author bomo 小窗数量上限（0 = 跟随系统）。 */
     onZoomMaxWindowsChange: (Int) -> Unit,
     /** @author bomo 解除应用准入限制。 */
@@ -88,6 +91,7 @@ internal fun FlymeFreeformNavHost(
     // @author bomo 自管页面栈（见 PageStackHost 注释：不用 navigation3 的原因）。
     var page by rememberSaveable { mutableStateOf(AppPage.Settings) }
     val navigateToPinnedApps: () -> Unit = { page = AppPage.PinnedApps }
+    val navigateToAutoDockApps: () -> Unit = { page = AppPage.AutoDockApps }
     val popBackStack: () -> Unit = { page = AppPage.Settings }
 
     PageStackHost(current = page, onBack = popBackStack) { current ->
@@ -115,6 +119,9 @@ internal fun FlymeFreeformNavHost(
                         onHandleSwipeUpToMiniEnabledChange =
                             onHandleSwipeUpToMiniEnabledChange,
                         onMiniLongPressActionChange = onMiniLongPressActionChange,
+                        onAutoDockEnabledChange = onAutoDockEnabledChange,
+                        onAutoDockPackagesChange = onAutoDockPackagesChange,
+                        onNavigateToAutoDockApps = navigateToAutoDockApps,
                         onZoomMaxWindowsChange = onZoomMaxWindowsChange,
                         onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
                         onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
@@ -143,6 +150,14 @@ internal fun FlymeFreeformNavHost(
                     onBack = popBackStack,
                     onPinnedComponentsChange = onPinnedComponentsChange,
                     onInnerPinnedComponentsChange = onInnerPinnedComponentsChange,
+                )
+
+            AppPage.AutoDockApps ->
+                AutoDockAppsScreen(
+                    state = state,
+                    apps = apps,
+                    onBack = popBackStack,
+                    onAutoDockPackagesChange = onAutoDockPackagesChange,
                 )
         }
     }

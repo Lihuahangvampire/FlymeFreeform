@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 internal enum class AppPage {
     Settings,
     PinnedApps,
+    AutoDockApps,
 }
 
 @Composable
