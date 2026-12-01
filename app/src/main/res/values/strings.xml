@@ -162,4 +162,10 @@
     <string name="edge_drag_full_screen_summary">手指按在小窗的左边缘或右边缘，往外（朝屏幕外侧）拉一小段再松手，这个窗口就变成全屏 —— 不用拖到屏幕边上。系统原本只认窗口底部那块区域，左右两侧按了没反应。</string>
     <string name="nav_handle_immersive_title">横条沉浸</string>
     <string name="nav_handle_immersive_summary">底部手势横条平时不绘制，手指碰到底部才出现。与系统「隐藏手势指示条」不同：不动布局，应用不会下沉。</string>
+    <string name="zoom_launch_notice_title">点通知开小窗</string>
+    <string name="zoom_launch_notice_summary">从通知栏点开应用时开成小窗，不盖住当前正在看的界面。系统通知与设置类页面不受影响。</string>
+    <string name="zoom_launch_control_center_title">控制中心磁贴开小窗</string>
+    <string name="zoom_launch_control_center_summary">从控制中心磁贴或快捷入口打开应用时开成小窗。</string>
+    <string name="zoom_launch_inter_app_title">应用间跳转开小窗</string>
+    <string name="zoom_launch_inter_app_summary">一个应用跳到另一个应用（含浏览器打开 App 链接）时开成小窗。文件选择、分享、通话、授权页不改。</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -358,6 +359,53 @@ internal fun ZoomGestureCard(
                 summary = stringResource(R.string.edge_drag_full_screen_summary),
                 checked = state.settings.edgeDragFullScreen,
                 onCheckedChange = onEdgeDragFullScreenChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+    }
+}
+
+/**
+ * @author bomo 轻量打开（P3-A3）：从这些入口点进来时直接开成小窗，而不是全屏盖住当前界面。
+ *
+ * 三个场景独立开关，默认全关 —— 它改变的是「点通知」这种高频动作的形态，
+ * 必须让用户自己一项项试过再留。
+ */
+@Composable
+internal fun ZoomLaunchCard(
+    state: FrameworkConnectionState,
+    onZoomLaunchNoticeChange: (Boolean) -> Unit,
+    onZoomLaunchControlCenterChange: (Boolean) -> Unit,
+    onZoomLaunchInterAppChange: (Boolean) -> Unit,
+) {
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Notifications,
+                title = stringResource(R.string.zoom_launch_notice_title),
+                summary = stringResource(R.string.zoom_launch_notice_summary),
+                checked = state.settings.zoomLaunchNotice,
+                onCheckedChange = onZoomLaunchNoticeChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Dashboard,
+                title = stringResource(R.string.zoom_launch_control_center_title),
+                summary = stringResource(R.string.zoom_launch_control_center_summary),
+                checked = state.settings.zoomLaunchControlCenter,
+                onCheckedChange = onZoomLaunchControlCenterChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.OpenInFull,
+                title = stringResource(R.string.zoom_launch_inter_app_title),
+                summary = stringResource(R.string.zoom_launch_inter_app_summary),
+                checked = state.settings.zoomLaunchInterApp,
+                onCheckedChange = onZoomLaunchInterAppChange,
                 enabled = state.canChangeSettings,
             )
         }

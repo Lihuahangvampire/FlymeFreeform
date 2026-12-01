@@ -147,6 +147,10 @@ internal fun ControlScreen(
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     onNavHandleImmersiveChange: (Boolean) -> Unit,
+    /** @author bomo 轻量打开：通知 / 控制中心 / 应用间跳转。 */
+    onZoomLaunchNoticeChange: (Boolean) -> Unit,
+    onZoomLaunchControlCenterChange: (Boolean) -> Unit,
+    onZoomLaunchInterAppChange: (Boolean) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -282,6 +286,14 @@ internal fun ControlScreen(
                             ZoomGestureCard(
                                 state = cardState,
                                 onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
+                            )
+                        }
+                        item(key = "zoom_launch") {
+                            ZoomLaunchCard(
+                                state = cardState,
+                                onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
+                                onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
+                                onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,
                             )
                         }
                         item(key = "window_interaction") {

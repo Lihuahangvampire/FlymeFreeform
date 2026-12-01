@@ -259,6 +259,18 @@ internal class FrameworkConnectionRepository(
     fun setNavHandleImmersive(enabled: Boolean) =
         updateSettings { it.copy(navHandleImmersive = enabled) }
 
+    /** @author bomo 轻量打开：通知点击开成小窗。 */
+    fun setZoomLaunchNotice(enabled: Boolean) =
+        updateSettings { it.copy(zoomLaunchNotice = enabled) }
+
+    /** @author bomo 轻量打开：控制中心磁贴开成小窗。 */
+    fun setZoomLaunchControlCenter(enabled: Boolean) =
+        updateSettings { it.copy(zoomLaunchControlCenter = enabled) }
+
+    /** @author bomo 轻量打开：应用间跳转开成小窗。 */
+    fun setZoomLaunchInterApp(enabled: Boolean) =
+        updateSettings { it.copy(zoomLaunchInterApp = enabled) }
+
     /**
      * @author bomo 四大类总闸（三级门禁第二级）。
      *

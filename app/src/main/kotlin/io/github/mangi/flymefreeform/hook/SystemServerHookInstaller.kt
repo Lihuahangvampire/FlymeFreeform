@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.hook
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.hook.launch.ActivityStarterZoomInjector
 import io.github.mangi.flymefreeform.hook.zoom.EdgeDragFullScreenHook
 import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsFreeformCoordinator
@@ -30,6 +31,10 @@ internal class SystemServerHookInstaller(
         // @author bomo 边缘拖动变全屏：把小窗 caption 的左右触摸区补上并改判动作，
         // 全屏动作仍由系统自己执行，所以撤钩后不会留中间态。
         EdgeDragFullScreenHook(module, configuration) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }.install(classLoader)
+        // @author bomo 轻量打开：只改 ActivityOptions，不代劳创建窗口；任一场景关闭即不读配置。
+        ActivityStarterZoomInjector(module, configuration) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)
         }.install(classLoader)
         try {

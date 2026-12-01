@@ -75,6 +75,11 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条，inset 不动）。 */
     val navHandleImmersive: Boolean = ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
+
+    /** @author bomo 轻量打开：通知点击 / 控制中心磁贴 / 应用间跳转。 */
+    val zoomLaunchNotice: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_NOTICE,
+    val zoomLaunchControlCenter: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER,
+    val zoomLaunchInterApp: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_INTER_APP,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -104,6 +109,22 @@ internal data class ModuleSettingsSnapshot(
     val navHandleImmersiveActive: Boolean
         get() = categorySystemEnabled && navHandleImmersive
 
+    /** @author bomo 轻量打开：通知场景。 */
+    val zoomLaunchNoticeActive: Boolean
+        get() = categoryZoomEnabled && zoomLaunchNotice
+
+    /** @author bomo 轻量打开：控制中心磁贴场景。 */
+    val zoomLaunchControlCenterActive: Boolean
+        get() = categoryZoomEnabled && zoomLaunchControlCenter
+
+    /** @author bomo 轻量打开：应用间跳转（含链接跳转）。 */
+    val zoomLaunchInterAppActive: Boolean
+        get() = categoryZoomEnabled && zoomLaunchInterApp
+
+    /** @author bomo 三个场景里是否有任意一个开着；全关时连配置都不读。 */
+    val zoomLaunchAnyActive: Boolean
+        get() = zoomLaunchNoticeActive || zoomLaunchControlCenterActive || zoomLaunchInterAppActive
+
     /** @author bomo 「把手柄上滑收起为小窗」是否生效（受系统增强大类总闸约束）。 */
     val effectiveSwipeUpToMiniEnabled: Boolean
         get() = categorySystemEnabled && handleSwipeUpToMiniEnabled
@@ -126,6 +147,9 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP, zoomAllowAnyApp)
             .putBoolean(ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN, edgeDragFullScreen)
             .putBoolean(ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE, navHandleImmersive)
+            .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE, zoomLaunchNotice)
+            .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_CONTROL_CENTER, zoomLaunchControlCenter)
+            .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP, zoomLaunchInterApp)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -413,6 +437,21 @@ internal data class ModuleSettingsSnapshot(
                     ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE,
                     ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
                 )
+            val zoomLaunchNotice =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE,
+                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_NOTICE,
+                )
+            val zoomLaunchControlCenter =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_LAUNCH_CONTROL_CENTER,
+                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER,
+                )
+            val zoomLaunchInterApp =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP,
+                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_INTER_APP,
+                )
             val pinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_PINS)
             val innerPinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_INNER_PINS)
             val pins =
@@ -474,6 +513,9 @@ internal data class ModuleSettingsSnapshot(
                 zoomAllowAnyApp = zoomAllowAnyApp,
                 edgeDragFullScreen = edgeDragFullScreen,
                 navHandleImmersive = navHandleImmersive,
+                zoomLaunchNotice = zoomLaunchNotice,
+                zoomLaunchControlCenter = zoomLaunchControlCenter,
+                zoomLaunchInterApp = zoomLaunchInterApp,
             )
         }
 

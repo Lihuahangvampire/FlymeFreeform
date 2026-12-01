@@ -34,6 +34,9 @@ internal class SystemUiHookInstaller(
                     val result = chain.proceed()
                     val context = chain.thisObject as? Context
                     if (context != null && bound.compareAndSet(false, true)) {
+                        // @author bomo 轻量打开·通知路径：需要 Context 查 KeyguardManager，
+                        // 所以必须等 SystemUI 的 Application 起来才装。
+                        SystemUiNotificationZoomHook(module, configuration, context).install(classLoader)
                         // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
                         // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用
                         // 底部按钮，属于纯副作用，默认不再启用；保留实现供旧版本回退。

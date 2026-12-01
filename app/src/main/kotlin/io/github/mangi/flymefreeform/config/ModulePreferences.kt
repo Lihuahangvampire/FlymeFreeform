@@ -130,6 +130,16 @@ internal object ModulePreferences {
      * 与系统「隐藏手势指示条」的区别：不动 inset、不撤导航栏，应用不会重新布局下沉。
      */
     const val KEY_SYSTEM_NAV_HANDLE_IMMERSIVE = "system_nav_handle_immersive_v1"
+
+    /**
+     * @author bomo 轻量打开三场景（P3-A3）：通知点击 / 控制中心磁贴 / 应用间跳转。
+     *
+     * 命中时在系统派发前把 ActivityOptions 换成小窗参数，让该次启动直接落成小窗。
+     * 三个默认全关：这会改变「点通知」这类高频操作的形态，必须由用户显式开启。
+     */
+    const val KEY_ZOOM_LAUNCH_NOTICE = "zoom_launch_notice_v1"
+    const val KEY_ZOOM_LAUNCH_CONTROL_CENTER = "zoom_launch_control_center_v1"
+    const val KEY_ZOOM_LAUNCH_INTER_APP = "zoom_launch_inter_app_v1"
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
     const val KEY_CATEGORY_SYSTEM_ENABLED = "category_system_enabled_v1"
     const val DEFAULT_CATEGORY_ENABLED = true
@@ -147,6 +157,11 @@ internal object ModulePreferences {
 
     /** @author bomo 横条沉浸默认关：系统自带「隐藏手势指示条」已能满足多数人。 */
     const val DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE = false
+
+    /** @author bomo 轻量打开三个场景默认全关，交用户逐项打开。 */
+    const val DEFAULT_ZOOM_LAUNCH_NOTICE = false
+    const val DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER = false
+    const val DEFAULT_ZOOM_LAUNCH_INTER_APP = false
 
     const val DEFAULT_CORNER_TRIGGER_RANGE_DP = 84
     val DEFAULT_OUTSIDE_TAP_CLOSE_MODE = OutsideTapCloseMode.SingleTap
