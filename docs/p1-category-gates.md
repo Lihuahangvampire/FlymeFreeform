@@ -143,3 +143,29 @@ pwsh -File tools/check-kotlin-file-size.ps1 -Fail 1500  # 超 1500 行直接失�
 1. `CornerRadialOverlayView`（1828）第二刀：内圈惯性 / 悬停状态机外置为 `window/radial/InnerSpinState`。
 2. `MorePanelUi`（1124）拆键盘与网格两块。
 3. 大类总闸在 UI 上回显「已关闭，Hook 未安装」的作用域状态。
+
+## 10. P1-b 第三刀：`MorePanelUi` 拆出搜索键盘（0.3.0-p1.5）
+
+`window/MorePanelUi.kt` 1124 → **979 行**，新增 `window/PanelKeyboardUi.kt` **296 行**
+（`PanelKeyboard` + `PanelKeyboardKey` + `initialOf` / `hideIme` / `pinyinInitialsOf`）。
+同为物理搬迁，`CornerRadialOverlayView` 的扩展函数签名未变，面板调用点一行没改。
+
+真机验证：呼出扇形 → 提交到「更多」→ 面板弹出 → 点搜索框，自绘字母键盘
+（A–Z / 删除 / 清空 / 完成）正常浮在面板底部，右侧 A–Z 索引条尺寸未被压缩。
+证据：`docs/evidence/p1-b-panel-keyboard.png`。
+
+## 11. 过程中发现的既有缺陷（未修，留作下一个专项）
+
+**点搜索键盘的字母键会让整个面板消失**，键位上没反应。已排除本次拆分：
+第一刀（`ca5bae8`）之前的结构同样存在。当前掌握的现象与证据：
+
+- 点搜索框 → 先起系统 IME（OPPO 键盘），随后回退到自绘键盘，这一步正常；
+- 点自绘键盘第一行第一个键 → 面板直接收起；
+- 点键盘上方 24dp 的标题行/按键间隙（非可点区域）→ 触摸会**穿透**到面板后面的
+  应用网格，把那个 App 以自由窗拉起来（实测点 A 上方拉起了「爱思助手」）。
+
+这两条指向同一个方向：键盘区域的触摸命中判定与实际绘制位置不一致，或者面板的
+「点外部关闭」判定把键盘区算成了外部。下一步用 `PANEL_` 前缀日志把
+`onDismissRequested` 与 `onKey` 两条回调分别打点，先确定是"键没收到"还是
+"键收到了但面板被关"，再定改法。**没有验证过的改动不并入主线**，所以这一版的
+候选修法（强制自绘键盘 / 键盘空白区吃触摸）都已在本地回退。
