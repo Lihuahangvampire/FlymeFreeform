@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity() {
                     onZoomLaunchNoticeChange = repository::setZoomLaunchNotice,
                     onZoomLaunchControlCenterChange = repository::setZoomLaunchControlCenter,
                     onZoomLaunchInterAppChange = repository::setZoomLaunchInterApp,
+                    onZoomLandscapeSideChange = repository::setZoomLandscapeSide,
+                    onFloatHandleMaxChange = repository::setFloatHandleMax,
                     onFillOuterWithRecentChange = repository::setFillOuterWithRecent,
                     onPauseInLandscapeChange = repository::setPauseInLandscape,
                     onPauseInGameModeChange = repository::setPauseInGameMode,

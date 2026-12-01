@@ -140,6 +140,27 @@ internal object ModulePreferences {
     const val KEY_ZOOM_LAUNCH_NOTICE = "zoom_launch_notice_v1"
     const val KEY_ZOOM_LAUNCH_CONTROL_CENTER = "zoom_launch_control_center_v1"
     const val KEY_ZOOM_LAUNCH_INTER_APP = "zoom_launch_inter_app_v1"
+
+    /**
+     * @author bomo 横屏小窗落点（P3-B1）：0 = 跟随系统、1 = 靠左、2 = 靠右。
+     *
+     * 只在横屏接管：竖屏的落点是 ROM 按扇形热区算好的，动它反而别扭。
+     */
+    const val KEY_ZOOM_LANDSCAPE_SIDE = "zoom_landscape_side_v1"
+    const val DEFAULT_ZOOM_LANDSCAPE_SIDE = 0
+    const val MIN_ZOOM_LANDSCAPE_SIDE = 0
+    const val MAX_ZOOM_LANDSCAPE_SIDE = 2
+
+    /**
+     * @author bomo 贴边浮标同时保留个数（P3-B2）：0 = 跟随系统（手机 2 个）。
+     *
+     * 上限在 `FloatHandleController#getLimitMaxFloatNum` 里按机型定死，这里改成可控值。
+     */
+    const val KEY_FLOAT_HANDLE_MAX = "float_handle_max_v1"
+    const val DEFAULT_FLOAT_HANDLE_MAX = 0
+    const val MIN_FLOAT_HANDLE_MAX = 0
+    const val MAX_FLOAT_HANDLE_MAX = 6
+
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
     const val KEY_CATEGORY_SYSTEM_ENABLED = "category_system_enabled_v1"
     const val DEFAULT_CATEGORY_ENABLED = true
@@ -206,6 +227,14 @@ internal object ModulePreferences {
     /** @author bomo 小窗数量上限钳制；0 = 跟随系统。 */
     fun coerceZoomMaxWindows(value: Int): Int =
         value.coerceIn(MIN_ZOOM_MAX_WINDOWS, MAX_ZOOM_MAX_WINDOWS)
+
+    /** @author bomo 横屏落点钳制；0 = 跟随系统。 */
+    fun coerceZoomLandscapeSide(value: Int): Int =
+        value.coerceIn(MIN_ZOOM_LANDSCAPE_SIDE, MAX_ZOOM_LANDSCAPE_SIDE)
+
+    /** @author bomo 贴边浮标个数钳制；0 = 跟随系统。 */
+    fun coerceFloatHandleMax(value: Int): Int =
+        value.coerceIn(MIN_FLOAT_HANDLE_MAX, MAX_FLOAT_HANDLE_MAX)
 
     fun coerceCornerTriggerRangeDp(value: Int): Int =
         value.coerceIn(MIN_CORNER_TRIGGER_RANGE_DP, MAX_CORNER_TRIGGER_RANGE_DP)

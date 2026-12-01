@@ -251,6 +251,14 @@ internal class FrameworkConnectionRepository(
     fun setZoomAllowAnyApp(enabled: Boolean) =
         updateSettings { it.copy(zoomAllowAnyApp = enabled) }
 
+    /** @author bomo 横屏小窗落点：0 = 跟随系统、1 = 靠左、2 = 靠右。 */
+    fun setZoomLandscapeSide(side: Int) =
+        updateSettings { it.copy(zoomLandscapeSide = ModulePreferences.coerceZoomLandscapeSide(side)) }
+
+    /** @author bomo 贴边浮标同时保留个数；0 = 跟随系统。 */
+    fun setFloatHandleMax(count: Int) =
+        updateSettings { it.copy(floatHandleMax = ModulePreferences.coerceFloatHandleMax(count)) }
+
     /** @author bomo 边缘拖动变全屏（把小窗拖到左右边缘即最大化）。 */
     fun setEdgeDragFullScreen(enabled: Boolean) =
         updateSettings { it.copy(edgeDragFullScreen = enabled) }

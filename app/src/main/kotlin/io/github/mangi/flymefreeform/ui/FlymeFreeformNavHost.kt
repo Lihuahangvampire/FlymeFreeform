@@ -63,6 +63,10 @@ internal fun FlymeFreeformNavHost(
     onZoomLaunchNoticeChange: (Boolean) -> Unit,
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
     onZoomLaunchInterAppChange: (Boolean) -> Unit,
+    /** @author bomo 横屏小窗落点（0 跟随 / 1 左 / 2 右）。 */
+    onZoomLandscapeSideChange: (Int) -> Unit,
+    /** @author bomo 贴边浮标同时保留个数（0 = 跟随系统）。 */
+    onFloatHandleMaxChange: (Int) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -109,6 +113,8 @@ internal fun FlymeFreeformNavHost(
                         onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
                         onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
                         onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,
+                        onZoomLandscapeSideChange = onZoomLandscapeSideChange,
+                        onFloatHandleMaxChange = onFloatHandleMaxChange,
                         onFillOuterWithRecentChange = onFillOuterWithRecentChange,
                         onPauseInLandscapeChange = onPauseInLandscapeChange,
                         onPauseInGameModeChange = onPauseInGameModeChange,

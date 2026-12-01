@@ -413,6 +413,58 @@ internal fun ZoomLaunchCard(
 }
 
 /**
+ * @author bomo 小窗位置与数量（P3-B1 / P3-B2）。
+ *
+ * 两项都放在小窗页、受小窗大类总闸约束：横屏落点只在横屏接管（竖屏落点是 ROM 按热区算好的），
+ * 贴边浮标个数只在「不跟随系统」时才改，默认全不动。
+ */
+@Composable
+internal fun ZoomPlacementCard(
+    state: FrameworkConnectionState,
+    onZoomLandscapeSideChange: (Int) -> Unit,
+    onFloatHandleMaxChange: (Int) -> Unit,
+) {
+    val sides = listOf(0, 1, 2)
+    val handles = (ModulePreferences.MIN_FLOAT_HANDLE_MAX..ModulePreferences.MAX_FLOAT_HANDLE_MAX).toList()
+    CouiRowGroup {
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.ScreenRotation,
+                title = stringResource(R.string.zoom_landscape_side_title),
+                summary = stringResource(R.string.zoom_landscape_side_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.zoom_landscape_side_follow),
+                        stringResource(R.string.zoom_landscape_side_left),
+                        stringResource(R.string.zoom_landscape_side_right),
+                    ),
+                selectedIndex = sides.indexOf(state.settings.zoomLandscapeSide).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index -> sides.getOrNull(index)?.let(onZoomLandscapeSideChange) },
+            )
+        }
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.Layers,
+                title = stringResource(R.string.float_handle_max_title),
+                summary = stringResource(R.string.float_handle_max_summary),
+                entries =
+                    handles.map { count ->
+                        if (count == 0) {
+                            stringResource(R.string.zoom_limit_follow_system)
+                        } else {
+                            stringResource(R.string.float_handle_max_count, count)
+                        }
+                    },
+                selectedIndex = handles.indexOf(state.settings.floatHandleMax).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index -> handles.getOrNull(index)?.let(onFloatHandleMaxChange) },
+            )
+        }
+    }
+}
+
+/**
  * @author bomo 系统外观（P3-A2）：横条沉浸。
  *
  * 与系统自带的「隐藏手势指示条」不是一回事 —— 那个连 inset 一起撤，应用会重新布局下沉；

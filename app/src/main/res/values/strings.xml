@@ -168,4 +168,12 @@
     <string name="zoom_launch_control_center_summary">从控制中心磁贴或快捷入口打开应用时开成小窗。</string>
     <string name="zoom_launch_inter_app_title">应用间跳转开小窗</string>
     <string name="zoom_launch_inter_app_summary">一个应用跳到另一个应用（含浏览器打开 App 链接）时开成小窗。文件选择、分享、通话、授权页不改。</string>
+    <string name="zoom_landscape_side_title">横屏小窗位置</string>
+    <string name="zoom_landscape_side_summary">手机横过来时小窗停在屏幕哪一侧。竖屏不接管（系统已按触发热区算好位置）。</string>
+    <string name="zoom_landscape_side_follow">跟随系统</string>
+    <string name="zoom_landscape_side_left">靠左</string>
+    <string name="zoom_landscape_side_right">靠右</string>
+    <string name="float_handle_max_title">贴边浮标数量</string>
+    <string name="float_handle_max_summary">小窗贴边收起后，屏幕边上最多同时保留几个浮标。原厂手机只留 2 个，多出来的会被自动收掉。</string>
+    <string name="float_handle_max_count">%1$d 个</string>
 </resources>

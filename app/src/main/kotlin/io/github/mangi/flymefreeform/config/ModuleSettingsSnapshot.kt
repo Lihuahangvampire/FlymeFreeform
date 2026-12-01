@@ -80,6 +80,12 @@ internal data class ModuleSettingsSnapshot(
     val zoomLaunchNotice: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_NOTICE,
     val zoomLaunchControlCenter: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER,
     val zoomLaunchInterApp: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_INTER_APP,
+
+    /** @author bomo 横屏小窗落点：0 = 跟随系统、1 = 靠左、2 = 靠右。 */
+    val zoomLandscapeSide: Int = ModulePreferences.DEFAULT_ZOOM_LANDSCAPE_SIDE,
+
+    /** @author bomo 贴边浮标同时保留个数；0 = 跟随系统。 */
+    val floatHandleMax: Int = ModulePreferences.DEFAULT_FLOAT_HANDLE_MAX,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -125,6 +131,14 @@ internal data class ModuleSettingsSnapshot(
     val zoomLaunchAnyActive: Boolean
         get() = zoomLaunchNoticeActive || zoomLaunchControlCenterActive || zoomLaunchInterAppActive
 
+    /** @author bomo 横屏接管落点是否生效（受小窗大类总闸约束；0 = 跟随系统即不干预）。 */
+    val zoomLandscapeSideActive: Boolean
+        get() = categoryZoomEnabled && zoomLandscapeSide != ModulePreferences.DEFAULT_ZOOM_LANDSCAPE_SIDE
+
+    /** @author bomo 贴边浮标个数是否生效（受小窗大类总闸约束；0 = 跟随系统即不干预）。 */
+    val floatHandleMaxActive: Boolean
+        get() = categoryZoomEnabled && floatHandleMax > 0
+
     /** @author bomo 「把手柄上滑收起为小窗」是否生效（受系统增强大类总闸约束）。 */
     val effectiveSwipeUpToMiniEnabled: Boolean
         get() = categorySystemEnabled && handleSwipeUpToMiniEnabled
@@ -150,6 +164,14 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE, zoomLaunchNotice)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_CONTROL_CENTER, zoomLaunchControlCenter)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP, zoomLaunchInterApp)
+            .putInt(
+                ModulePreferences.KEY_ZOOM_LANDSCAPE_SIDE,
+                ModulePreferences.coerceZoomLandscapeSide(zoomLandscapeSide),
+            )
+            .putInt(
+                ModulePreferences.KEY_FLOAT_HANDLE_MAX,
+                ModulePreferences.coerceFloatHandleMax(floatHandleMax),
+            )
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -452,6 +474,20 @@ internal data class ModuleSettingsSnapshot(
                     ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP,
                     ModulePreferences.DEFAULT_ZOOM_LAUNCH_INTER_APP,
                 )
+            val zoomLandscapeSide =
+                ModulePreferences.coerceZoomLandscapeSide(
+                    preferences.getInt(
+                        ModulePreferences.KEY_ZOOM_LANDSCAPE_SIDE,
+                        ModulePreferences.DEFAULT_ZOOM_LANDSCAPE_SIDE,
+                    ),
+                )
+            val floatHandleMax =
+                ModulePreferences.coerceFloatHandleMax(
+                    preferences.getInt(
+                        ModulePreferences.KEY_FLOAT_HANDLE_MAX,
+                        ModulePreferences.DEFAULT_FLOAT_HANDLE_MAX,
+                    ),
+                )
             val pinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_PINS)
             val innerPinsSaved = preferences.contains(ModulePreferences.KEY_CORNER_INNER_PINS)
             val pins =
@@ -516,6 +552,8 @@ internal data class ModuleSettingsSnapshot(
                 zoomLaunchNotice = zoomLaunchNotice,
                 zoomLaunchControlCenter = zoomLaunchControlCenter,
                 zoomLaunchInterApp = zoomLaunchInterApp,
+                zoomLandscapeSide = zoomLandscapeSide,
+                floatHandleMax = floatHandleMax,
             )
         }
 
