@@ -333,14 +333,9 @@ private fun CategoryMasterCard(
             enabled = state.canChangeSettings,
             startAction = { PreferenceIcon(Icons.Rounded.Layers, state.canChangeSettings) },
         )
-        SwitchPreference(
-            checked = state.settings.categoryNotifyEnabled,
-            onCheckedChange = { onCategoryEnabledChange(ModuleCategory.Notify, it) },
-            title = stringResource(R.string.category_notify_title),
-            summary = stringResource(R.string.category_notify_summary),
-            enabled = state.canChangeSettings,
-            startAction = { PreferenceIcon(Icons.Rounded.Notifications, state.canChangeSettings) },
-        )
+        // @author bomo 通知大类暂时不露入口：模块里目前没有任何通知域子功能，
+        // 露一个永远为空的开关只是噪音。配置键与枚举都保留着，
+        // P3-B（通知域）落地时把开关加回这里即可，不需要动配置层。
         SwitchPreference(
             checked = state.settings.categorySystemEnabled,
             onCheckedChange = { onCategoryEnabledChange(ModuleCategory.System, it) },

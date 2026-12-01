@@ -72,10 +72,38 @@
    `build_log.txt` 里已有同类历史记录。本次新增用例**编译通过**，但没在本地跑到绿灯，
    需要在无该 JDK 的环境（CI 或换机器）补跑。
 
-## 6. 下一段（P1-b）
+## 6. P1-b 第一刀：把「更多」面板从 2797 行文件里搬出去
 
-1. 分层骨架落地：`core / host / sysui / launcher / sidebar / platform`，`core` 禁止 import
-   `android.app` 与 compose，单文件 ≤ 700 行；先把 139 KB 的 `CornerRadialOverlayView.kt` 拆开。
-2. 大类总闸与"撤钩"接到 App 侧作用域状态：目前只在 system_server 侧生效，
+| 文件 | 行数 | 说明 |
+|---|---|---|
+| `window/CornerRadialOverlayView.kt` | 2797 → **1828** | 只留扇形本体：手势、布局、进出场、窗口生命周期 |
+| `window/MorePanelUi.kt` | 新增 **1125** | 「更多」面板界面层：`MoreAppsPanel` + `PanelKeyboard` + `PanelKeyboardKey` + 首字母/拼音工具 |
+
+搬迁方式：`成员函数 → 同包扩展函数`（`internal fun CornerRadialOverlayView.MoreAppsPanel`），
+逻辑一行未改；只是被扩展函数访问的状态从 `private` 放宽到 `internal`
+（`catalog`、`side`、`panelImages`、`listener`、`morePanel*`、`basePanelMetrics`、
+`resetPanelTimeout/resetPanelGeometry/commitPanelGeometry/refreshPanelMetrics`、`panelReveal`、
+companion 里的 `PANEL_*` 常量）。
+
+真机冒烟（同一台 PKJ110）：呼出扇形 → 选中「更多」→ 面板正常弹出，
+搜索框、最近使用、字母索引、应用网格全部正常渲染；点击面板外可关闭。
+
+同时落了一个门禁脚本，把"单文件 ≤700 行"变成可执行检查：
+
+```powershell
+pwsh -File tools/check-kotlin-file-size.ps1          # 报告
+pwsh -File tools/check-kotlin-file-size.ps1 -Fail 1500  # 超 1500 行直接失败
+```
+
+当前榜单（`-Fail 0` 输出）：`CornerRadialOverlayView` 1828、`ControlScreen` 1608、
+`MorePanelUi` 1124、`ColorOsFreeformCoordinator` 968、`PinnedAppsScreen` 759、
+`ColorOsSidebarClient` 719。
+
+## 7. 下一段（P1-b 续）
+
+1. `CornerRadialOverlayView` 第二刀：把内圈惯性 / 悬停状态机（约 400 行，字段与函数强耦合）
+   连同状态一起外置为 `window/radial/InnerSpinState`，让几何计算变成可单测的纯函数。
+2. `ControlScreen`（1608 行）按底栏拆成 5 个页面文件，为 P2 换 COUI 铺路。
+3. 大类总闸与"撤钩"接到 App 侧作用域状态：目前只在 system_server 侧生效，
    UI 上应显示「该大类已关闭，相关 Hook 未安装」。
-3. `notify` 大类目前没有任何子功能可挂——要么先隐藏入口，要么等 P3-B 再露出来（待你拍板）。
+
