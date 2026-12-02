@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.History
@@ -166,6 +167,7 @@ internal fun SystemGameSilenceCard(
     onGameSilenceExtrasChange: (Boolean) -> Unit,
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
+    onGameSilenceAicyChange: (Boolean) -> Unit,
 ) {
     val enabled = state.settings.gameSilenceExtras && state.canChangeSettings
     CouiRowGroup {
@@ -196,6 +198,16 @@ internal fun SystemGameSilenceCard(
                 summary = stringResource(R.string.game_silence_suggestion_summary),
                 checked = state.settings.gameSilenceSuggestion,
                 onCheckedChange = onGameSilenceSuggestionChange,
+                enabled = enabled,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.AutoAwesome,
+                title = stringResource(R.string.game_silence_aicy_title),
+                summary = stringResource(R.string.game_silence_aicy_summary),
+                checked = state.settings.gameSilenceAicy,
+                onCheckedChange = onGameSilenceAicyChange,
                 enabled = enabled,
             )
         }

@@ -66,6 +66,8 @@ internal class SystemServerHookInstaller(
         }.install(classLoader)
         // @author bomo 内容拖拽白名单：只给名单内应用补拖拽配置，游戏模式不接管。
         DragUnlockHook(module, configuration, environment).install(classLoader)
+        // @author bomo 游戏模式里的 Aicy 建议：只改系统那个「游戏免打扰」开关，退出还原。
+        AicyGameSilenceHook(module, configuration, environment).install()
         // @author bomo 重启后清空最近任务：开机解锁后自己跑一次，不等桌面来清。
         RecentsBootClear(configuration) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)

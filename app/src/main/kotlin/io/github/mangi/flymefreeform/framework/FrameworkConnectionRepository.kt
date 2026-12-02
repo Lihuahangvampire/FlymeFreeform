@@ -392,6 +392,9 @@ internal class FrameworkConnectionRepository(
     fun setGameSilenceSuggestion(enabled: Boolean) =
         updateSettings { it.copy(gameSilenceSuggestion = enabled) }
 
+    fun setGameSilenceAicy(enabled: Boolean) =
+        updateSettings { it.copy(gameSilenceAicy = enabled) }
+
     /** @author bomo 系统域：聚合支付（总闸 + 四个动作）。 */
     fun setPayEnabled(enabled: Boolean) = updateSettings { it.copy(payEnabled = enabled) }
 

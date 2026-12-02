@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
                     onGameSilenceExtrasChange = repository::setGameSilenceExtras,
                     onGameSilenceBubbleChange = repository::setGameSilenceBubble,
                     onGameSilenceSuggestionChange = repository::setGameSilenceSuggestion,
+                    onGameSilenceAicyChange = repository::setGameSilenceAicy,
                     onPayEnabledChange = repository::setPayEnabled,
                     onPayActionChange = repository::setPayAction,
                     onSettingsRestore = repository::restoreSettings,

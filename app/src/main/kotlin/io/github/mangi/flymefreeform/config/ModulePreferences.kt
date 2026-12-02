@@ -396,6 +396,14 @@ internal object ModulePreferences {
     const val DEFAULT_GAME_SILENCE_SUGGESTION = true
 
     /**
+     * 游戏模式下让系统的「语音助手/Aicy 建议」也安静（跟随系统的游戏免打扰开关，退出还原原值）。
+     *
+     * 默认开：它只在游戏里动作，退出就还回去；系统没有这个开关的机型读了是 null，什么都不写。
+     */
+    const val KEY_GAME_SILENCE_AICY = "game_silence_aicy_v1"
+    const val DEFAULT_GAME_SILENCE_AICY = true
+
+    /**
      * @author bomo 聚合支付（系统域）：更多面板顶栏多一个入口，点开是 2×2 的支付格。
      *
      * 默认关：它是往面板里加一个入口，用户没点名要就不该自己出现。

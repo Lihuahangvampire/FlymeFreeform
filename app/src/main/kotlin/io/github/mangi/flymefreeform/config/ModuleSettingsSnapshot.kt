@@ -134,6 +134,7 @@ internal data class ModuleSettingsSnapshot(
     val gameSilenceExtras: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_EXTRAS,
     val gameSilenceBubble: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_BUBBLE,
     val gameSilenceSuggestion: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_SUGGESTION,
+    val gameSilenceAicy: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_AICY,
 
     /** @author bomo 聚合支付（系统域）：总开关 + 四个支付动作。 */
     val payEnabled: Boolean = ModulePreferences.DEFAULT_PAY_ENABLED,
@@ -288,6 +289,15 @@ internal data class ModuleSettingsSnapshot(
         get() = categorySystemEnabled && gameSilenceExtras && gameSilenceSuggestion
 
     /**
+     * @author bomo 游戏模式下要不要让系统的 Aicy/语音助手建议也安静（同 [bubbleSilencedInGameMode]）。
+     *
+     * 这一项改的是系统自己的开关（[AicyGameSilence.KEY_GAME_DND]），所以关闸必须表现为「不写」：
+     * 判定为 false 时执行侧会走还原分支，而不是写一个「开着打扰」的反值。
+     */
+    val aicySilencedInGameMode: Boolean
+        get() = categorySystemEnabled && gameSilenceExtras && gameSilenceAicy
+
+    /**
      * @author bomo 二级页实际要显示的支付格（顺序即展示顺序，最多四格）。
      *
      * 受系统大类总闸 + 支付总闸 + 各动作三处约束，**空列表就等于「这个功能不存在」**：
@@ -420,6 +430,7 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_EXTRAS, gameSilenceExtras)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_BUBBLE, gameSilenceBubble)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_SUGGESTION, gameSilenceSuggestion)
+            .putBoolean(ModulePreferences.KEY_GAME_SILENCE_AICY, gameSilenceAicy)
             .putBoolean(ModulePreferences.KEY_PAY_ENABLED, payEnabled)
             .putBoolean(ModulePreferences.KEY_PAY_WECHAT_PAYCODE, payWechatPaycode)
             .putBoolean(ModulePreferences.KEY_PAY_WECHAT_SCAN, payWechatScan)
@@ -951,6 +962,11 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_GAME_SILENCE_SUGGESTION,
                         ModulePreferences.DEFAULT_GAME_SILENCE_SUGGESTION,
+                    ),
+                gameSilenceAicy =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_GAME_SILENCE_AICY,
+                        ModulePreferences.DEFAULT_GAME_SILENCE_AICY,
                     ),
                 payEnabled =
                     preferences.getBoolean(
