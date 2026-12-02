@@ -92,17 +92,53 @@ internal class CascadePlacementTest {
     }
 
     @Test
-    fun `挪到放不下就整体放弃`() {
-        // 可用范围只有一格多一点：第二级就已经越界。
+    fun `往下放不下就改成往上错开`() {
+        // 屏幕下半已经占满：往下第二级就越界，此时往上退一个步长同样能躲开。
+        val step = CascadePlacement.step(900)
+        assertEquals(
+            500 - step,
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(span(500), span(500 + step)),
+                topMin = screenTop,
+                topMax = 500 + step,
+            ),
+        )
+    }
+
+    @Test
+    fun `余量不足一个步长时按余量错开`() {
+        // 高窗（步长 240）但下面只剩 100 px：仍然错开 100，而不是干脆不动。
+        assertEquals(
+            600,
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 2000,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(span(500)),
+                topMin = 0,
+                topMax = 600,
+            ),
+        )
+    }
+
+    @Test
+    fun `上下都没空间时保持原样`() {
+        // 上面顶到可用区、下面也顶到头：两个方向都躲不开，只能叠着。
+        val step = CascadePlacement.step(900)
         assertNull(
             CascadePlacement.cascadedTop(
                 top = 500,
                 visibleHeight = 900,
                 visibleWidth = 1000,
                 left = 100,
-                others = listOf(span(500), span(500 + CascadePlacement.step(900))),
-                topMin = screenTop,
-                topMax = 500 + CascadePlacement.step(900),
+                others = listOf(span(500), span(500 + step)),
+                topMin = 500,
+                topMax = 500 + step,
             ),
         )
     }

@@ -15,10 +15,12 @@ import kotlin.math.roundToInt
  * ## 规则
  * ```
  * step = 窗口可见高度的 12%（夹在 60~240 px）
- * 从当前 top 开始，最多往下试 12 次：
- *     有「横向和本窗重叠」的小窗，其 top 与当前 top 差 < step/2 → 再往下挪一个 step
+ * 先往下试：最多 12 步，每步挪一个 step
+ *     有「横向和本窗重叠」的小窗，其 top 与当前 top 差 < step/2 → 继续挪
  *     否则停下
- * 挪出可用范围（顶到状态栏上方、或底部放不下）→ 整体放弃，保持原样
+ * 往下已到 topMax 还没躲开 → 改成往上试同样规则（ColorOS 17 的小窗本身就接近满高，
+ *     往往只剩上面那点余量可用）
+ * 上下都没位置（顶到状态栏 / 底部放不下）→ 整体放弃，保持原样
  * ```
  *
  * ## 边界
@@ -73,17 +75,45 @@ internal object CascadePlacement {
                     right > other.left
             }
         if (overlapping.isEmpty()) return null
-        val tolerance = max(1, step / 2)
-        var candidate = top
+        // 余量不足一个步长就按余量走（ColorOS 17 的小窗本身接近满高，往往只剩一两百像素）。
+        val next =
+            stepFor(step, topMax - top)
+                ?.let { searchDirection(top, it, topMin, topMax, overlapping) }
+                ?: stepFor(step, top - topMin)
+                    ?.let { searchDirection(top, -it, topMin, topMax, overlapping) }
+                ?: return null
+        return next.takeIf { it != top }
+    }
+
+    /** 这个方向能走多长：余量不够最小步长就不走。 */
+    private fun stepFor(base: Int, room: Int): Int? =
+        if (room < STEP_MIN_PX) null else minOf(base, room)
+
+    /**
+     * 沿一个方向逐级找第一个不冲突的 top；越界或试满 [MAX_TRIES] 就返回 null。
+     *
+     * 容差跟着**实际步长**走：余量只有 100 px 时，「错开 100」已经在视觉上分开了，
+     * 不该再拿 240 px 步长的半个容差（120）把它判成没分开。
+     */
+    private fun searchDirection(
+        origin: Int,
+        step: Int,
+        topMin: Int,
+        topMax: Int,
+        overlapping: List<Span>,
+    ): Int? {
+        val tolerance = max(1, abs(step) / 2)
+        var candidate = origin
         var tries = 0
         while (tries < MAX_TRIES) {
-            val conflict = overlapping.any { abs(it.top - candidate) < tolerance }
-            if (!conflict) break
+            if (overlapping.none { abs(it.top - candidate) < tolerance }) {
+                return candidate.takeIf { it != origin }
+            }
             candidate += step
-            if (candidate > topMax) return null
+            if (candidate > topMax || candidate < topMin) return null
             tries++
         }
-        return candidate.takeIf { it != top }
+        return null
     }
 
     /** 单步像素：按比例算完再夹到上下限。 */
