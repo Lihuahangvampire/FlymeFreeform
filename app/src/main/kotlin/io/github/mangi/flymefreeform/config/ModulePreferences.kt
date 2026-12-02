@@ -379,6 +379,22 @@ internal object ModulePreferences {
     const val MIN_SIDE_SWIPE_DISTANCE_DP = 16
     const val MAX_SIDE_SWIPE_DISTANCE_DP = 200
 
+    /**
+     * @author bomo 游戏模式下额外静默（系统域）：除「暂停角区呼出」之外，再让气泡与即时建议不打扰。
+     *
+     * 默认开：只在游戏模式里生效，且那一场景本来就要求别弹东西；关掉它是为了保留「边玩边看通知」的人。
+     */
+    const val KEY_GAME_SILENCE_EXTRAS = "game_silence_extras_v1"
+    const val DEFAULT_GAME_SILENCE_EXTRAS = true
+
+    /** 游戏模式下不出气泡通知。 */
+    const val KEY_GAME_SILENCE_BUBBLE = "game_silence_bubble_v1"
+    const val DEFAULT_GAME_SILENCE_BUBBLE = true
+
+    /** 游戏模式下不出即时建议。 */
+    const val KEY_GAME_SILENCE_SUGGESTION = "game_silence_suggestion_v1"
+    const val DEFAULT_GAME_SILENCE_SUGGESTION = true
+
     fun coerceSideSwipeMode(mode: Int): Int =
         if (mode == SIDE_SWIPE_MODE_PANEL_UP) SIDE_SWIPE_MODE_PANEL_UP else SIDE_SWIPE_MODE_FORM_UP
 

@@ -129,6 +129,12 @@ internal data class ModuleSettingsSnapshot(
     val sideSwipeEnabled: Boolean = ModulePreferences.DEFAULT_SIDE_SWIPE_ENABLED,
     val sideSwipeMode: Int = ModulePreferences.DEFAULT_SIDE_SWIPE_MODE,
     val sideSwipeDistanceDp: Int = ModulePreferences.DEFAULT_SIDE_SWIPE_DISTANCE_DP,
+
+    /** @author bomo 游戏模式下额外静默（系统域）：总开关 + 气泡 + 即时建议。 */
+    val gameSilenceExtras: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_EXTRAS,
+    val gameSilenceBubble: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_BUBBLE,
+    val gameSilenceSuggestion: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_SUGGESTION,
+
     /** @author bomo 气泡通知（通知域）：开关、白名单、停留秒数、到点三态、内容浮层。 */
     val bubbleEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_ENABLED,
     val bubblePackages: List<String> = emptyList(),
@@ -261,6 +267,19 @@ internal data class ModuleSettingsSnapshot(
                 SuggestionKind.CLIPBOARD -> suggestionClipboard
             }
 
+    /**
+     * @author bomo 游戏模式下要不要静默气泡（受系统大类总闸约束）。
+     *
+     * 只看配置；游戏模式本身由环境侧（Settings.Global 的 `debug_gamemode_value`）提供，
+     * 两边在 [GameModeSilence] 里合起来判定 —— 这样判定逻辑能离线单测。
+     */
+    val bubbleSilencedInGameMode: Boolean
+        get() = categorySystemEnabled && gameSilenceExtras && gameSilenceBubble
+
+    /** @author bomo 游戏模式下要不要静默即时建议（同 [bubbleSilencedInGameMode]）。 */
+    val suggestionSilencedInGameMode: Boolean
+        get() = categorySystemEnabled && gameSilenceExtras && gameSilenceSuggestion
+
     /** @author bomo 长按动作对外的三态：关闭 / 静音 / 暂停播放。 */
     val miniLongPressAction: String
         get() =
@@ -373,6 +392,9 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_SIDE_SWIPE_DISTANCE_DP,
                 ModulePreferences.coerceSideSwipeDistanceDp(sideSwipeDistanceDp),
             )
+            .putBoolean(ModulePreferences.KEY_GAME_SILENCE_EXTRAS, gameSilenceExtras)
+            .putBoolean(ModulePreferences.KEY_GAME_SILENCE_BUBBLE, gameSilenceBubble)
+            .putBoolean(ModulePreferences.KEY_GAME_SILENCE_SUGGESTION, gameSilenceSuggestion)
             .putString(
                 ModulePreferences.KEY_AUTO_DOCK_PACKAGES,
                 autoDockPackages.joinToString(SEPARATOR),
@@ -884,6 +906,21 @@ internal data class ModuleSettingsSnapshot(
                             ModulePreferences.KEY_SIDE_SWIPE_DISTANCE_DP,
                             ModulePreferences.DEFAULT_SIDE_SWIPE_DISTANCE_DP,
                         ),
+                    ),
+                gameSilenceExtras =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_GAME_SILENCE_EXTRAS,
+                        ModulePreferences.DEFAULT_GAME_SILENCE_EXTRAS,
+                    ),
+                gameSilenceBubble =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_GAME_SILENCE_BUBBLE,
+                        ModulePreferences.DEFAULT_GAME_SILENCE_BUBBLE,
+                    ),
+                gameSilenceSuggestion =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_GAME_SILENCE_SUGGESTION,
+                        ModulePreferences.DEFAULT_GAME_SILENCE_SUGGESTION,
                     ),
                 bubbleEnabled =
                     preferences.getBoolean(

@@ -7,6 +7,8 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.GameModeSilence
+import io.github.mangi.flymefreeform.hook.GameModeWatcher
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.hook.notify.bubble.BubbleController
 import io.github.mangi.flymefreeform.hook.notify.suggest.SuggestionCenter
@@ -36,11 +38,26 @@ internal class NotifyTickerInstaller(
     fun install(classLoader: ClassLoader) {
         val ticker = StatusTickerController(context, module, configuration)
         controller = ticker
-        val bubbleController = BubbleController(context, TAG)
+        // @author bomo 游戏模式：气泡与即时建议在游戏里一律不出（配置可关），见 GameModeSilence。
+        var inGameMode = false
+        val silenced = { inGameMode }
+        val gameMode = GameModeWatcher(context) { active ->
+            inGameMode = active
+            if (GameModeSilence.shouldSilence(configuration.snapshot.bubbleSilencedInGameMode, active)) {
+                runCatching { bubble?.clearSilently() }
+            }
+        }
+        val bubbleController = BubbleController(context, TAG) {
+            GameModeSilence.shouldSilence(configuration.snapshot.bubbleSilencedInGameMode, silenced())
+        }
         bubble = bubbleController
         // 即时建议借气泡的位置显示，所以它的出口就是气泡控制器。
         val suggestions =
             SuggestionCenter(context, TAG) { suggestion ->
+                // 建议借用气泡的位置，所以这一层同时挡掉「游戏里弹建议」。
+                if (GameModeSilence.shouldSilence(configuration.snapshot.suggestionSilencedInGameMode, silenced())) {
+                    return@SuggestionCenter
+                }
                 runCatching { bubbleController.onSuggestion(suggestion) }
                     .onFailure { module.log(Log.WARN, TAG, "SUGGESTION_SHOW_FAILED", it) }
             }
@@ -51,6 +68,8 @@ internal class NotifyTickerInstaller(
             .onFailure { module.log(Log.WARN, TAG, "STATUS_TICKER_PIPELINE_FAILED", it) }
         runCatching { suggestions.start() }
             .onFailure { module.log(Log.WARN, TAG, "SUGGESTION_START_FAILED", it) }
+        runCatching { gameMode.start() }
+            .onFailure { module.log(Log.WARN, TAG, "GAME_MODE_WATCH_FAILED", it) }
         configuration.observe { snapshot ->
             runCatching { ticker.applySettings(snapshot) }
             runCatching { bubbleController.applySnapshot(snapshot) }

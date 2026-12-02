@@ -74,6 +74,9 @@ internal fun FlymeFreeformNavHost(
     onSideSwipeEnabledChange: (Boolean) -> Unit,
     onSideSwipeModeChange: (Int) -> Unit,
     onSideSwipeDistanceDpChange: (Int) -> Unit,
+    onGameSilenceExtrasChange: (Boolean) -> Unit,
+    onGameSilenceBubbleChange: (Boolean) -> Unit,
+    onGameSilenceSuggestionChange: (Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单。 */
@@ -166,6 +169,9 @@ internal fun FlymeFreeformNavHost(
                         onSideSwipeModeChange = onSideSwipeModeChange,
                         onSideSwipeDistanceDpChange = onSideSwipeDistanceDpChange,
                         onNavigateToLogCenter = navigateToLogCenter,
+                        onGameSilenceExtrasChange = onGameSilenceExtrasChange,
+                        onGameSilenceBubbleChange = onGameSilenceBubbleChange,
+                        onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
                         onSettingsRestore = onSettingsRestore,
                         onDragUnlockEnabledChange = onDragUnlockEnabledChange,
                         onNavigateToDragUnlockApps = navigateToDragUnlockApps,

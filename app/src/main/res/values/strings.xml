@@ -290,4 +290,10 @@
     <string name="log_empty">(暂无记录)</string>
     <string name="log_status_title">状态</string>
     <string name="log_hook_hint">系统进程（system_server / SystemUI）里的细节仍要看 LSPosed 面板的模块日志 —— 那部分日志普通应用读不到。</string>
+    <string name="game_silence_title">游戏模式下少打扰</string>
+    <string name="game_silence_summary">检测到游戏模式时，下面这些一律不出；退出游戏立刻恢复，不用改别的开关</string>
+    <string name="game_silence_bubble_title">不出气泡通知</string>
+    <string name="game_silence_bubble_summary">游戏里弹气泡会挡准心；进游戏时已经弹着的那颗也会收掉</string>
+    <string name="game_silence_suggestion_title">不出即时建议</string>
+    <string name="game_silence_suggestion_summary">手电筒、耳机、新装应用、剪贴板这些建议在游戏里一概不冒</string>
 </resources>

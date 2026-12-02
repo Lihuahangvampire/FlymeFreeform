@@ -9,8 +9,11 @@ package io.github.mangi.flymefreeform.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.BubbleChart
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.SwipeUp
@@ -139,6 +142,54 @@ internal fun SystemSideSwipeCard(
                 coerce = ModulePreferences::coerceSideSwipeDistanceDp,
                 minDp = ModulePreferences.MIN_SIDE_SWIPE_DISTANCE_DP,
                 maxDp = ModulePreferences.MAX_SIDE_SWIPE_DISTANCE_DP,
+            )
+        }
+    }
+}
+
+/**
+ * @author bomo 系统域：游戏模式下额外静默。
+ *
+ * 它和「暂停角区呼出」是同一场景的两件事：那条管呼出，这张卡管「别弹东西」。
+ * 子项在总闸关掉时置灰但不隐藏 —— 让人看得见游戏里还能静默什么。
+ */
+@Composable
+internal fun SystemGameSilenceCard(
+    state: FrameworkConnectionState,
+    onGameSilenceExtrasChange: (Boolean) -> Unit,
+    onGameSilenceBubbleChange: (Boolean) -> Unit,
+    onGameSilenceSuggestionChange: (Boolean) -> Unit,
+) {
+    val enabled = state.settings.gameSilenceExtras && state.canChangeSettings
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.SportsEsports,
+                title = stringResource(R.string.game_silence_title),
+                summary = stringResource(R.string.game_silence_summary),
+                checked = state.settings.gameSilenceExtras,
+                onCheckedChange = onGameSilenceExtrasChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.BubbleChart,
+                title = stringResource(R.string.game_silence_bubble_title),
+                summary = stringResource(R.string.game_silence_bubble_summary),
+                checked = state.settings.gameSilenceBubble,
+                onCheckedChange = onGameSilenceBubbleChange,
+                enabled = enabled,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Lightbulb,
+                title = stringResource(R.string.game_silence_suggestion_title),
+                summary = stringResource(R.string.game_silence_suggestion_summary),
+                checked = state.settings.gameSilenceSuggestion,
+                onCheckedChange = onGameSilenceSuggestionChange,
+                enabled = enabled,
             )
         }
     }

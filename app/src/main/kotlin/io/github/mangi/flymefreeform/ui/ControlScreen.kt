@@ -162,6 +162,9 @@ internal fun ControlScreen(
     onSideSwipeModeChange: (Int) -> Unit,
     onSideSwipeDistanceDpChange: (Int) -> Unit,
     onNavigateToLogCenter: () -> Unit,
+    onGameSilenceExtrasChange: (Boolean) -> Unit,
+    onGameSilenceBubbleChange: (Boolean) -> Unit,
+    onGameSilenceSuggestionChange: (Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单（开关 + 名单页）。 */
@@ -459,6 +462,14 @@ internal fun ControlScreen(
                                 onSideSwipeEnabledChange = onSideSwipeEnabledChange,
                                 onSideSwipeModeChange = onSideSwipeModeChange,
                                 onSideSwipeDistanceChange = onSideSwipeDistanceDpChange,
+                            )
+                        }
+                        item(key = "system_game_silence") {
+                            SystemGameSilenceCard(
+                                state = cardState,
+                                onGameSilenceExtrasChange = onGameSilenceExtrasChange,
+                                onGameSilenceBubbleChange = onGameSilenceBubbleChange,
+                                onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
                             )
                         }
                         item(key = "system_pending") {

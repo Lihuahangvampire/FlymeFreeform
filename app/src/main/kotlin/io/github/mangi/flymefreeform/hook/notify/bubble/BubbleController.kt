@@ -31,6 +31,13 @@ import io.github.mangi.flymefreeform.hook.notify.suggest.Suggestion
 internal class BubbleController(
     private val context: Context,
     private val tag: String,
+    /**
+     * @author bomo 「此刻该不该保持全静默」（游戏模式 + 配置的合流，判定在 [GameModeSilence]）。
+     *
+     * 放在这里而不是每个调用点：通知有三条入口（新发布 / 连接后补扫 / 建议），
+     * 逐个判一定会漏掉一条，收在一个函数里只判一次。
+     */
+    private val silenced: () -> Boolean = { false },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager: WindowManager? =
@@ -69,7 +76,7 @@ internal class BubbleController(
     fun applySnapshot(newSnapshot: ModuleSettingsSnapshot) {
         snapshot = newSnapshot
         mainHandler.post {
-            if (!newSnapshot.bubbleActive) {
+            if (silenced() || !newSnapshot.bubbleActive) {
                 if (queue.size > 0 || current != null) {
                     Log.i(tag, "BUBBLE_OFF_clear_${queue.size}")
                     queue.clear()
@@ -112,6 +119,7 @@ internal class BubbleController(
             }.getOrNull() ?: return
 
         mainHandler.post {
+            if (silenced()) return@post
             if (!snapshot.bubbleActive) return@post
             if (!snapshot.acceptsBubble(packageName)) return@post
             queue.add(item)
@@ -132,6 +140,7 @@ internal class BubbleController(
      */
     fun onSuggestion(suggestion: Suggestion) {
         mainHandler.post {
+            if (silenced()) return@post
             if (!snapshot.acceptsSuggestion(suggestion.kind)) return@post
             val item =
                 BubbleItem(
@@ -172,9 +181,26 @@ internal class BubbleController(
         }
     }
 
+    /**
+     * 进入「全静默」（游戏模式）时把屏上的气泡收掉。
+     *
+     * 只收不记：那一批通知还在通知栏里，退出游戏后下拉就能看到，不需要我们在气泡里重放。
+     */
+    fun clearSilently() {
+        mainHandler.post {
+            if (queue.size == 0 && current == null) return@post
+            Log.i(tag, "BUBBLE_SILENCED_clear_${queue.size}")
+            queue.clear()
+            current = null
+            cancelTimeout()
+            dismissWindow()
+        }
+    }
+
     /** 监听刚连上：先把已存在的那批补进队列，否则重启后第一条通知之前气泡是空的。 */
     fun onConnected(active: List<StatusBarNotification>) {
         mainHandler.post {
+            if (silenced()) return@post
             if (!snapshot.bubbleActive) return@post
             active.forEach { sbn ->
                 val packageName = sbn.packageName ?: return@forEach

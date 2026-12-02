@@ -381,6 +381,16 @@ internal class FrameworkConnectionRepository(
             it.copy(sideSwipeDistanceDp = ModulePreferences.coerceSideSwipeDistanceDp(distanceDp))
         }
 
+    /** @author bomo 系统域：游戏模式下额外静默（总闸 + 气泡 + 即时建议）。 */
+    fun setGameSilenceExtras(enabled: Boolean) =
+        updateSettings { it.copy(gameSilenceExtras = enabled) }
+
+    fun setGameSilenceBubble(enabled: Boolean) =
+        updateSettings { it.copy(gameSilenceBubble = enabled) }
+
+    fun setGameSilenceSuggestion(enabled: Boolean) =
+        updateSettings { it.copy(gameSilenceSuggestion = enabled) }
+
     /**
      * @author bomo 通用页：用备份里解出的快照整体替换当前配置。
      *
