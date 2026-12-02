@@ -149,6 +149,11 @@ internal class ColorOsFreeformCoordinator(
     /** 诊断用：每段手势只记前几次 MOVE，定位「事件没到」与「阈值没到」。 */
     private var diagMoveCount = 0
 
+    /** @author bomo 侧滑扩展的接收端：懒初始化，关着开关的用户不为它付任何开销。 */
+    private val sideSwipeBridge: ColorOsSideSwipeBridge by lazy {
+        ColorOsSideSwipeBridge(context, handler, configuration, controller, logger, ::openMorePanelFromSide)
+    }
+
     fun start() {
         // @author bomo 系统手势抑制侧（SystemGestureSuppressor）只负责在热区内吞事件，
         // 「哪里算热区、现在该不该接管」一律回到这里判定，避免两条链路口径漂移。
@@ -170,6 +175,8 @@ internal class ColorOsFreeformCoordinator(
             }.install(classLoader)
             registerToolRequestReceiver()
             registerConfigPushReceiver()
+            // @author bomo 侧滑扩展：SystemUI 判出「滑够了」之后从这里落地动作。
+            sideSwipeBridge.register()
             // 开机主动拉目录：Settings 副本不再依赖"用户先开一次面板"。
             sidebar.requestToolCatalog()
             environmentState.start(context)
@@ -806,6 +813,27 @@ internal class ColorOsFreeformCoordinator(
             recentFreeformEntries.removeLast()
         }
         SharedSettings.writeRecentFreeform(context, recentFreeformEntries.toList())
+    }
+
+    /**
+     * @author bomo 侧滑扩展「边缘内滑 + 下拉」的落点：打开自绘「更多」面板。
+     *
+     * 收尾复用 [onMorePanelRequested]：环境检查与背景保持都在那条路径上，绕开会漏判。
+     */
+    private fun openMorePanelFromSide(left: Boolean, x: Float, y: Float) {
+        if (!lastSettings.enabled || !lastSettings.categoryRadialEnabled) {
+            logger(Log.INFO, "SIDE_SWIPE_PANEL_BLOCKED_GATE", null)
+            return
+        }
+        if (overlay == null) {
+            val side =
+                if (left) io.github.mangi.flymefreeform.gesture.CornerSide.Left
+                else io.github.mangi.flymefreeform.gesture.CornerSide.Right
+            showOverlay(side, x, y)
+        }
+        if (overlay == null) return
+        onMorePanelRequested()
+        logger(Log.INFO, "SIDE_SWIPE_PANEL_OPENED", null)
     }
 
     override fun onMorePanelRequested() {

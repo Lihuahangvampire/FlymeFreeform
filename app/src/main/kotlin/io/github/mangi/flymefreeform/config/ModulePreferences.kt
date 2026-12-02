@@ -359,6 +359,32 @@ internal object ModulePreferences {
     const val KEY_RECENTS_HIDE_MINI = "recents_hide_mini_v1"
     const val DEFAULT_RECENTS_HIDE_MINI = false
 
+    /**
+     * @author bomo 侧滑扩展（系统域）：边缘内滑后不松手、继续上滑或下拉，越过距离就执行动作。
+     *
+     * 默认关：它会抢在「松手返回」之前动手，属于改变系统手感的功能，交用户显式打开。
+     */
+    const val KEY_SIDE_SWIPE_ENABLED = "side_swipe_enabled_v1"
+    const val DEFAULT_SIDE_SWIPE_ENABLED = false
+
+    /** 模式：0 = 上滑切小窗 / 下拉更多；1 = 上滑更多 / 下拉切小窗。 */
+    const val KEY_SIDE_SWIPE_MODE = "side_swipe_mode_v1"
+    const val SIDE_SWIPE_MODE_FORM_UP = 0
+    const val SIDE_SWIPE_MODE_PANEL_UP = 1
+    const val DEFAULT_SIDE_SWIPE_MODE = SIDE_SWIPE_MODE_FORM_UP
+
+    /** 竖向滑动距离（dp）：下拉用这个值，上滑按 0.4 折算（见 SideSwipeMath.UPWARD_FACTOR）。 */
+    const val KEY_SIDE_SWIPE_DISTANCE_DP = "side_swipe_distance_dp_v1"
+    const val DEFAULT_SIDE_SWIPE_DISTANCE_DP = 100
+    const val MIN_SIDE_SWIPE_DISTANCE_DP = 16
+    const val MAX_SIDE_SWIPE_DISTANCE_DP = 200
+
+    fun coerceSideSwipeMode(mode: Int): Int =
+        if (mode == SIDE_SWIPE_MODE_PANEL_UP) SIDE_SWIPE_MODE_PANEL_UP else SIDE_SWIPE_MODE_FORM_UP
+
+    fun coerceSideSwipeDistanceDp(distanceDp: Int): Int =
+        distanceDp.coerceIn(MIN_SIDE_SWIPE_DISTANCE_DP, MAX_SIDE_SWIPE_DISTANCE_DP)
+
     /** @author bomo 轻量打开三个场景默认全关，交用户逐项打开。 */
     const val DEFAULT_ZOOM_LAUNCH_NOTICE = false
     const val DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER = false

@@ -366,6 +366,20 @@ internal class FrameworkConnectionRepository(
     fun setRecentsHideMini(enabled: Boolean) =
         updateSettings { it.copy(recentsHideMini = enabled) }
 
+    /** @author bomo 系统域：侧滑扩展总开关（边缘内滑后继续上/下拉）。 */
+    fun setSideSwipeEnabled(enabled: Boolean) =
+        updateSettings { it.copy(sideSwipeEnabled = enabled) }
+
+    /** @author bomo 系统域：侧滑扩展的动作（切小窗 / 开更多面板）。 */
+    fun setSideSwipeMode(mode: Int) =
+        updateSettings { it.copy(sideSwipeMode = ModulePreferences.coerceSideSwipeMode(mode)) }
+
+    /** @author bomo 系统域：侧滑扩展的触发距离（dp）。 */
+    fun setSideSwipeDistanceDp(distanceDp: Int) =
+        updateSettings {
+            it.copy(sideSwipeDistanceDp = ModulePreferences.coerceSideSwipeDistanceDp(distanceDp))
+        }
+
     /**
      * @author bomo 通用页：用备份里解出的快照整体替换当前配置。
      *

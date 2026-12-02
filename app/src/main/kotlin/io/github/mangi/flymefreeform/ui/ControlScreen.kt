@@ -158,6 +158,9 @@ internal fun ControlScreen(
     onRecentsClearOnBootChange: (Boolean) -> Unit,
     /** @author bomo 系统域：多任务隐藏迷你窗卡片。 */
     onRecentsHideMiniChange: (Boolean) -> Unit,
+    onSideSwipeEnabledChange: (Boolean) -> Unit,
+    onSideSwipeModeChange: (Int) -> Unit,
+    onSideSwipeDistanceDpChange: (Int) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单（开关 + 名单页）。 */
@@ -447,6 +450,14 @@ internal fun ControlScreen(
                                 state = cardState,
                                 onRecentsClearOnBootChange = onRecentsClearOnBootChange,
                                 onRecentsHideMiniChange = onRecentsHideMiniChange,
+                            )
+                        }
+                        item(key = "system_side_swipe") {
+                            SystemSideSwipeCard(
+                                state = cardState,
+                                onSideSwipeEnabledChange = onSideSwipeEnabledChange,
+                                onSideSwipeModeChange = onSideSwipeModeChange,
+                                onSideSwipeDistanceChange = onSideSwipeDistanceDpChange,
                             )
                         }
                         item(key = "system_pending") {

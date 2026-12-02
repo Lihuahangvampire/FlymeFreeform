@@ -124,6 +124,11 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 多任务隐藏迷你窗卡片（系统域）。 */
     val recentsHideMini: Boolean = ModulePreferences.DEFAULT_RECENTS_HIDE_MINI,
+
+    /** @author bomo 侧滑扩展（系统域）：开关、模式（哪个方向做哪件事）、竖向距离（dp）。 */
+    val sideSwipeEnabled: Boolean = ModulePreferences.DEFAULT_SIDE_SWIPE_ENABLED,
+    val sideSwipeMode: Int = ModulePreferences.DEFAULT_SIDE_SWIPE_MODE,
+    val sideSwipeDistanceDp: Int = ModulePreferences.DEFAULT_SIDE_SWIPE_DISTANCE_DP,
     /** @author bomo 气泡通知（通知域）：开关、白名单、停留秒数、到点三态、内容浮层。 */
     val bubbleEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_ENABLED,
     val bubblePackages: List<String> = emptyList(),
@@ -207,6 +212,10 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 多任务隐藏迷你窗是否生效（受系统大类总闸约束）。 */
     val recentsHideMiniActive: Boolean
         get() = categorySystemEnabled && recentsHideMini
+
+    /** @author bomo 侧滑扩展是否生效（受系统大类总闸约束）。 */
+    val sideSwipeActive: Boolean
+        get() = categorySystemEnabled && sideSwipeEnabled
     /**
      * @author bomo 气泡是否生效（受通知大类总闸约束；名单为空视为关闭）。
      *
@@ -355,6 +364,15 @@ internal data class ModuleSettingsSnapshot(
                 dragUnlockPackages.joinToString(SEPARATOR),
             )
             .putBoolean(ModulePreferences.KEY_RECENTS_HIDE_MINI, recentsHideMini)
+            .putBoolean(ModulePreferences.KEY_SIDE_SWIPE_ENABLED, sideSwipeEnabled)
+            .putInt(
+                ModulePreferences.KEY_SIDE_SWIPE_MODE,
+                ModulePreferences.coerceSideSwipeMode(sideSwipeMode),
+            )
+            .putInt(
+                ModulePreferences.KEY_SIDE_SWIPE_DISTANCE_DP,
+                ModulePreferences.coerceSideSwipeDistanceDp(sideSwipeDistanceDp),
+            )
             .putString(
                 ModulePreferences.KEY_AUTO_DOCK_PACKAGES,
                 autoDockPackages.joinToString(SEPARATOR),
@@ -847,6 +865,25 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_RECENTS_HIDE_MINI,
                         ModulePreferences.DEFAULT_RECENTS_HIDE_MINI,
+                    ),
+                sideSwipeEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SIDE_SWIPE_ENABLED,
+                        ModulePreferences.DEFAULT_SIDE_SWIPE_ENABLED,
+                    ),
+                sideSwipeMode =
+                    ModulePreferences.coerceSideSwipeMode(
+                        preferences.getInt(
+                            ModulePreferences.KEY_SIDE_SWIPE_MODE,
+                            ModulePreferences.DEFAULT_SIDE_SWIPE_MODE,
+                        ),
+                    ),
+                sideSwipeDistanceDp =
+                    ModulePreferences.coerceSideSwipeDistanceDp(
+                        preferences.getInt(
+                            ModulePreferences.KEY_SIDE_SWIPE_DISTANCE_DP,
+                            ModulePreferences.DEFAULT_SIDE_SWIPE_DISTANCE_DP,
+                        ),
                     ),
                 bubbleEnabled =
                     preferences.getBoolean(

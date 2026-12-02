@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.hook.back.SideSwipeHook
 import io.github.mangi.flymefreeform.hook.notify.HeadsUpSilenceHook
 import io.github.mangi.flymefreeform.hook.notify.NotifyTickerInstaller
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleMuteHook
@@ -49,6 +50,9 @@ internal class SystemUiHookInstaller(
                         // @author bomo 长按侧边收起的小条静音：浮标的触摸在 SystemUI 进程里，
                         // 只有这里能收到「按住了那条」，静音本身仍由 system_server 落账。
                         FloatHandleMuteHook(module, configuration, context).install(classLoader)
+                        // @author bomo 侧滑扩展：返回手势的每一帧都在 wm.shell 的 BackAnimationController 里，
+                        // 只有 SystemUI 进程能观察；动作本身交回 system_server 执行。
+                        SideSwipeHook(module, configuration, context).install(classLoader)
                         // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
                         // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用
                         // 底部按钮，属于纯副作用，默认不再启用；保留实现供旧版本回退。

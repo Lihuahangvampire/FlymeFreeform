@@ -41,6 +41,22 @@ internal object SharedStateProtocol {
     /** 配置载荷：[ConfigSnapshotCodec.encode] 产出的文本。 */
     const val EXTRA_CONFIG = "config"
 
+    /**
+     * @author bomo 侧滑扩展：SystemUI 判出方向与距离后，把动作交给 system_server 执行。
+     *
+     * 为什么不让 SystemUI 自己执行：切窗口形态要动 WMS 里的 Task，打开「更多」面板的浮层
+     * 也归 system_server 所有；SystemUI 只做手势识别。
+     */
+    const val ACTION_SIDE_SWIPE = "io.github.mangi.flymefreeform.action.SIDE_SWIPE"
+
+    /** [io.github.mangi.flymefreeform.hook.back.SideSwipeAction] 的 name。 */
+    const val EXTRA_SIDE_SWIPE_ACTION = "side_swipe_action"
+
+    /** 起手是否在屏幕左半边：打开面板时据此选分组。 */
+    const val EXTRA_GESTURE_LEFT = "gesture_left"
+    const val EXTRA_GESTURE_X = "gesture_x"
+    const val EXTRA_GESTURE_Y = "gesture_y"
+
     /** 侧边栏包名；用于校验目录广播的来源。 */
     const val SIDEBAR_PACKAGE = "com.coloros.smartsidebar"
 

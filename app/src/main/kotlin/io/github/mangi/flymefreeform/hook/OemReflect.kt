@@ -38,6 +38,10 @@ internal object OemReflect {
                 }
         }
 
+    /** 在实例所属类上按「方法名 + 参数个数」找方法：调用点直接传对象，不必自己取 `javaClass`。 */
+    fun method(target: Any?, name: String, arity: Int): Method? =
+        if (target is Class<*>) method(target, name, arity) else target?.let { method(it.javaClass, name, arity) }
+
     /**
      * 沿父类链按谓词找方法。
      *

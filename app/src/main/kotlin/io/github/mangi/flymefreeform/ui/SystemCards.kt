@@ -11,13 +11,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 
 /**
@@ -76,6 +81,64 @@ internal fun SystemRecentsCard(
                 checked = state.settings.recentsHideMini,
                 onCheckedChange = onRecentsHideMiniChange,
                 enabled = state.canChangeSettings,
+            )
+        }
+    }
+}
+
+/**
+ * @author bomo 系统域：侧滑扩展（边缘内滑后不松手，继续上滑/下拉）。
+ *
+ * 三行同卡、顺序即用法：先开总闸，再选「滑上去做什么」，最后调触发距离。
+ * 关闸时后两行置灰而不是隐藏 —— 让人看得见「还有什么」，也避免列表跳动。
+ */
+@Composable
+internal fun SystemSideSwipeCard(
+    state: FrameworkConnectionState,
+    onSideSwipeEnabledChange: (Boolean) -> Unit,
+    onSideSwipeModeChange: (Int) -> Unit,
+    onSideSwipeDistanceChange: (Int) -> Unit,
+) {
+    val enabled = state.settings.sideSwipeEnabled && state.canChangeSettings
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Swipe,
+                title = stringResource(R.string.side_swipe_title),
+                summary = stringResource(R.string.side_swipe_summary),
+                checked = state.settings.sideSwipeEnabled,
+                onCheckedChange = onSideSwipeEnabledChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.SwipeUp,
+                title = stringResource(R.string.side_swipe_mode_title),
+                summary = stringResource(R.string.side_swipe_mode_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.side_swipe_mode_form),
+                        stringResource(R.string.side_swipe_mode_panel),
+                    ),
+                selectedIndex = state.settings.sideSwipeMode,
+                enabled = enabled,
+                onSelectedIndexChange = onSideSwipeModeChange,
+            )
+        }
+        item {
+            RemoteDpSliderPreference(
+                icon = Icons.Rounded.Straighten,
+                confirmedValue = state.settings.sideSwipeDistanceDp,
+                isUpdating = state.isUpdating,
+                enabled = enabled,
+                title = stringResource(R.string.side_swipe_distance_title),
+                summary = stringResource(R.string.side_swipe_distance_summary),
+                onPreviewChange = {},
+                onCommit = onSideSwipeDistanceChange,
+                coerce = ModulePreferences::coerceSideSwipeDistanceDp,
+                minDp = ModulePreferences.MIN_SIDE_SWIPE_DISTANCE_DP,
+                maxDp = ModulePreferences.MAX_SIDE_SWIPE_DISTANCE_DP,
             )
         }
     }

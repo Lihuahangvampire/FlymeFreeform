@@ -71,6 +71,9 @@ internal fun FlymeFreeformNavHost(
     onRecentsClearOnBootChange: (Boolean) -> Unit,
     /** @author bomo 系统域：多任务隐藏迷你窗卡片。 */
     onRecentsHideMiniChange: (Boolean) -> Unit,
+    onSideSwipeEnabledChange: (Boolean) -> Unit,
+    onSideSwipeModeChange: (Int) -> Unit,
+    onSideSwipeDistanceDpChange: (Int) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单。 */
@@ -158,6 +161,9 @@ internal fun FlymeFreeformNavHost(
                         onNavHandleImmersiveChange = onNavHandleImmersiveChange,
                         onRecentsClearOnBootChange = onRecentsClearOnBootChange,
                         onRecentsHideMiniChange = onRecentsHideMiniChange,
+                onSideSwipeEnabledChange = onSideSwipeEnabledChange,
+                onSideSwipeModeChange = onSideSwipeModeChange,
+                onSideSwipeDistanceDpChange = onSideSwipeDistanceDpChange,
                         onSettingsRestore = onSettingsRestore,
                         onDragUnlockEnabledChange = onDragUnlockEnabledChange,
                         onNavigateToDragUnlockApps = navigateToDragUnlockApps,

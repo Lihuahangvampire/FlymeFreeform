@@ -263,4 +263,13 @@
     <string name="update_check_failed">检查失败：网络不可用或仓库暂无 Release</string>
     <string name="update_available">有新版本 %1$s，点这里打开下载页</string>
     <string name="update_latest">已是最新版本 %1$s</string>    <string name="recents_hide_mini_title">多任务里隐藏迷你窗</string>
-    <string name="recents_hide_mini_summary">只隐藏缩在边上的迷你窗；正常小窗的卡片保留，点它还能回到那个窗口</string></resources>
+    <string name="recents_hide_mini_summary">只隐藏缩在边上的迷你窗；正常小窗的卡片保留，点它还能回到那个窗口</string>
+    <string name="side_swipe_title">侧滑扩展</string>
+    <string name="side_swipe_summary">从屏幕边缘内滑开始返回手势后别松手：接着往上滑或往下拉，就越过一步动作</string>
+    <string name="side_swipe_mode_title">滑上去做什么</string>
+    <string name="side_swipe_mode_summary">往上滑是主方向；往下拉做相反的那件事</string>
+    <string name="side_swipe_mode_form">上一个：全屏的变回小窗，小窗的变回全屏</string>
+    <string name="side_swipe_mode_panel">上一个：打开「更多」面板</string>
+    <string name="side_swipe_distance_title">触发距离</string>
+    <string name="side_swipe_distance_summary">手指要滑这么远才算数；嫌误触就调大，嫌不跟手就调小</string>
+</resources>
