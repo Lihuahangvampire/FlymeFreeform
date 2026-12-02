@@ -68,6 +68,8 @@ internal class SystemServerHookInstaller(
         DragUnlockHook(module, configuration, environment).install(classLoader)
         // @author bomo 游戏模式里的 Aicy 建议：只改系统那个「游戏免打扰」开关，退出还原。
         AicyGameSilenceHook(module, configuration, environment).install()
+        // @author bomo 软重启：只认快照里变大的请求号，写 ctl.restart 让 init 拉起 zygote。
+        SoftRebootHook(module, configuration).install()
         // @author bomo 重启后清空最近任务：开机解锁后自己跑一次，不等桌面来清。
         RecentsBootClear(configuration) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)

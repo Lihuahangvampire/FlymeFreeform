@@ -395,6 +395,13 @@ internal class FrameworkConnectionRepository(
     fun setGameSilenceAicy(enabled: Boolean) =
         updateSettings { it.copy(gameSilenceAicy = enabled) }
 
+    /** @author bomo 系统域：软重启（开关 + 请求）。请求只写一个新的毫秒值，钩子侧只认「变大」。 */
+    fun setSoftRebootEnabled(enabled: Boolean) =
+        updateSettings { it.copy(softRebootEnabled = enabled) }
+
+    fun requestSoftReboot() =
+        updateSettings { it.copy(softRebootRequest = System.currentTimeMillis()) }
+
     /** @author bomo 系统域：聚合支付（总闸 + 四个动作）。 */
     fun setPayEnabled(enabled: Boolean) = updateSettings { it.copy(payEnabled = enabled) }
 

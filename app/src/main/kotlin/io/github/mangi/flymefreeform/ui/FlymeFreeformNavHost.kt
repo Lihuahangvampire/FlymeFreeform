@@ -78,6 +78,8 @@ internal fun FlymeFreeformNavHost(
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
     onGameSilenceAicyChange: (Boolean) -> Unit,
+    onSoftRebootEnabledChange: (Boolean) -> Unit,
+    onSoftRebootRequest: () -> Unit,
     onPayEnabledChange: (Boolean) -> Unit,
     onPayActionChange: (String, Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
@@ -176,6 +178,8 @@ internal fun FlymeFreeformNavHost(
                         onGameSilenceBubbleChange = onGameSilenceBubbleChange,
                         onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
                         onGameSilenceAicyChange = onGameSilenceAicyChange,
+                        onSoftRebootEnabledChange = onSoftRebootEnabledChange,
+                        onSoftRebootRequest = onSoftRebootRequest,
                         onPayEnabledChange = onPayEnabledChange,
                         onPayActionChange = onPayActionChange,
                         onSettingsRestore = onSettingsRestore,

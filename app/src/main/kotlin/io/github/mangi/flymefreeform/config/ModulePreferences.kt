@@ -404,6 +404,18 @@ internal object ModulePreferences {
     const val DEFAULT_GAME_SILENCE_AICY = true
 
     /**
+     * @author bomo 软重启（系统域）：只重启 zygote/system_server，不重启内核。
+     *
+     * 默认关：它是不可撤销的一次动作，用户没点名要就不该出现在设置里能误点。
+     */
+    const val KEY_SOFT_REBOOT_ENABLED = "soft_reboot_enabled_v1"
+    const val DEFAULT_SOFT_REBOOT_ENABLED = false
+
+    /** 软重启请求号：点一次写一个新的毫秒值，system_server 侧只认「严格变大」。 */
+    const val KEY_SOFT_REBOOT_REQUEST = "soft_reboot_request_v1"
+    const val DEFAULT_SOFT_REBOOT_REQUEST = 0L
+
+    /**
      * @author bomo 聚合支付（系统域）：更多面板顶栏多一个入口，点开是 2×2 的支付格。
      *
      * 默认关：它是往面板里加一个入口，用户没点名要就不该自己出现。

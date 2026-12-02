@@ -136,6 +136,10 @@ internal data class ModuleSettingsSnapshot(
     val gameSilenceSuggestion: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_SUGGESTION,
     val gameSilenceAicy: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_AICY,
 
+    /** @author bomo 软重启（系统域）：开关 + 请求号（请求号只增不减，system_server 靠它认新请求）。 */
+    val softRebootEnabled: Boolean = ModulePreferences.DEFAULT_SOFT_REBOOT_ENABLED,
+    val softRebootRequest: Long = ModulePreferences.DEFAULT_SOFT_REBOOT_REQUEST,
+
     /** @author bomo 聚合支付（系统域）：总开关 + 四个支付动作。 */
     val payEnabled: Boolean = ModulePreferences.DEFAULT_PAY_ENABLED,
     val payWechatPaycode: Boolean = ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
@@ -297,6 +301,10 @@ internal data class ModuleSettingsSnapshot(
     val aicySilencedInGameMode: Boolean
         get() = categorySystemEnabled && gameSilenceExtras && gameSilenceAicy
 
+    /** @author bomo 软重启是否可点（同 [bubbleSilencedInGameMode]，受系统大类总闸约束）。 */
+    val softRebootAvailable: Boolean
+        get() = categorySystemEnabled && softRebootEnabled
+
     /**
      * @author bomo 二级页实际要显示的支付格（顺序即展示顺序，最多四格）。
      *
@@ -431,6 +439,8 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_BUBBLE, gameSilenceBubble)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_SUGGESTION, gameSilenceSuggestion)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_AICY, gameSilenceAicy)
+            .putBoolean(ModulePreferences.KEY_SOFT_REBOOT_ENABLED, softRebootEnabled)
+            .putLong(ModulePreferences.KEY_SOFT_REBOOT_REQUEST, softRebootRequest)
             .putBoolean(ModulePreferences.KEY_PAY_ENABLED, payEnabled)
             .putBoolean(ModulePreferences.KEY_PAY_WECHAT_PAYCODE, payWechatPaycode)
             .putBoolean(ModulePreferences.KEY_PAY_WECHAT_SCAN, payWechatScan)
@@ -967,6 +977,16 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_GAME_SILENCE_AICY,
                         ModulePreferences.DEFAULT_GAME_SILENCE_AICY,
+                    ),
+                softRebootEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SOFT_REBOOT_ENABLED,
+                        ModulePreferences.DEFAULT_SOFT_REBOOT_ENABLED,
+                    ),
+                softRebootRequest =
+                    preferences.getLong(
+                        ModulePreferences.KEY_SOFT_REBOOT_REQUEST,
+                        ModulePreferences.DEFAULT_SOFT_REBOOT_REQUEST,
                     ),
                 payEnabled =
                     preferences.getBoolean(

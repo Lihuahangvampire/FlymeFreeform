@@ -166,6 +166,8 @@ internal fun ControlScreen(
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
     onGameSilenceAicyChange: (Boolean) -> Unit,
+    onSoftRebootEnabledChange: (Boolean) -> Unit,
+    onSoftRebootRequest: () -> Unit,
     onPayEnabledChange: (Boolean) -> Unit,
     onPayActionChange: (String, Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
@@ -481,6 +483,13 @@ internal fun ControlScreen(
                                 state = cardState,
                                 onPayEnabledChange = onPayEnabledChange,
                                 onPayActionChange = onPayActionChange,
+                            )
+                        }
+                        item(key = "system_soft_reboot") {
+                            SystemSoftRebootCard(
+                                state = cardState,
+                                onSoftRebootEnabledChange = onSoftRebootEnabledChange,
+                                onSoftRebootRequest = onSoftRebootRequest,
                             )
                         }
                         item(key = "system_pending") {

@@ -17,14 +17,21 @@ import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
@@ -35,6 +42,7 @@ import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
 import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
+import kotlinx.coroutines.delay
 
 /**
  * @author bomo 系统外观（P3-A2）：横条沉浸。
@@ -213,6 +221,76 @@ internal fun SystemGameSilenceCard(
         }
     }
 }
+
+/**
+ * @author bomo 系统域：软重启（P4，只重启 zygote/system_server，不重启内核）。
+ *
+ * 为什么放在设置页而不是电源菜单：ColorOS 17 的电源菜单是自绘的，`services.jar` 里根本没有
+ * `GlobalActions`，注入点得先反解；而「重启 zygote」这个动作本身与入口无关，先把动作打通、
+ * 入口放在能看见的地方，比在电源菜单上盲挂一个项可靠。
+ *
+ * 二次确认用「点一次变成再点一次」而不是弹窗：一行内完成，5 秒没点第二下自动退回。
+ */
+@Composable
+internal fun SystemSoftRebootCard(
+    state: FrameworkConnectionState,
+    onSoftRebootEnabledChange: (Boolean) -> Unit,
+    onSoftRebootRequest: () -> Unit,
+) {
+    val enabled = state.settings.softRebootEnabled && state.canChangeSettings
+    var armed by remember { mutableStateOf(false) }
+    LaunchedEffect(armed) {
+        if (!armed) return@LaunchedEffect
+        delay(CONFIRM_WINDOW_MS)
+        armed = false
+    }
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.RestartAlt,
+                title = stringResource(R.string.soft_reboot_title),
+                summary = stringResource(R.string.soft_reboot_summary),
+                checked = state.settings.softRebootEnabled,
+                onCheckedChange = onSoftRebootEnabledChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiArrow(
+                icon = Icons.Rounded.PowerSettingsNew,
+                title =
+                    if (armed) {
+                        stringResource(R.string.soft_reboot_confirm_title)
+                    } else {
+                        stringResource(R.string.soft_reboot_action_title)
+                    },
+                summary =
+                    if (armed) {
+                        stringResource(R.string.soft_reboot_confirm_summary)
+                    } else {
+                        stringResource(R.string.soft_reboot_action_summary)
+                    },
+                onClick = {
+                    if (armed) {
+                        armed = false
+                        onSoftRebootRequest()
+                    } else {
+                        armed = true
+                    }
+                },
+                enabled = enabled,
+            )
+        }
+        item {
+            CouiNoteCard(
+                title = stringResource(R.string.soft_reboot_note_title),
+                summary = stringResource(R.string.soft_reboot_note_summary),
+            )
+        }
+    }
+}
+
+private const val CONFIRM_WINDOW_MS = 5_000L
 
 /**
  * @author bomo 系统域：聚合支付（P4，移植 Oupao 的 2×2 支付面板）。

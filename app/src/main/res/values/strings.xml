@@ -298,6 +298,14 @@
     <string name="game_silence_suggestion_summary">手电筒、耳机、新装应用、剪贴板这些建议在游戏里一概不冒</string>
     <string name="game_silence_aicy_title">连系统 Aicy 建议也别冒</string>
     <string name="game_silence_aicy_summary">进游戏时把系统自带的「语音助手游戏免打扰」打开，退出游戏还回你原来的值；系统没有这个开关的机型什么也不会改</string>
+    <string name="soft_reboot_title">软重启</string>
+    <string name="soft_reboot_summary">只重启 zygote 与系统界面，不动内核与数据；改完模块后想立刻生效时用，比整机重启快</string>
+    <string name="soft_reboot_action_title">立即软重启</string>
+    <string name="soft_reboot_action_summary">点一下先变确认，再点才执行；执行后约一分钟回到锁屏</string>
+    <string name="soft_reboot_confirm_title">再点一次确认</string>
+    <string name="soft_reboot_confirm_summary">五秒内再点执行，超过五秒自动取消</string>
+    <string name="soft_reboot_note_title">执行时会发生什么</string>
+    <string name="soft_reboot_note_summary">所有小窗与浮层消失，系统回到锁屏；数据、账号、已装应用都不受影响。更新模块后用它比整机重启快得多。</string>
     <string name="pay_title">聚合支付</string>
     <string name="pay_summary">「更多」面板顶栏多一个入口，点开是 2×2 的支付格；每格直接拉到收付款 / 扫一扫，最多四格</string>
     <string name="pay_wechat_paycode">微信收付款</string>
