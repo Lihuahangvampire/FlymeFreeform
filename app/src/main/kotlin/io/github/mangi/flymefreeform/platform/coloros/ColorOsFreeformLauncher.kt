@@ -55,6 +55,33 @@ internal class ColorOsFreeformLauncher(
         }
     }
 
+    /**
+     * @author bomo 直接给 Intent 的启动（聚合支付用）。
+     *
+     * 支付动作不是「启动器图标」：微信是显式 Activity、支付宝是 `alipays://` 深链，
+     * 用 [launch] 那套 `CATEGORY_LAUNCHER + setComponent` 拼不出来。
+     * 窗口参数仍然是同一份 [createLaunchOptions]，所以「在小窗里开」与普通应用一致；
+     * [freeform] 为 false 时退化成全屏启动（小窗大类总闸关闭）。
+     */
+    fun launchIntent(
+        intent: Intent,
+        freeform: Boolean,
+    ): FreeformLaunchResult {
+        val target = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            if (freeform) {
+                context.startActivity(target, createLaunchOptions())
+            } else {
+                context.startActivity(target)
+            }
+            FreeformLaunchResult.Started
+        } catch (exception: SecurityException) {
+            FreeformLaunchResult.Failed("PAY_LAUNCH_SECURITY_REJECTED", exception)
+        } catch (exception: RuntimeException) {
+            FreeformLaunchResult.Failed("PAY_LAUNCH_START_FAILED", exception)
+        }
+    }
+
     private fun isLaunchable(component: ComponentName): Boolean =
         try {
             context.packageManager

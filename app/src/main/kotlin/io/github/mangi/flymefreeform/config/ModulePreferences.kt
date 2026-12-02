@@ -395,6 +395,22 @@ internal object ModulePreferences {
     const val KEY_GAME_SILENCE_SUGGESTION = "game_silence_suggestion_v1"
     const val DEFAULT_GAME_SILENCE_SUGGESTION = true
 
+    /**
+     * @author bomo 聚合支付（系统域）：更多面板顶栏多一个入口，点开是 2×2 的支付格。
+     *
+     * 默认关：它是往面板里加一个入口，用户没点名要就不该自己出现。
+     * 四个子项默认开 —— 总闸一开就是「微信收付款 / 微信扫一扫 / 支付宝付款码 / 支付宝扫一扫」四格。
+     * 二级页只有 [PayActions.MAX_SLOTS] 格，所以顺序即优先级（见 [PayActions.ALL]）。
+     */
+    const val KEY_PAY_ENABLED = "pay_enabled_v1"
+    const val DEFAULT_PAY_ENABLED = false
+
+    const val KEY_PAY_WECHAT_PAYCODE = "pay_wechat_paycode_v1"
+    const val KEY_PAY_WECHAT_SCAN = "pay_wechat_scan_v1"
+    const val KEY_PAY_ALIPAY_PAYCODE = "pay_alipay_paycode_v1"
+    const val KEY_PAY_ALIPAY_SCAN = "pay_alipay_scan_v1"
+    const val DEFAULT_PAY_ACTION_ENABLED = true
+
     fun coerceSideSwipeMode(mode: Int): Int =
         if (mode == SIDE_SWIPE_MODE_PANEL_UP) SIDE_SWIPE_MODE_PANEL_UP else SIDE_SWIPE_MODE_FORM_UP
 

@@ -135,6 +135,13 @@ internal data class ModuleSettingsSnapshot(
     val gameSilenceBubble: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_BUBBLE,
     val gameSilenceSuggestion: Boolean = ModulePreferences.DEFAULT_GAME_SILENCE_SUGGESTION,
 
+    /** @author bomo 聚合支付（系统域）：总开关 + 四个支付动作。 */
+    val payEnabled: Boolean = ModulePreferences.DEFAULT_PAY_ENABLED,
+    val payWechatPaycode: Boolean = ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+    val payWechatScan: Boolean = ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+    val payAlipayPaycode: Boolean = ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+    val payAlipayScan: Boolean = ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+
     /** @author bomo 气泡通知（通知域）：开关、白名单、停留秒数、到点三态、内容浮层。 */
     val bubbleEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_ENABLED,
     val bubblePackages: List<String> = emptyList(),
@@ -280,6 +287,24 @@ internal data class ModuleSettingsSnapshot(
     val suggestionSilencedInGameMode: Boolean
         get() = categorySystemEnabled && gameSilenceExtras && gameSilenceSuggestion
 
+    /**
+     * @author bomo 二级页实际要显示的支付格（顺序即展示顺序，最多四格）。
+     *
+     * 受系统大类总闸 + 支付总闸 + 各动作三处约束，**空列表就等于「这个功能不存在」**：
+     * 面板据此决定连入口都不画，不出现「点进去是空的」。
+     */
+    val enabledPayActions: List<String>
+        get() =
+            PayActions.select(enabled = categorySystemEnabled && payEnabled) { action ->
+                when (action) {
+                    PayActions.WECHAT_PAYCODE -> payWechatPaycode
+                    PayActions.WECHAT_SCAN -> payWechatScan
+                    PayActions.ALIPAY_PAYCODE -> payAlipayPaycode
+                    PayActions.ALIPAY_SCAN -> payAlipayScan
+                    else -> false
+                }
+            }
+
     /** @author bomo 长按动作对外的三态：关闭 / 静音 / 暂停播放。 */
     val miniLongPressAction: String
         get() =
@@ -395,6 +420,11 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_EXTRAS, gameSilenceExtras)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_BUBBLE, gameSilenceBubble)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_SUGGESTION, gameSilenceSuggestion)
+            .putBoolean(ModulePreferences.KEY_PAY_ENABLED, payEnabled)
+            .putBoolean(ModulePreferences.KEY_PAY_WECHAT_PAYCODE, payWechatPaycode)
+            .putBoolean(ModulePreferences.KEY_PAY_WECHAT_SCAN, payWechatScan)
+            .putBoolean(ModulePreferences.KEY_PAY_ALIPAY_PAYCODE, payAlipayPaycode)
+            .putBoolean(ModulePreferences.KEY_PAY_ALIPAY_SCAN, payAlipayScan)
             .putString(
                 ModulePreferences.KEY_AUTO_DOCK_PACKAGES,
                 autoDockPackages.joinToString(SEPARATOR),
@@ -922,11 +952,37 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_GAME_SILENCE_SUGGESTION,
                         ModulePreferences.DEFAULT_GAME_SILENCE_SUGGESTION,
                     ),
+                payEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_PAY_ENABLED,
+                        ModulePreferences.DEFAULT_PAY_ENABLED,
+                    ),
+                payWechatPaycode =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_PAY_WECHAT_PAYCODE,
+                        ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+                    ),
+                payWechatScan =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_PAY_WECHAT_SCAN,
+                        ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+                    ),
+                payAlipayPaycode =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_PAY_ALIPAY_PAYCODE,
+                        ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+                    ),
+                payAlipayScan =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_PAY_ALIPAY_SCAN,
+                        ModulePreferences.DEFAULT_PAY_ACTION_ENABLED,
+                    ),
                 bubbleEnabled =
                     preferences.getBoolean(
                         ModulePreferences.KEY_BUBBLE_ENABLED,
                         ModulePreferences.DEFAULT_BUBBLE_ENABLED,
-                    ),                bubblePackages =
+                    ),
+                bubblePackages =
                     (preferences.getString(ModulePreferences.KEY_BUBBLE_PACKAGES, "") ?: "")
                         .split(SEPARATOR)
                         .map { it.trim() }

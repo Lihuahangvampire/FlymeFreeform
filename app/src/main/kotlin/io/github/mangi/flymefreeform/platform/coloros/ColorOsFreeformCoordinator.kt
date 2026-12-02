@@ -24,6 +24,7 @@ import io.github.mangi.flymefreeform.config.SharedSettings
 import java.util.ArrayDeque
 import io.github.mangi.flymefreeform.config.ToolCatalogCodec
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.gesture.AdaptiveCornerGestureConfig
 import io.github.mangi.flymefreeform.gesture.CornerGestureConfig
@@ -591,6 +592,8 @@ internal class ColorOsFreeformCoordinator(
                 hoverDismissTimeoutMs = lastSettings.hoverDismissTimeoutMs,
             )
             overlay = view
+            // @author bomo 聚合支付：把「该显示哪几格」在呼出时一次性交给面板（空列表＝功能关着）。
+            view.payActions = lastSettings.enabledPayActions
             windowManager.addView(view, params)
         } catch (exception: RuntimeException) {
             handleOverlayFailure(view, "SYSTEM_OVERLAY_ADD_FAILED", exception)
@@ -632,6 +635,40 @@ internal class ColorOsFreeformCoordinator(
         removeOverlay()
         handler.post {
             if (generation == pointerGeneration) launchCommittedApp(entry)
+        }
+    }
+
+    /**
+     * @author bomo 聚合支付二级页点了某一格。
+     *
+     * 与普通应用同一条路：先撤面板，再在下一帧启动（撤窗口与启动放在同一帧里，
+     * 支付页会看到自己盖在「正在关闭的浮层」上）。窗口形态跟随小窗大类总闸：
+     * 开着就落成小窗，关着就普通全屏启动 —— 点了必须有反应。
+     */
+    override fun onPayCommitted(action: String) {
+        val generation = pointerGeneration
+        activeEnvironmentApproved = false
+        gestureEngine.cancel()
+        removeOverlay()
+        handler.post {
+            if (generation != pointerGeneration) return@post
+            if (!isGestureEnvironmentAllowed()) {
+                logger(Log.WARN, "PAY_LAUNCH_ENV_BLOCKED $action", null)
+                return@post
+            }
+            val intent = PayActions.intentOf(action)
+            if (intent == null) {
+                logger(Log.WARN, "PAY_LAUNCH_UNKNOWN_ACTION $action", null)
+                return@post
+            }
+            val freeform = lastSettings.categoryZoomEnabled
+            when (val result = launcher.launchIntent(intent, freeform)) {
+                FreeformLaunchResult.Started ->
+                    logger(Log.INFO, "PAY_LAUNCH_STARTED $action freeform=$freeform", null)
+                FreeformLaunchResult.TargetUnavailable ->
+                    logger(Log.WARN, "PAY_LAUNCH_TARGET_UNAVAILABLE $action", null)
+                is FreeformLaunchResult.Failed -> logger(Log.WARN, result.diagnosticCode, result.cause)
+            }
         }
     }
 
@@ -869,6 +906,8 @@ internal class ColorOsFreeformCoordinator(
     private fun showBuiltInMorePanel(view: CornerRadialOverlayView) {
         val params = createOverlayParams(focusable = true)
         try {
+            // @author bomo 配置可能在面板开着时改过（设置页与面板同时可达），进来再同步一次。
+            view.payActions = lastSettings.enabledPayActions
             windowManager.updateViewLayout(view, params)
             view.showBuiltInMorePanel()
             view.requestFocus()

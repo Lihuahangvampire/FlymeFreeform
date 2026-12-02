@@ -8,11 +8,16 @@
 package io.github.mangi.flymefreeform.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.Swipe
@@ -22,8 +27,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
+import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
+import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
 import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
@@ -193,6 +200,77 @@ internal fun SystemGameSilenceCard(
             )
         }
     }
+}
+
+/**
+ * @author bomo 系统域：聚合支付（P4，移植 Oupao 的 2×2 支付面板）。
+ *
+ * 开关只管「面板顶栏要不要多这个入口」，四个动作决定二级页里有几格。
+ * 四格都关掉时二级页是空的，所以最下面补一条说明 —— 否则用户会以为是开关坏了。
+ */
+@Composable
+internal fun SystemPayCard(
+    state: FrameworkConnectionState,
+    onPayEnabledChange: (Boolean) -> Unit,
+    onPayActionChange: (String, Boolean) -> Unit,
+) {
+    val enabled = state.settings.payEnabled && state.canChangeSettings
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                title = stringResource(R.string.pay_title),
+                summary = stringResource(R.string.pay_summary),
+                checked = state.settings.payEnabled,
+                onCheckedChange = onPayEnabledChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.QrCode2,
+                title = stringResource(R.string.pay_wechat_paycode),
+                summary = stringResource(R.string.pay_wechat_paycode_summary),
+                checked = state.settings.payWechatPaycode,
+                onCheckedChange = { onPayActionChange(PayActions.WECHAT_PAYCODE, it) },
+                enabled = enabled,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.QrCodeScanner,
+                title = stringResource(R.string.pay_wechat_scan),
+                summary = stringResource(R.string.pay_wechat_scan_summary),
+                checked = state.settings.payWechatScan,
+                onCheckedChange = { onPayActionChange(PayActions.WECHAT_SCAN, it) },
+                enabled = enabled,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.AccountBalance,
+                title = stringResource(R.string.pay_alipay_paycode),
+                summary = stringResource(R.string.pay_alipay_paycode_summary),
+                checked = state.settings.payAlipayPaycode,
+                onCheckedChange = { onPayActionChange(PayActions.ALIPAY_PAYCODE, it) },
+                enabled = enabled,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.DocumentScanner,
+                title = stringResource(R.string.pay_alipay_scan),
+                summary = stringResource(R.string.pay_alipay_scan_summary),
+                checked = state.settings.payAlipayScan,
+                onCheckedChange = { onPayActionChange(PayActions.ALIPAY_SCAN, it) },
+                enabled = enabled,
+            )
+        }
+    }
+    CouiNoteCard(
+        title = stringResource(R.string.pay_title),
+        summary = stringResource(R.string.pay_note),
+    )
 }
 
 /**

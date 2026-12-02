@@ -77,6 +77,8 @@ internal fun FlymeFreeformNavHost(
     onGameSilenceExtrasChange: (Boolean) -> Unit,
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
+    onPayEnabledChange: (Boolean) -> Unit,
+    onPayActionChange: (String, Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单。 */
@@ -172,6 +174,8 @@ internal fun FlymeFreeformNavHost(
                         onGameSilenceExtrasChange = onGameSilenceExtrasChange,
                         onGameSilenceBubbleChange = onGameSilenceBubbleChange,
                         onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
+                    onPayEnabledChange = onPayEnabledChange,
+                    onPayActionChange = onPayActionChange,
                         onSettingsRestore = onSettingsRestore,
                         onDragUnlockEnabledChange = onDragUnlockEnabledChange,
                         onNavigateToDragUnlockApps = navigateToDragUnlockApps,

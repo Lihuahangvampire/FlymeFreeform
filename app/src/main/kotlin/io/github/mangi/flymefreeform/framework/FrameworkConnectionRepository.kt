@@ -21,6 +21,7 @@ import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
+import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.config.PinnedComponentCodec
 import io.github.mangi.flymefreeform.config.TriggerShape
 import java.util.IdentityHashMap
@@ -390,6 +391,26 @@ internal class FrameworkConnectionRepository(
 
     fun setGameSilenceSuggestion(enabled: Boolean) =
         updateSettings { it.copy(gameSilenceSuggestion = enabled) }
+
+    /** @author bomo 系统域：聚合支付（总闸 + 四个动作）。 */
+    fun setPayEnabled(enabled: Boolean) = updateSettings { it.copy(payEnabled = enabled) }
+
+    /**
+     * 按动作名写开关：设置页四行共用一条通路，加动作时只改 [PayActions]。
+     * 未知动作原样返回（`copy` 一次、内容不变则不会触发落盘）。
+     */
+    fun setPayAction(
+        action: String,
+        enabled: Boolean,
+    ) = updateSettings {
+        when (action) {
+            PayActions.WECHAT_PAYCODE -> it.copy(payWechatPaycode = enabled)
+            PayActions.WECHAT_SCAN -> it.copy(payWechatScan = enabled)
+            PayActions.ALIPAY_PAYCODE -> it.copy(payAlipayPaycode = enabled)
+            PayActions.ALIPAY_SCAN -> it.copy(payAlipayScan = enabled)
+            else -> it
+        }
+    }
 
     /**
      * @author bomo 通用页：用备份里解出的快照整体替换当前配置。

@@ -296,4 +296,17 @@
     <string name="game_silence_bubble_summary">游戏里弹气泡会挡准心；进游戏时已经弹着的那颗也会收掉</string>
     <string name="game_silence_suggestion_title">不出即时建议</string>
     <string name="game_silence_suggestion_summary">手电筒、耳机、新装应用、剪贴板这些建议在游戏里一概不冒</string>
+    <string name="pay_title">聚合支付</string>
+    <string name="pay_summary">「更多」面板顶栏多一个入口，点开是 2×2 的支付格；每格直接拉到收付款 / 扫一扫，最多四格</string>
+    <string name="pay_wechat_paycode">微信收付款</string>
+    <string name="pay_wechat_scan">微信扫一扫</string>
+    <string name="pay_alipay_paycode">支付宝付款码</string>
+    <string name="pay_alipay_scan">支付宝扫一扫</string>
+    <string name="pay_unknown">支付</string>
+    <string name="pay_empty">暂无启用的支付方式</string>
+    <string name="pay_note">格子顺序固定：微信两个在前、支付宝两个在后。开关全关时面板里连入口都不出现。</string>
+    <string name="pay_wechat_paycode_summary">直达微信「收付款」页</string>
+    <string name="pay_wechat_scan_summary">直达微信扫一扫</string>
+    <string name="pay_alipay_paycode_summary">直达支付宝付款码</string>
+    <string name="pay_alipay_scan_summary">直达支付宝扫一扫</string>
 </resources>

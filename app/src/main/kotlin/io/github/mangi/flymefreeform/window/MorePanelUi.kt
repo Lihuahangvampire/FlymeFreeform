@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.toArgb
@@ -192,6 +193,10 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
     }
     // @author bomo 面板编辑模式：开启后显示灰色轮廓线 + 右下角缩放手柄 + 中心四向移动箭头。
     var panelEditMode by remember { mutableStateOf(false) }
+    // @author bomo 聚合支付二级页：盖在网格之上，返回/关闭都回到应用列表。
+    // 入口只在 payActions 非空时出现，所以关掉功能后不可能点进一个空页。
+    var payPage by remember { mutableStateOf(false) }
+    val payActions = this.payActions
     val filteredApps =
         remember(catalog.panelApps, query) {
             val q = query.trim()
@@ -482,6 +487,38 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                     }
                 }
                 Spacer(modifier = Modifier.width(4.dp))
+                // @author bomo 聚合支付入口（右）：与设置/关闭同规格的 34dp 圆角底。
+                // 只在配置里至少开着一格支付动作时出现 —— 关掉功能后面板顶栏不留多余按钮。
+                if (payActions.isNotEmpty()) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(17.dp))
+                                .background(
+                                    if (payPage) {
+                                        MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    } else {
+                                        labelColor.copy(alpha = 0.08f)
+                                    },
+                                )
+                                .clickable {
+                                    payPage = !payPage
+                                    resetPanelTimeout()
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.QrCodeScanner,
+                            contentDescription = "聚合支付",
+                            modifier = Modifier.size(18.dp),
+                            tint =
+                                if (payPage) MiuixTheme.colorScheme.primary
+                                else labelColor.copy(alpha = 0.65f),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
                 // @author bomo 关闭按钮（右）：与左侧设置按钮同规格（18dp 灰色图标，34dp 圆角底），保持对称。
                 // 两段式：搜索态下第一次点 = 清空并退出搜索（收键盘、恢复全量列表），
                 // 再点一次才真正关面板 —— 否则打字想改关键词只能整块重开。
@@ -979,6 +1016,22 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                     tint = Color.White,
                 )
             }
+        }
+        // @author bomo 聚合支付二级页：整块盖在网格之上（索引条也被盖住），
+        // 返回按钮回到应用列表；点格子把动作交给协调器启动，面板的关闭也在那里统一做。
+        if (payPage && payActions.isNotEmpty()) {
+            PayPanelPage(
+                actions = payActions,
+                panelColor = panelColor,
+                cornerRadius = cornerRadius,
+                inputEnabled = inputEnabled,
+                onPick = { action -> listener.onPayCommitted(action) },
+                onBack = {
+                    payPage = false
+                    resetPanelTimeout()
+                },
+                modifier = Modifier.matchParentSize(),
+            )
         }
         // @author bomo 键盘覆盖式浮在面板底部：不参与 Column 布局，
         // 因此弹出键盘不会压缩内容区（右侧 A-Z 索引条保持原尺寸）。

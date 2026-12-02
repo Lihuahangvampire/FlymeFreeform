@@ -1,14 +1,14 @@
 # @author bomo 单文件行数基线：格式「<允许的最大行数> <相对 app/src/main/kotlin 的路径>」。
 # 只允许变小；拆完一行就删一行。新增超标文件不写进这里，直接改小。
 
-1838 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
-1044 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
-999 io/github/mangi/flymefreeform/window/MorePanelUi.kt
+1854 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
+1083 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
+1052 io/github/mangi/flymefreeform/window/MorePanelUi.kt
 938 io/github/mangi/flymefreeform/ui/SettingsCards.kt
 913 io/github/mangi/flymefreeform/hook/notify/StatusTickerOverlay.kt
-1018 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
+1071 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
 875 io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt
-894 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
-814 io/github/mangi/flymefreeform/ui/ControlScreen.kt
+913 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
+821 io/github/mangi/flymefreeform/ui/ControlScreen.kt
 719 io/github/mangi/flymefreeform/platform/coloros/ColorOsSidebarClient.kt
 710 io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt

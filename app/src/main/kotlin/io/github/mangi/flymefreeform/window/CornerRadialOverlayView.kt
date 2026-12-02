@@ -155,6 +155,14 @@ internal class CornerRadialOverlayView(
     interface Listener {
         fun onAppCommitted(entry: RadialAppEntry)
 
+        /**
+         * @author bomo 「更多」面板二级页里点了某一格支付。
+         *
+         * 面板只报「点了哪个动作」，真正的启动（小窗 / 全屏退化）留在协调器那一侧，
+         * 和普通应用走同一条 [_launch] 路径，避免面板自己长出第二套窗口逻辑。
+         */
+        fun onPayCommitted(action: String)
+
         fun onMorePanelRequested()
 
         /** @author bomo 自绘「更多」面板拖拽调整几何（宽/高百分比 + 偏移 dp）松手时回调，用于落盘同步设置页。 */
@@ -181,6 +189,14 @@ internal class CornerRadialOverlayView(
     private val handoffMetricsState = mutableStateOf<RadialVisualMetrics?>(null)
     private var appliedWindowInsets: WindowInsets? = null
     internal var catalog = AppCatalogSnapshot()
+
+    /**
+     * @author bomo 聚合支付：二级页要显示的支付动作（已在配置侧过滤好）。
+     *
+     * 空列表 = 这个功能关着，面板连入口都不画。传值而不是传快照，
+     * 是为了让面板不必认识 `ModuleSettingsSnapshot`（它跑在 system_server 里）。
+     */
+    internal var payActions: List<String> = emptyList()
     private val radialClipPath = Path()
     private val radialImages = mutableStateOf<List<ImageBitmap>>(emptyList())
     internal var panelImages: Map<android.content.ComponentName, ImageBitmap> = emptyMap()

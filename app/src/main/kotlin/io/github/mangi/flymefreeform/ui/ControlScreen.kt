@@ -165,6 +165,8 @@ internal fun ControlScreen(
     onGameSilenceExtrasChange: (Boolean) -> Unit,
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
+    onPayEnabledChange: (Boolean) -> Unit,
+    onPayActionChange: (String, Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单（开关 + 名单页）。 */
@@ -470,6 +472,13 @@ internal fun ControlScreen(
                                 onGameSilenceExtrasChange = onGameSilenceExtrasChange,
                                 onGameSilenceBubbleChange = onGameSilenceBubbleChange,
                                 onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
+                            )
+                        }
+                        item(key = "system_pay") {
+                            SystemPayCard(
+                                state = cardState,
+                                onPayEnabledChange = onPayEnabledChange,
+                                onPayActionChange = onPayActionChange,
                             )
                         }
                         item(key = "system_pending") {
