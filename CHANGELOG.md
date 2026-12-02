@@ -2,6 +2,26 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0-p4.8
+
+**修复：叠放错开挂错了方法（真机没生效）**（`docs/p4e-zoom-cascade.md` 已重写对应段落）
+
+- 原钩子 `avoidOverlappingAreas(Rect, List, int, float, int)` 在 17.0.1 上**一次都没被调用**：
+  钩子装上了、没有任何入口日志；实际落点走
+  `calcLaunchBounds(Rect, ArrayList<FlexibleTaskInfo>, Boolean, FlexibleTaskInfo, Integer)`；
+- 改挂 `calcLaunchBounds` / `layoutLaunchBounds` / `layoutLaunchBoundsWhenDisplayChanged`
+  （与横屏落点同一批，`ZOOM_CASCADE_INSTALLED_n3` 确认三个都挂上）；
+- 已有小窗列表改成从 `FlexibleTaskInfo` 反射取矩形（`getBounds`/`getLastBounds`/`mBounds` 依次试），
+  取不到就跳过该项，不猜；
+- 每个早退分支都补了只报一次的探针日志（`ZOOM_CASCADE_GATE_inactive` /
+  `_NO_RECT_` / `_NO_OTHERS_` / `_NO_SPANS_` / `_NO_CONFLICT_` / `_SKIP_RANGE_`），
+  真机上不会再出现「装了但看不出发生了什么」；横屏落点也补了 `ZOOM_SIDE_ARGS_` 参数留痕。
+
+> 真机：`ZOOM_CASCADE_INSTALLED_n3`、落点参数
+> `pc5_Rect-ArrayList-Boolean-FlexibleTaskInfo-Integer` 均确认；**错开本身还没走通完整验证** ——
+> `adb shell input` 注入的滑动在 `pilfer()` 接管指针后会被截断（扇形刚呼出就收），
+> 需要手指真实划一次才能开两个小窗看效果。
+
 ## 0.3.0-p4.7
 
 **修复：三处只有真机才暴露的钩子链路问题**（`docs/p4g-hook-chain-fixes.md`）

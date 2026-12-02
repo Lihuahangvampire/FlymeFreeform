@@ -82,6 +82,10 @@ internal class ZoomLandscapeSideHook(
     private fun apply(policy: Any?, args: List<Any?>?, methodName: String) {
         // 入口先留痕：不然后面每一处早退都是静默的，真机上分不清「没被调用」还是「被判掉了」。
         report("ZOOM_SIDE_ENTER_" + methodName)
+        report(
+            "ZOOM_SIDE_ARGS_" + methodName + "_pc" + (args?.size ?: 0) + "_" +
+                args.orEmpty().joinToString("-") { it?.javaClass?.simpleName ?: "null" },
+        )
         val settings = configuration.snapshot
         if (!settings.zoomLandscapeSideActive) {
             report("ZOOM_SIDE_SKIP_INACTIVE_s" + settings.zoomLandscapeSide)
