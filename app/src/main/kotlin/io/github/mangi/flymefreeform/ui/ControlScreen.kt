@@ -88,6 +88,7 @@ import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.TriggerShape
+import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
@@ -176,6 +177,9 @@ internal fun ControlScreen(
     onBubbleTimeoutActionChange: (Int) -> Unit,
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
+    /** @author bomo 通知域：即时建议（总闸 + 四类子项）。 */
+    onSuggestionEnabledChange: (Boolean) -> Unit,
+    onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -386,6 +390,13 @@ internal fun ControlScreen(
                                 onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
                                 onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
                                 onNavigateToBubbleApps = onNavigateToBubbleApps,
+                            )
+                        }
+                        item(key = "notify_suggestion") {
+                            SuggestionCard(
+                                state = cardState,
+                                onSuggestionEnabledChange = onSuggestionEnabledChange,
+                                onSuggestionChildChange = onSuggestionChildChange,
                             )
                         }
                         item(key = "notify_pending") {

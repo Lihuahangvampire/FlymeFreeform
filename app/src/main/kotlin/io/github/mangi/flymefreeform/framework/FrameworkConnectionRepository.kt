@@ -17,6 +17,7 @@ import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
+import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.PinnedComponentCodec
@@ -329,6 +330,21 @@ internal class FrameworkConnectionRepository(
     /** @author bomo 通知域：内容浮层（气泡旁展开内容卡）。 */
     fun setBubblePreviewEnabled(enabled: Boolean) =
         updateSettings { it.copy(bubblePreviewEnabled = enabled) }
+
+    /** @author bomo 通知域：即时建议总闸。 */
+    fun setSuggestionEnabled(enabled: Boolean) =
+        updateSettings { it.copy(suggestionEnabled = enabled) }
+
+    /** @author bomo 通知域：即时建议的四个子项（手电筒 / 音乐 / 新装 / 剪贴板）。 */
+    fun setSuggestionChild(kind: SuggestionKind, enabled: Boolean) =
+        updateSettings { snapshot ->
+            when (kind) {
+                SuggestionKind.TORCH -> snapshot.copy(suggestionTorch = enabled)
+                SuggestionKind.MUSIC -> snapshot.copy(suggestionMusic = enabled)
+                SuggestionKind.INSTALL -> snapshot.copy(suggestionInstall = enabled)
+                SuggestionKind.CLIPBOARD -> snapshot.copy(suggestionClipboard = enabled)
+            }
+        }
 
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =

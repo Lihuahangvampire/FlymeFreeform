@@ -9,6 +9,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.hook.notify.bubble.BubbleController
+import io.github.mangi.flymefreeform.hook.notify.suggest.SuggestionCenter
 
 /**
  * @author bomo 通知管线的安装器（P3-C1 / P3-C5）：挂一次监听，分发给两个消费者。
@@ -29,6 +30,7 @@ internal class NotifyTickerInstaller(
     private val handler = Handler(Looper.getMainLooper())
     private var controller: StatusTickerController? = null
     private var bubble: BubbleController? = null
+    private var suggestionCenter: SuggestionCenter? = null
     private var hookedListener = 0
 
     fun install(classLoader: ClassLoader) {
@@ -36,14 +38,25 @@ internal class NotifyTickerInstaller(
         controller = ticker
         val bubbleController = BubbleController(context, TAG)
         bubble = bubbleController
+        // 即时建议借气泡的位置显示，所以它的出口就是气泡控制器。
+        val suggestions =
+            SuggestionCenter(context, TAG) { suggestion ->
+                runCatching { bubbleController.onSuggestion(suggestion) }
+                    .onFailure { module.log(Log.WARN, TAG, "SUGGESTION_SHOW_FAILED", it) }
+            }
+        suggestionCenter = suggestions
         runCatching { ticker.install(classLoader) }
             .onFailure { module.log(Log.WARN, TAG, "STATUS_TICKER_CONTROLLER_FAILED", it) }
         runCatching { hookedListener = installPipeline(classLoader, ticker, bubbleController) }
             .onFailure { module.log(Log.WARN, TAG, "STATUS_TICKER_PIPELINE_FAILED", it) }
+        runCatching { suggestions.start() }
+            .onFailure { module.log(Log.WARN, TAG, "SUGGESTION_START_FAILED", it) }
         configuration.observe { snapshot ->
             runCatching { ticker.applySettings(snapshot) }
             runCatching { bubbleController.applySnapshot(snapshot) }
                 .onFailure { module.log(Log.WARN, TAG, "BUBBLE_SETTINGS_FAILED", it) }
+            runCatching { suggestions.applySnapshot(snapshot) }
+                .onFailure { module.log(Log.WARN, TAG, "SUGGESTION_SETTINGS_FAILED", it) }
         }
         module.log(Log.INFO, TAG, "STATUS_TICKER_INSTALLED_n" + hookedListener, null)
     }

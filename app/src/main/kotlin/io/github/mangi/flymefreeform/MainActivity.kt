@@ -80,6 +80,8 @@ class MainActivity : ComponentActivity() {
                     onBubbleTimeoutSecondsChange = repository::setBubbleTimeoutSeconds,
                     onBubbleTimeoutActionChange = repository::setBubbleTimeoutAction,
                     onBubblePreviewEnabledChange = repository::setBubblePreviewEnabled,
+                    onSuggestionEnabledChange = repository::setSuggestionEnabled,
+                    onSuggestionChildChange = repository::setSuggestionChild,
                     onFillOuterWithRecentChange = repository::setFillOuterWithRecent,
                     onPauseInLandscapeChange = repository::setPauseInLandscape,
                     onPauseInGameModeChange = repository::setPauseInGameMode,

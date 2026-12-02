@@ -293,6 +293,28 @@ internal object ModulePreferences {
     const val KEY_BUBBLE_PREVIEW_ENABLED = "bubble_preview_enabled_v1"
     const val DEFAULT_BUBBLE_PREVIEW_ENABLED = false
 
+    /**
+     * @author bomo 即时建议（P3-C7）：手电筒没关、新装了应用、插上耳机这几件事发生时，
+     * 借气泡的位置给一条「点一下就好」的建议。
+     *
+     * 默认关：建议是主动冒出来的东西，不点名打开就不该出现。总闸关时所有子项都不生效。
+     */
+    const val KEY_SUGGESTION_ENABLED = "suggestion_enabled_v1"
+    const val DEFAULT_SUGGESTION_ENABLED = false
+
+    /** 手电筒还开着：建议关掉（在亮着的灯下面看手机最容易忘）。 */
+    const val KEY_SUGGESTION_TORCH = "suggestion_torch_v1"
+
+    /** 插上耳机：建议打开音乐应用。 */
+    const val KEY_SUGGESTION_MUSIC = "suggestion_music_v1"
+
+    /** 新装了应用：建议直接打开（省得去桌面翻）。 */
+    const val KEY_SUGGESTION_INSTALL = "suggestion_install_v1"
+
+    /** 复制了电话 / 链接 / 快递单号：建议直接拨号、打开或查件。 */
+    const val KEY_SUGGESTION_CLIPBOARD = "suggestion_clipboard_v1"
+    const val DEFAULT_SUGGESTION_CHILD_ENABLED = true
+
 
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
 

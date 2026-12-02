@@ -26,6 +26,7 @@ import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.hook.notify.NotifyPayloadFactory
 import io.github.mangi.flymefreeform.hook.notify.notifyIdentityKey
+import io.github.mangi.flymefreeform.hook.notify.suggest.Suggestion
 
 internal class BubbleController(
     private val context: Context,
@@ -121,6 +122,36 @@ internal class BubbleController(
             )
             // 有新通知就直接换屏上的内容：气泡的意义是「不用下拉也能看到最新一条」，
             // 让它排在旧条目后面等，用户就得多点一次才能看到刚来的消息。
+            showNext()
+        }
+    }
+
+    /**
+     * 即时建议（P3-C7）。建议与通知同处一队，靠 suggestionId 去重：
+     * 同一类建议反复触发（插拔耳机、连点安装器）只该看到一颗。
+     */
+    fun onSuggestion(suggestion: Suggestion) {
+        mainHandler.post {
+            if (!snapshot.acceptsSuggestion(suggestion.kind)) return@post
+            val item =
+                BubbleItem(
+                    identityKey = suggestion.packageName,
+                    packageName = suggestion.packageName,
+                    userId = 0,
+                    notificationKey = SUGGESTION_KEY_PREFIX + suggestion.id,
+                    payload =
+                        BubblePayload(
+                            appName = suggestion.appName,
+                            title = suggestion.title,
+                            body = suggestion.body,
+                            icon = suggestion.icon,
+                        ),
+                    contentIntent = null,
+                    suggestionId = suggestion.id,
+                    action = suggestion.action,
+                )
+            queue.add(item)
+            Log.i(tag, "BUBBLE_SUGGEST_${suggestion.id}")
             showNext()
         }
     }
@@ -324,6 +355,16 @@ internal class BubbleController(
 
     private fun openCurrent() {
         val item = current ?: return
+        // 建议自带动作；通知走 contentIntent。两条路都不能让异常冒到 SystemUI 的主线程。
+        val action = item.action
+        if (action != null) {
+            runCatching { action() }
+                .onFailure { Log.w(tag, "BUBBLE_SUGGEST_ACTION_FAIL_${item.suggestionId}", it) }
+            Log.i(tag, "BUBBLE_SUGGEST_RUN_${item.suggestionId}")
+            queue.remove(item.notificationKey)
+            showNext()
+            return
+        }
         val intent = item.contentIntent
         if (intent != null) {
             val ok =
@@ -432,5 +473,8 @@ internal class BubbleController(
     private companion object {
         const val EDGE_MARGIN_DP = 8f
         const val DEFAULT_Y_RATIO = 0.62f
+
+        /** 建议的 notificationKey 前缀：与系统通知 key（`0|包名|id|tag|uid`）不会撞。 */
+        const val SUGGESTION_KEY_PREFIX = "suggestion:"
     }
 }

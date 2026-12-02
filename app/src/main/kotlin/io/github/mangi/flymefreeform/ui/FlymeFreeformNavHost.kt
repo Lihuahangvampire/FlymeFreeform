@@ -16,6 +16,7 @@ import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.TriggerShape
+import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 
 @Composable
@@ -88,6 +89,9 @@ internal fun FlymeFreeformNavHost(
     onBubbleTimeoutSecondsChange: (Int) -> Unit,
     onBubbleTimeoutActionChange: (Int) -> Unit,
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
+    /** @author bomo 通知域：即时建议（总闸 + 四类子项）。 */
+    onSuggestionEnabledChange: (Boolean) -> Unit,
+    onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -158,6 +162,8 @@ internal fun FlymeFreeformNavHost(
                         onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
                                 onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
                         onNavigateToBubbleApps = navigateToBubbleApps,
+                        onSuggestionEnabledChange = onSuggestionEnabledChange,
+                        onSuggestionChildChange = onSuggestionChildChange,
                         onFillOuterWithRecentChange = onFillOuterWithRecentChange,
                         onPauseInLandscapeChange = onPauseInLandscapeChange,
                         onPauseInGameModeChange = onPauseInGameModeChange,

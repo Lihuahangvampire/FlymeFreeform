@@ -23,6 +23,9 @@ internal data class BubblePayload(
  *
  * @param identityKey 名单键（主应用 `包名`，分身 `包名#userId`），与通知 key 分开：
  *   前者决定「这条通知该不该冒气泡」，后者只用于同一条通知的更新 / 移除定位。
+ * @param suggestionId 即时建议的标识（P3-C7）；非空表示这条不是通知，而是建议。
+ *   建议没有 notificationKey 可被系统移除，只能靠自己的 id 去重。
+ * @param action 建议被点时的动作；通知条目为空，走 contentIntent。
  */
 internal data class BubbleItem(
     val identityKey: String,
@@ -31,9 +34,16 @@ internal data class BubbleItem(
     val notificationKey: String,
     val payload: BubblePayload,
     val contentIntent: PendingIntent?,
+    val suggestionId: String? = null,
+    val action: (() -> Unit)? = null,
 ) {
-    /** 同一条通知的更新要替换旧条目，而不是叠出第二颗。 */
-    fun sameNotification(other: BubbleItem): Boolean = notificationKey == other.notificationKey
+    /** 同一条通知的更新要替换旧条目，而不是叠出第二颗；建议按 suggestionId 去重。 */
+    fun sameNotification(other: BubbleItem): Boolean =
+        if (suggestionId != null || other.suggestionId != null) {
+            suggestionId != null && suggestionId == other.suggestionId
+        } else {
+            notificationKey == other.notificationKey
+        }
 }
 
 /**

@@ -121,6 +121,13 @@ internal data class ModuleSettingsSnapshot(
     val bubbleTimeoutSeconds: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_SECONDS,
     val bubbleTimeoutAction: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_ACTION,
     val bubblePreviewEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
+
+    /** @author bomo 即时建议（通知域）：总闸 + 四类建议。 */
+    val suggestionEnabled: Boolean = ModulePreferences.DEFAULT_SUGGESTION_ENABLED,
+    val suggestionTorch: Boolean = ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
+    val suggestionMusic: Boolean = ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
+    val suggestionInstall: Boolean = ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
+    val suggestionClipboard: Boolean = ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -204,6 +211,26 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 内容浮层是否生效（受气泡本身约束，气泡不冒时也不需要卡）。 */
     val bubblePreviewActive: Boolean
         get() = bubbleActive && bubblePreviewEnabled
+
+    /**
+     * @author bomo 即时建议是否生效。
+     *
+     * 建议挂在小窗/气泡的位置上显示，所以它需要通知大类总闸 + 建议总闸同时成立；
+     * 但它**不**依赖气泡的白名单 —— 建议针对的是 `com.android.shell` 之外的真实应用，
+     * 拿用户的通知白名单去过滤建议只会让「刚装的 App 打不开」。
+     */
+    val suggestionActive: Boolean
+        get() = categoryNotifyEnabled && suggestionEnabled
+
+    /** @author bomo 某一类建议是否该冒。 */
+    fun acceptsSuggestion(kind: SuggestionKind): Boolean =
+        suggestionActive &&
+            when (kind) {
+                SuggestionKind.TORCH -> suggestionTorch
+                SuggestionKind.MUSIC -> suggestionMusic
+                SuggestionKind.INSTALL -> suggestionInstall
+                SuggestionKind.CLIPBOARD -> suggestionClipboard
+            }
 
     /** @author bomo 长按动作对外的三态：关闭 / 静音 / 暂停播放。 */
     val miniLongPressAction: String
@@ -319,6 +346,11 @@ internal data class ModuleSettingsSnapshot(
                 BubbleTimeoutAction.coerce(bubbleTimeoutAction),
             )
             .putBoolean(ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED, bubblePreviewEnabled)
+            .putBoolean(ModulePreferences.KEY_SUGGESTION_ENABLED, suggestionEnabled)
+            .putBoolean(ModulePreferences.KEY_SUGGESTION_TORCH, suggestionTorch)
+            .putBoolean(ModulePreferences.KEY_SUGGESTION_MUSIC, suggestionMusic)
+            .putBoolean(ModulePreferences.KEY_SUGGESTION_INSTALL, suggestionInstall)
+            .putBoolean(ModulePreferences.KEY_SUGGESTION_CLIPBOARD, suggestionClipboard)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -805,6 +837,31 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED,
                         ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
+                    ),
+                suggestionEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SUGGESTION_ENABLED,
+                        ModulePreferences.DEFAULT_SUGGESTION_ENABLED,
+                    ),
+                suggestionTorch =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SUGGESTION_TORCH,
+                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
+                    ),
+                suggestionMusic =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SUGGESTION_MUSIC,
+                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
+                    ),
+                suggestionInstall =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SUGGESTION_INSTALL,
+                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
+                    ),
+                suggestionClipboard =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_SUGGESTION_CLIPBOARD,
+                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
                     ),
             )
         }

@@ -13,6 +13,11 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -35,6 +40,7 @@ import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
+import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
@@ -694,6 +700,73 @@ private fun bubbleTimeoutLabel(seconds: Int): String =
     } else {
         stringResource(R.string.bubble_timeout_value, seconds)
     }
+
+/**
+ * @author bomo 即时建议（P3-C7）：手电筒 / 耳机 / 新装应用 / 剪贴板。
+ *
+ * 四类各自独立开关，总闸关时整张卡置灰 —— 与「大关必须撤钩」同一套逻辑：
+ * 建议总闸关闭后 SuggestionCenter 不再注册监听（见 SuggestionCenter.release 的时机说明）。
+ */
+@Composable
+internal fun SuggestionCard(
+    state: FrameworkConnectionState,
+    onSuggestionEnabledChange: (Boolean) -> Unit,
+    onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
+) {
+    val masterOn = state.settings.suggestionEnabled
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Lightbulb,
+                title = stringResource(R.string.suggestion_title),
+                summary = stringResource(R.string.suggestion_summary),
+                checked = masterOn,
+                enabled = state.canChangeSettings,
+                onCheckedChange = onSuggestionEnabledChange,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.FlashlightOn,
+                title = stringResource(R.string.suggestion_torch_title),
+                summary = stringResource(R.string.suggestion_torch_summary),
+                checked = state.settings.suggestionTorch,
+                enabled = state.canChangeSettings && masterOn,
+                onCheckedChange = { onSuggestionChildChange(SuggestionKind.TORCH, it) },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Headphones,
+                title = stringResource(R.string.suggestion_music_title),
+                summary = stringResource(R.string.suggestion_music_summary),
+                checked = state.settings.suggestionMusic,
+                enabled = state.canChangeSettings && masterOn,
+                onCheckedChange = { onSuggestionChildChange(SuggestionKind.MUSIC, it) },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Download,
+                title = stringResource(R.string.suggestion_install_title),
+                summary = stringResource(R.string.suggestion_install_summary),
+                checked = state.settings.suggestionInstall,
+                enabled = state.canChangeSettings && masterOn,
+                onCheckedChange = { onSuggestionChildChange(SuggestionKind.INSTALL, it) },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.ContentPaste,
+                title = stringResource(R.string.suggestion_clipboard_title),
+                summary = stringResource(R.string.suggestion_clipboard_summary),
+                checked = state.settings.suggestionClipboard,
+                enabled = state.canChangeSettings && masterOn,
+                onCheckedChange = { onSuggestionChildChange(SuggestionKind.CLIPBOARD, it) },
+            )
+        }
+    }
+}
 
 /**
  * @author bomo 系统外观（P3-A2）：横条沉浸。

@@ -227,4 +227,14 @@
     <string name="bubble_timeout_action_dismiss">直接消失</string>
     <string name="bubble_preview_title">显示内容</string>
     <string name="bubble_preview_summary">气泡旁边展开一小块内容卡（应用名、标题、正文）。会占掉一块屏幕并拦截该区域的触摸。</string>
+    <string name="suggestion_title">即时建议</string>
+    <string name="suggestion_summary">手电筒没关、插上耳机、刚装好应用时，借气泡的位置给一条「点一下就好」的建议。</string>
+    <string name="suggestion_torch_title">手电筒还开着</string>
+    <string name="suggestion_torch_summary">灯亮着的时候提醒一下，点气泡直接关掉</string>
+    <string name="suggestion_music_title">耳机已连接</string>
+    <string name="suggestion_music_summary">插上耳机后建议打开音乐应用；系统里没有音乐应用时不出建议</string>
+    <string name="suggestion_install_title">新装应用</string>
+    <string name="suggestion_install_summary">装好后直接给一个打开入口，省得回桌面翻</string>
+    <string name="suggestion_clipboard_title">复制了内容</string>
+    <string name="suggestion_clipboard_summary">复制电话 / 链接 / 快递单号时给对应动作。剪贴板读取受焦点限制，这一项等单独一条钩子接上后生效</string>
 </resources>

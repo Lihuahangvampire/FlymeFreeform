@@ -396,6 +396,46 @@ class ModuleSettingsSnapshotTest {
         val categoryOff = ready.copy(categoryNotifyEnabled = false)
         assertFalse("大类总闸关闭必须整体失效", categoryOff.bubbleActive)
     }
+
+    /** @author bomo 即时建议（P3-C7）：总闸 + 四类子项往返不变形。 */
+    @Test
+    fun suggestionSettingsRoundTrip() {
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(
+            categoryNotifyEnabled = true,
+            suggestionEnabled = true,
+            suggestionTorch = false,
+            suggestionMusic = true,
+            suggestionInstall = false,
+            suggestionClipboard = true,
+        ).writeTo(preferences.edit()).commit()
+
+        val restored = ModuleSettingsSnapshot.readFrom(preferences)
+
+        assertTrue(restored.suggestionEnabled)
+        assertFalse(restored.suggestionTorch)
+        assertTrue(restored.suggestionMusic)
+        assertFalse(restored.suggestionInstall)
+        assertTrue(restored.suggestionClipboard)
+        assertTrue(restored.suggestionActive)
+    }
+
+    /** @author bomo 即时建议的三级门禁：大类总闸关 / 建议总闸关时任何一类都不许冒。 */
+    @Test
+    fun suggestionRequiresCategoryAndMasterSwitch() {
+        assertFalse(ModuleSettingsSnapshot().suggestionActive)
+        assertFalse("总闸关闭时子项即便开着也不生效", ModuleSettingsSnapshot().acceptsSuggestion(SuggestionKind.TORCH))
+
+        val ready = ModuleSettingsSnapshot(categoryNotifyEnabled = true, suggestionEnabled = true)
+        assertTrue(ready.suggestionActive)
+        assertTrue(ready.acceptsSuggestion(SuggestionKind.TORCH))
+        assertFalse(
+            "子项关掉后只屏蔽这一类",
+            ready.copy(suggestionTorch = false).acceptsSuggestion(SuggestionKind.TORCH),
+        )
+        assertTrue(ready.copy(suggestionTorch = false).acceptsSuggestion(SuggestionKind.MUSIC))
+        assertFalse("大类总闸关闭必须整体失效", ready.copy(categoryNotifyEnabled = false).suggestionActive)
+    }
 }
 
 private val RETIRED_CATEGORY_KEYS =
