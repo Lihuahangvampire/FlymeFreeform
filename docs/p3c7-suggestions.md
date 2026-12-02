@@ -36,14 +36,16 @@ config/SuggestionKind.kt  TORCH / MUSIC / INSTALL / CLIPBOARD
 | 手电筒 | `CameraManager.registerTorchCallback` | 某摄像头从未亮变亮 | `setTorchMode(id, false)` |
 | 耳机 | `AudioManager.registerAudioDeviceCallback` | 新增设备是耳机类（有线/蓝牙 A2DP/SCO/USB） | 打开 `CATEGORY_APP_MUSIC` 应用 |
 | 新装应用 | `ACTION_PACKAGE_ADDED` 广播 | 非 `EXTRA_REPLACING`、非本模块 | 打开该应用启动页 |
-| 剪贴板 | 未接入 | — | — |
+| 剪贴板 | system_server 侧 `ClipboardService` 写入钩子 → 广播给 SystemUI | 分类出电话/链接/快递/地址/坐标，最多 4 条 | 见下文 |
 
 几个刻意的取舍：
 
 - **前后摄切换不重复冒**：用 `litCameras` 集合记「已经亮过的摄像头 id」，只有 `add` 成功（从未亮变亮）才出建议。
 - **没有音乐应用就不出建议**：`resolveActivity(CATEGORY_APP_MUSIC)` 解析不到时直接返回，不给一个点不开的按钮。
 - **覆盖安装不算新装**：`EXTRA_REPLACING` 为 true 时跳过，否则每次更新都冒一条。
-- **剪贴板暂不接**：Android 10 起剪贴板读取受焦点限制，可靠来源在 system_server 侧，需要单独一条 hook。配置里 `suggestion_clipboard_v1` 保留但文案已写明「等单独一条钩子接上后生效」。
+- **剪贴板走 system_server**：Android 10 起读剪贴板受焦点限制，能拿到内容的只有 system_server，
+  气泡画在 SystemUI。因此剪贴板钩子在 system_server 侧分类，把**一小段文本**广播给 SystemUI，
+  由那边的 `SuggestionCenter` 显示（通道见 `ClipboardSuggestionProtocol`）。
 
 ## 三级门禁
 
@@ -72,6 +74,25 @@ config/SuggestionKind.kt  TORCH / MUSIC / INSTALL / CLIPBOARD
 
 卡片位置：气泡通知卡之后、占位卡之前。
 
+## 剪贴板：7 类识别（P3-C7b）
+
+分类器移植自 Hoerire/Free 的 `ClipboardClassifier`（GPL-3.0，保留全部域名→包名映射表），
+判定全部是纯文本规则，因此有 15 例单测钉住。
+
+| 类 | 判定要点 | 点击动作 |
+| --- | --- | --- |
+| 电话 | 5–28 位数字/分隔符，支持 `tel:`、`+86`、手机/固话/短号 | `ACTION_DIAL tel:` |
+| 链接 | 第一个 http(s) URL 或裸域名（补 `https://`），去掉尾随标点 | 命中域名映射的用该应用打开，否则系统解析 |
+| 购物 | 域名落在淘宝/京东/拼多多等购物站点 | 同上，通常落到购物应用 |
+| 应用链接 | 非 http 的深链（`taobao://`、`bilibili://`） | `ACTION_VIEW` 原样打开 |
+| 快递 | UPU 码、常见前缀码、10–20 位纯数字；含快递关键词时按 token 提取 | 浏览器搜索运单号 |
+| 地址 | 必须同时有街道/门牌特征，元数据行（电话/营业时间/评分）排除 | `geo:0,0?q=地址` |
+| 坐标 | 十进制度数对，按数值量级判断经纬顺序，统一存 `纬度,经度` | `geo:lat,lng` |
+
+一张地图分享卡片常同时含地址、电话和链接，会各自成为一颗气泡；队列后进先出，
+所以按优先级倒着塞，电话落在队首。同一内容 3 秒内重复写入只处理一次
+（复制一次会走多个写入方法）。
+
 ## 验收清单（待统一测试）
 
 - [ ] 打开建议总闸 → 手电筒打开 → 气泡位出现「手电筒还开着」→ 点击熄灭。
@@ -79,8 +100,14 @@ config/SuggestionKind.kt  TORCH / MUSIC / INSTALL / CLIPBOARD
 - [ ] 装一个新应用 → 出现「已安装 X」→ 点击打开。
 - [ ] 建议与系统通知同时来：两条队列各自独立，先来的先出，不互相覆盖。
 - [ ] 关闭建议总闸 → 上述三类都不再出现；已显示的按超时三态退场。
+- [ ] 复制一个手机号 → 出现「拨 138…」→ 点击进拨号盘（不直接拨出）。
+- [ ] 复制一条商品链接 → 出现「打开这条商品链接」→ 点击进购物应用。
+- [ ] 复制一个快递单号 → 出现「查这个运单号」→ 点击进浏览器搜索。
+- [ ] 复制地图分享卡片 → 地址 / 电话 / 链接各自成一颗，电话先在队首。
 - [ ] 关闭「通知」大类总闸 → 建议同样失效（大类必须整体撤钩）。
 
 ## 未覆盖
 
-- 剪贴板 7 类识别（电话/快递/链接/购物/应用链接/地址/坐标）与域名→包名映射表，需先接 system_server 侧剪贴板 hook。
+- 剪贴板广播是显式投递给 `com.android.systemui` 的普通广播；理论上第三方应用也能伪造同样的
+  广播（结果只是多一颗建议气泡，不会提权）。若要彻底堵住，需要给接收器加签名级权限，
+  但 system_server 是否持有该权限需真机确认，暂不做。

@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.hook
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.hook.notify.suggest.ClipboardSuggestionHook
 import io.github.mangi.flymefreeform.hook.launch.ActivityStarterZoomInjector
 import io.github.mangi.flymefreeform.hook.zoom.AutoDockHook
 import io.github.mangi.flymefreeform.hook.zoom.EdgeDragFullScreenHook
@@ -56,6 +57,11 @@ internal class SystemServerHookInstaller(
         }.install(classLoader)
         // @author bomo 自动贴边：只在「桌面成为前台」这一次切换上接管，执行器稍后回填。
         autoDock.install(classLoader)
+        // @author bomo 剪贴板建议的来源侧：剪贴板内容只有 system_server 读得到，
+        // 分类后把一小段文本广播给 SystemUI 去画气泡。
+        ClipboardSuggestionHook(module, configuration) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }.install(classLoader)
         try {
             val controllerClass = classLoader.loadClass(FLEXIBLE_TASK_CONTROLLER_CLASS)
             val systemReady = controllerClass.getDeclaredMethod("systemReady", Boolean::class.javaPrimitiveType)

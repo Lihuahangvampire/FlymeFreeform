@@ -48,6 +48,10 @@ internal class SuggestionGlyph(
         when (glyph) {
             GLYPH_TORCH -> drawTorch(canvas)
             GLYPH_MUSIC -> drawMusic(canvas)
+            GLYPH_PHONE -> drawPhone(canvas)
+            GLYPH_LINK -> drawLink(canvas)
+            GLYPH_PARCEL -> drawParcel(canvas)
+            GLYPH_PIN -> drawPin(canvas)
             else -> Unit
         }
         canvas.restoreToCount(save)
@@ -77,6 +81,50 @@ internal class SuggestionGlyph(
         canvas.drawPath(path, stroke)
     }
 
+    /** 话筒：斜置的柄 + 两端听筒弧。 */
+    private fun drawPhone(canvas: Canvas) {
+        path.reset()
+        path.moveTo(6f, 5f)
+        path.lineTo(9.5f, 8.5f)
+        path.lineTo(7.8f, 11f)
+        path.quadTo(11f, 15.5f, 13f, 16.2f)
+        path.lineTo(15.5f, 14.5f)
+        path.lineTo(19f, 18f)
+        path.lineTo(16.6f, 19.6f)
+        path.quadTo(8f, 18.4f, 4.4f, 9.4f)
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    /** 链接：两段圆角横条交叠成锁扣。 */
+    private fun drawLink(canvas: Canvas) {
+        stroke.strokeWidth = 2.4f
+        canvas.drawRoundRect(8f, 5f, 19f, 12f, 3.5f, 3.5f, stroke)
+        canvas.drawRoundRect(5f, 12f, 16f, 19f, 3.5f, 3.5f, stroke)
+    }
+
+    /** 包裹：箱体 + 中间一道封条。 */
+    private fun drawParcel(canvas: Canvas) {
+        canvas.drawRoundRect(4.5f, 7f, 19.5f, 19f, 1.6f, 1.6f, stroke)
+        path.reset()
+        path.moveTo(4.5f, 11f)
+        path.lineTo(19.5f, 11f)
+        path.moveTo(12f, 11f)
+        path.lineTo(12f, 19f)
+        canvas.drawPath(path, stroke)
+    }
+
+    /** 定位针：空心圆 + 两条收拢到底点的边 + 中心实心点（不依赖 PorterDuff 挖洞）。 */
+    private fun drawPin(canvas: Canvas) {
+        canvas.drawCircle(12f, 9f, 5.4f, stroke)
+        path.reset()
+        path.moveTo(7.6f, 12.4f)
+        path.lineTo(12f, 20f)
+        path.lineTo(16.4f, 12.4f)
+        canvas.drawPath(path, stroke)
+        canvas.drawCircle(12f, 9f, 2.1f, paint)
+    }
+
     override fun setAlpha(alpha: Int) {
         paint.alpha = alpha
         stroke.alpha = alpha
@@ -95,6 +143,10 @@ internal class SuggestionGlyph(
     companion object {
         const val GLYPH_TORCH = 1
         const val GLYPH_MUSIC = 2
+        const val GLYPH_PHONE = 3
+        const val GLYPH_LINK = 4
+        const val GLYPH_PARCEL = 5
+        const val GLYPH_PIN = 6
 
         /** 所有坐标按 24×24 设计，绘制时整体缩放到 bounds。 */
         private const val VIEWPORT = 24f

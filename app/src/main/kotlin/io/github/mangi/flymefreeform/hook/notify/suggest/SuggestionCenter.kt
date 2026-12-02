@@ -131,6 +131,16 @@ internal class SuggestionCenter(
             }
         }
 
+    /** 剪贴板建议的接收端：内容由 system_server 侧的钩子分类后投过来（P3-C7b）。 */
+    private val clipboardReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                if (intent?.action != ClipboardSuggestionProtocol.ACTION) return
+                val text = intent.getStringExtra(ClipboardSuggestionProtocol.EXTRA_TEXT) ?: return
+                handler.post { onClipboard(text) }
+            }
+        }
+
     fun start() {
         if (started) return
         started = true
@@ -147,6 +157,13 @@ internal class SuggestionCenter(
                 Context.RECEIVER_NOT_EXPORTED,
             )
         }.onFailure { Log.w(tag, "SUGGEST_PACKAGE_REGISTER_FAIL", it) }
+        runCatching {
+            context.registerReceiver(
+                clipboardReceiver,
+                IntentFilter(ClipboardSuggestionProtocol.ACTION),
+                Context.RECEIVER_EXPORTED,
+            )
+        }.onFailure { Log.w(tag, "SUGGEST_CLIPBOARD_REGISTER_FAIL", it) }
         Log.i(tag, "SUGGEST_CENTER_STARTED")
     }
 
@@ -163,6 +180,7 @@ internal class SuggestionCenter(
         runCatching { cameraManager?.unregisterTorchCallback(torchCallback) }
         runCatching { audioManager?.unregisterAudioDeviceCallback(audioCallback) }
         runCatching { context.unregisterReceiver(packageReceiver) }
+        runCatching { context.unregisterReceiver(clipboardReceiver) }
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -200,8 +218,102 @@ internal class SuggestionCenter(
             .onFailure { Log.w(tag, "SUGGEST_TORCH_OFF_FAIL_$cameraId", it) }
     }
 
-    private fun onAppInstalled(packageName: String) {
-        if (!snapshot.acceptsSuggestion(SuggestionKind.INSTALL)) return
+    /**
+     * 剪贴板内容 → 一组建议。
+     *
+     * 一张地图分享卡片会同时给出地址、电话和链接，每一条各自成为一颗气泡；
+     * 队列是「后进先出」，所以这里倒着塞，让优先级最高的（电话）落在队首。
+     */
+    private fun onClipboard(text: String) {
+        if (!snapshot.acceptsSuggestion(SuggestionKind.CLIPBOARD)) return
+        val results = ClipboardClassifier.classifyAll(text)
+        if (results.isEmpty()) return
+        Log.i(tag, "SUGGEST_CLIPBOARD_n" + results.size + "_" + results.first().kind)
+        results.asReversed().forEach { result -> show(clipboardSuggestion(result)) }
+    }
+
+    private fun clipboardSuggestion(result: ClipboardClassifier.Result): Suggestion {
+        val appPackage = result.appPackage
+        val appName = appPackage?.let { labelOf(it) }
+        val shortValue =
+            if (result.value.length <= 24) result.value else result.value.take(23) + "…"
+        val (title, glyph, intent) =
+            when (result.kind) {
+                ClipboardClassifier.KIND_PHONE ->
+                    Triple("拨 ${result.value}", SuggestionGlyph.GLYPH_PHONE, dialIntent(result.value))
+
+                ClipboardClassifier.KIND_EXPRESS ->
+                    Triple("查这个运单号", SuggestionGlyph.GLYPH_PARCEL, searchIntent(result.value))
+
+                ClipboardClassifier.KIND_SHOPPING ->
+                    Triple(
+                        "打开这条商品链接",
+                        SuggestionGlyph.GLYPH_LINK,
+                        viewIntent(result.value, appPackage),
+                    )
+
+                ClipboardClassifier.KIND_APP_LINK ->
+                    Triple("打开这个应用链接", SuggestionGlyph.GLYPH_LINK, viewIntent(result.value, appPackage))
+
+                ClipboardClassifier.KIND_ADDRESS ->
+                    Triple("导航到「$shortValue」", SuggestionGlyph.GLYPH_PIN, geoIntent(result.value))
+
+                ClipboardClassifier.KIND_COORDINATES ->
+                    Triple("查看这个坐标", SuggestionGlyph.GLYPH_PIN, geoIntent(result.value))
+
+                else -> Triple("打开这条链接", SuggestionGlyph.GLYPH_LINK, viewIntent(result.value, appPackage))
+            }
+        return Suggestion(
+            id = "clip:" + ClipboardClassifier.kindTag(result.kind) + ":" + result.value,
+            kind = SuggestionKind.CLIPBOARD,
+            packageName = appPackage ?: MODULE_PACKAGE,
+            appName = appName ?: "已复制",
+            title = title,
+            body = result.display,
+            icon = appPackage?.let { runCatching { context.packageManager.getApplicationIcon(it) }.getOrNull() }
+                ?: SuggestionGlyph(glyph),
+            action = { runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+        )
+    }
+
+    private fun dialIntent(number: String): Intent =
+        Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(number)))
+
+    private fun viewIntent(url: String, appPackage: String?): Intent {
+        val uri = android.net.Uri.parse(url)
+        val plain = Intent(Intent.ACTION_VIEW, uri)
+        if (appPackage == null) return plain
+        // 先按猜出的包名打开；该应用处理不了时退回系统解析（落到浏览器），
+        // 不让「猜错包名」变成一条点不开的气泡。
+        val targeted = Intent(Intent.ACTION_VIEW, uri).setPackage(appPackage)
+        return if (targeted.resolveActivity(context.packageManager) != null) targeted else plain
+    }
+
+    /** 坐标统一按 `纬度,经度` 存，geo 也用这个顺序。 */
+    private fun geoIntent(value: String): Intent {
+        val query =
+            if (value.matches(COORDINATE_ONLY)) {
+                "geo:" + value + "?q=" + value
+            } else {
+                "geo:0,0?q=" + android.net.Uri.encode(value)
+            }
+        return Intent(Intent.ACTION_VIEW, android.net.Uri.parse(query))
+    }
+
+    /** 运单号没有一个「一定能查」的应用，交给浏览器搜索是最稳的落点。 */
+    private fun searchIntent(keyword: String): Intent =
+        Intent(
+            Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://m.baidu.com/s?wd=" + android.net.Uri.encode(keyword)),
+        )
+
+    private fun labelOf(packageName: String): String? =
+        runCatching {
+            val info = context.packageManager.getApplicationInfo(packageName, 0)
+            context.packageManager.getApplicationLabel(info).toString()
+        }.getOrNull()
+
+    private fun onAppInstalled(packageName: String) {        if (!snapshot.acceptsSuggestion(SuggestionKind.INSTALL)) return
         val launch = runCatching { context.packageManager.getLaunchIntentForPackage(packageName) }
             .getOrNull() ?: return
         val label =
@@ -268,5 +380,8 @@ internal class SuggestionCenter(
     private companion object {
         /** 建议没有真正的来源应用，用一个稳定伪包名做身份键（不会与真实应用冲突）。 */
         const val MODULE_PACKAGE = "io.github.mangi.flymefreeform.suggestion"
+
+        /** `纬度,经度` 形态：geo 直接吃，别当关键词再编码一遍。 */
+        val COORDINATE_ONLY = Regex("^-?\\d{1,3}\\.\\d+,-?\\d{1,3}\\.\\d+$")
     }
 }

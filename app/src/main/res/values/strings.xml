@@ -236,5 +236,5 @@
     <string name="suggestion_install_title">新装应用</string>
     <string name="suggestion_install_summary">装好后直接给一个打开入口，省得回桌面翻</string>
     <string name="suggestion_clipboard_title">复制了内容</string>
-    <string name="suggestion_clipboard_summary">复制电话 / 链接 / 快递单号时给对应动作。剪贴板读取受焦点限制，这一项等单独一条钩子接上后生效</string>
+    <string name="suggestion_clipboard_summary">复制电话 / 链接 / 快递单号 / 地址 / 坐标时给对应动作</string>
 </resources>
