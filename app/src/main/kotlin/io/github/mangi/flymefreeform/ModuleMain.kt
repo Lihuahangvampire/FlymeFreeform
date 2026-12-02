@@ -10,6 +10,7 @@ import io.github.mangi.flymefreeform.hook.SidebarHookInstaller
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsSidebarTarget
 import io.github.mangi.flymefreeform.hook.SystemServerHookInstaller
 import io.github.mangi.flymefreeform.hook.SystemUiHookInstaller
+import io.github.mangi.flymefreeform.hook.recents.RecentsHideHook
 
 /** libxposed API 102 入口；具体手势、窗口和厂商接口分别由对应职责实现。 */
 class ModuleMain : XposedModule() {
@@ -81,6 +82,8 @@ class ModuleMain : XposedModule() {
             processName == PROCESS_LAUNCHER && param.packageName == PROCESS_LAUNCHER -> {
                 hooksInstalled = true
                 LauncherHookInstaller(this, settings).install(param.classLoader)
+                // @author bomo 多任务列表只在桌面进程里拼，隐藏迷你窗卡片的钩子必须装在这里。
+                RecentsHideHook(this, settings).install(param.classLoader)
             }
         }
     }

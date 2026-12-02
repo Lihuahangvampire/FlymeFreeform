@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,
                     onNavHandleImmersiveChange = repository::setNavHandleImmersive,
                     onRecentsClearOnBootChange = repository::setRecentsClearOnBoot,
+                    onRecentsHideMiniChange = repository::setRecentsHideMini,
                     onSettingsRestore = repository::restoreSettings,
                     onDragUnlockEnabledChange = repository::setDragUnlockEnabled,
                     onDragUnlockPackagesChange = repository::setDragUnlockPackages,

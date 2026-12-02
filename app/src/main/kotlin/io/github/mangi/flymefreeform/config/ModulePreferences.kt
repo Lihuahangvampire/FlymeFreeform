@@ -349,6 +349,16 @@ internal object ModulePreferences {
     const val KEY_DRAG_UNLOCK_ENABLED = "drag_unlock_enabled_v1"
     const val KEY_DRAG_UNLOCK_PACKAGES = "drag_unlock_packages_v1"
     const val DEFAULT_DRAG_UNLOCK_ENABLED = false
+
+    /**
+     * @author bomo 多任务界面隐藏迷你窗卡片（系统域）。
+     *
+     * 只隐藏「迷你窗」，不隐藏「正常小窗」：正常小窗是多任务里的正常一条记录，
+     * 用户点它的目的大多是回到那个窗口；迷你窗缩在边上、多任务里再出现一次是重复。
+     */
+    const val KEY_RECENTS_HIDE_MINI = "recents_hide_mini_v1"
+    const val DEFAULT_RECENTS_HIDE_MINI = false
+
     /** @author bomo 轻量打开三个场景默认全关，交用户逐项打开。 */
     const val DEFAULT_ZOOM_LAUNCH_NOTICE = false
     const val DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER = false

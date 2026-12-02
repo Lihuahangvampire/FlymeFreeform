@@ -55,6 +55,7 @@ internal fun SystemChromeCard(
 internal fun SystemRecentsCard(
     state: FrameworkConnectionState,
     onRecentsClearOnBootChange: (Boolean) -> Unit,
+    onRecentsHideMiniChange: (Boolean) -> Unit,
 ) {
     CouiRowGroup {
         item {
@@ -64,6 +65,16 @@ internal fun SystemRecentsCard(
                 summary = stringResource(R.string.recents_clear_boot_summary),
                 checked = state.settings.recentsClearOnBoot,
                 onCheckedChange = onRecentsClearOnBootChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.VisibilityOff,
+                title = stringResource(R.string.recents_hide_mini_title),
+                summary = stringResource(R.string.recents_hide_mini_summary),
+                checked = state.settings.recentsHideMini,
+                onCheckedChange = onRecentsHideMiniChange,
                 enabled = state.canChangeSettings,
             )
         }

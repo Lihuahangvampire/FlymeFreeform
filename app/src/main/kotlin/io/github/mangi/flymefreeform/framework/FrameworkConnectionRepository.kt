@@ -362,6 +362,10 @@ internal class FrameworkConnectionRepository(
     fun setDragUnlockPackages(packages: List<String>) =
         updateSettings { it.copy(dragUnlockPackages = packages.distinct()) }
 
+    /** @author bomo 系统域：多任务隐藏迷你窗卡片。 */
+    fun setRecentsHideMini(enabled: Boolean) =
+        updateSettings { it.copy(recentsHideMini = enabled) }
+
     /**
      * @author bomo 通用页：用备份里解出的快照整体替换当前配置。
      *

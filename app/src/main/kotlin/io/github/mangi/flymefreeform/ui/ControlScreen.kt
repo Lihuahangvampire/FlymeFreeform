@@ -156,6 +156,8 @@ internal fun ControlScreen(
     onNavHandleImmersiveChange: (Boolean) -> Unit,
     /** @author bomo 系统域：重启后清空最近任务。 */
     onRecentsClearOnBootChange: (Boolean) -> Unit,
+    /** @author bomo 系统域：多任务隐藏迷你窗卡片。 */
+    onRecentsHideMiniChange: (Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单（开关 + 名单页）。 */
@@ -444,6 +446,7 @@ internal fun ControlScreen(
                             SystemRecentsCard(
                                 state = cardState,
                                 onRecentsClearOnBootChange = onRecentsClearOnBootChange,
+                                onRecentsHideMiniChange = onRecentsHideMiniChange,
                             )
                         }
                         item(key = "system_pending") {

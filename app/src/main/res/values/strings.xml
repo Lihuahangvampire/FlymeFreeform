@@ -262,4 +262,5 @@
     <string name="update_checking">正在检查…</string>
     <string name="update_check_failed">检查失败：网络不可用或仓库暂无 Release</string>
     <string name="update_available">有新版本 %1$s，点这里打开下载页</string>
-    <string name="update_latest">已是最新版本 %1$s</string></resources>
+    <string name="update_latest">已是最新版本 %1$s</string>    <string name="recents_hide_mini_title">多任务里隐藏迷你窗</string>
+    <string name="recents_hide_mini_summary">只隐藏缩在边上的迷你窗；正常小窗的卡片保留，点它还能回到那个窗口</string></resources>
