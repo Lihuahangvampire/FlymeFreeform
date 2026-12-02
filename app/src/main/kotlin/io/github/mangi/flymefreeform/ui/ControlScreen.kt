@@ -161,6 +161,7 @@ internal fun ControlScreen(
     onSideSwipeEnabledChange: (Boolean) -> Unit,
     onSideSwipeModeChange: (Int) -> Unit,
     onSideSwipeDistanceDpChange: (Int) -> Unit,
+    onNavigateToLogCenter: () -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 系统域：内容拖拽白名单（开关 + 名单页）。 */
@@ -481,6 +482,9 @@ internal fun ControlScreen(
                         item(key = "runtime") { RuntimeCard(state, onRequestScopes) }
                         item(key = "backup") {
                             BackupCard(state = state, onRestore = onSettingsRestore)
+                        }
+                        item(key = "log_center") {
+                            LogCenterCard(onNavigateToLogCenter = onNavigateToLogCenter)
                         }
                         item(key = "environment") {
                             EnvironmentCard(

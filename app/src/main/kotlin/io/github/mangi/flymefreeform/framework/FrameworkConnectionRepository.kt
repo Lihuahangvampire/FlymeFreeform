@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
+import io.github.mangi.flymefreeform.diagnostics.DiagnosticsLog
 import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.ModuleCategory
@@ -581,7 +582,9 @@ internal class FrameworkConnectionRepository(
                 // @author bomo 落盘成功后立刻推给 Hook 进程：那边读远端偏好是**进程内缓存**，
                 // 不推这一把，用户改完设置必须重启手机才生效（详见 pushConfigToHooks 注释）。
                 pushConfigToHooks(next)
+                DiagnosticsLog.info("SETTINGS_COMMITTED")
             } else {
+                DiagnosticsLog.warn("SETTINGS_COMMIT_FAILED")
                 isolateFailedConnection(connection, previous)
             }
         }
@@ -604,8 +607,10 @@ internal class FrameworkConnectionRepository(
                     .putExtra(SharedStateProtocol.EXTRA_CONFIG, payload),
             )
             Log.i(TAG, "CONFIG_PUSH_SENT")
+            DiagnosticsLog.info("CONFIG_PUSH_SENT")
         }.onFailure { exception ->
             Log.w(TAG, "CONFIG_PUSH_SEND_FAILED", exception)
+            DiagnosticsLog.warn("CONFIG_PUSH_SEND_FAILED", exception)
         }
     }
 
@@ -663,9 +668,11 @@ internal class FrameworkConnectionRepository(
             unavailableServices.remove(service)
             activeConnection = result.connection
             flushPendingSharedState()
+            DiagnosticsLog.info("FRAMEWORK_CONNECTED", "${result.state.frameworkName} ${result.state.frameworkVersion}")
         } else {
             activeConnection = null
             unavailableServices[service] = result.state
+            DiagnosticsLog.warn("FRAMEWORK_UNAVAILABLE", detail = "${result.state.status} ${result.state.issue}")
         }
         mutableState.value = result.state
     }
@@ -742,6 +749,7 @@ internal class FrameworkConnectionRepository(
 
     private fun isolateFailedConnection(connection: ActiveConnection, previous: FrameworkConnectionState) {
         activeConnection = null
+        DiagnosticsLog.warn("CONNECTION_ISOLATED", detail = "issue=${FrameworkConnectionIssue.WriteFailed}")
         val failed =
             previous.copy(
                 status = FrameworkConnectionStatus.Error,

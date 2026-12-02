@@ -125,6 +125,7 @@ internal fun FlymeFreeformNavHost(
     val navigateToHeadsUpApps: () -> Unit = { page = AppPage.HeadsUpApps }
     val navigateToDragUnlockApps: () -> Unit = { page = AppPage.DragUnlockApps }
     val navigateToBubbleApps: () -> Unit = { page = AppPage.BubbleApps }
+    val navigateToLogCenter: () -> Unit = { page = AppPage.LogCenter }
     val popBackStack: () -> Unit = { page = AppPage.Settings }
 
     PageStackHost(current = page, onBack = popBackStack) { current ->
@@ -161,9 +162,10 @@ internal fun FlymeFreeformNavHost(
                         onNavHandleImmersiveChange = onNavHandleImmersiveChange,
                         onRecentsClearOnBootChange = onRecentsClearOnBootChange,
                         onRecentsHideMiniChange = onRecentsHideMiniChange,
-                onSideSwipeEnabledChange = onSideSwipeEnabledChange,
-                onSideSwipeModeChange = onSideSwipeModeChange,
-                onSideSwipeDistanceDpChange = onSideSwipeDistanceDpChange,
+                        onSideSwipeEnabledChange = onSideSwipeEnabledChange,
+                        onSideSwipeModeChange = onSideSwipeModeChange,
+                        onSideSwipeDistanceDpChange = onSideSwipeDistanceDpChange,
+                        onNavigateToLogCenter = navigateToLogCenter,
                         onSettingsRestore = onSettingsRestore,
                         onDragUnlockEnabledChange = onDragUnlockEnabledChange,
                         onNavigateToDragUnlockApps = navigateToDragUnlockApps,
@@ -226,6 +228,9 @@ internal fun FlymeFreeformNavHost(
                     onBack = popBackStack,
                     onHeadsUpSilencePackagesChange = onHeadsUpSilencePackagesChange,
                 )
+            AppPage.LogCenter ->
+                LogCenterScreen(state = state, onBack = popBackStack)
+
             AppPage.BubbleApps ->
                 BubbleAppsScreen(
                     state = state,

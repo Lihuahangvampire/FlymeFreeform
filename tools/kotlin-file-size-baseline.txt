@@ -8,7 +8,7 @@
 913 io/github/mangi/flymefreeform/hook/notify/StatusTickerOverlay.kt
 978 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
 875 io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt
-874 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
-797 io/github/mangi/flymefreeform/ui/ControlScreen.kt
+886 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
+801 io/github/mangi/flymefreeform/ui/ControlScreen.kt
 719 io/github/mangi/flymefreeform/platform/coloros/ColorOsSidebarClient.kt
 710 io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt

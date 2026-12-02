@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform
 import android.app.Application
 import io.github.mangi.flymefreeform.apps.LauncherAppRepository
 import io.github.mangi.flymefreeform.config.SharedSettings
+import io.github.mangi.flymefreeform.diagnostics.DiagnosticsLog
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,8 @@ class FlymeFreeformApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // @author bomo 日志中心尽早可用：框架连接这几步最容易出问题，也最该被记下来。
+        DiagnosticsLog.init(this)
         frameworkConnectionRepository = FrameworkConnectionRepository(this).also { it.start() }
         launcherAppRepository =
             // 远端配置（App 落盘，带 72px WEBP 图标）优先；Settings.Global 只有去图标

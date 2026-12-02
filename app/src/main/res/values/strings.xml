@@ -272,4 +272,22 @@
     <string name="side_swipe_mode_panel">上一个：打开「更多」面板</string>
     <string name="side_swipe_distance_title">触发距离</string>
     <string name="side_swipe_distance_summary">手指要滑这么远才算数；嫌误触就调大，嫌不跟手就调小</string>
+    <string name="log_center_title">日志</string>
+    <string name="log_center_row_title">日志中心</string>
+    <string name="log_center_row_summary">看模块自己记下的连接、落盘与下发记录；出问题时可整份导出</string>
+    <string name="log_center_row_value">%1$d KB</string>
+    <string name="log_export_title">导出日志</string>
+    <string name="log_export_summary">存成文本文件，方便贴到反馈里；含机型/系统/版本等摘要，不含应用清单</string>
+    <string name="log_export_done">已导出</string>
+    <string name="log_export_failed">导出失败：没拿到可写的位置</string>
+    <string name="log_refresh_title">刷新</string>
+    <string name="log_refresh_summary">重新读一次磁盘上的记录</string>
+    <string name="log_size_value">%1$d KB</string>
+    <string name="log_clear_title">清空</string>
+    <string name="log_clear_summary">删掉已有的记录，不影响设置</string>
+    <string name="log_clear_done">已清空</string>
+    <string name="log_preview_title">最近 %1$d 行</string>
+    <string name="log_empty">(暂无记录)</string>
+    <string name="log_status_title">状态</string>
+    <string name="log_hook_hint">系统进程（system_server / SystemUI）里的细节仍要看 LSPosed 面板的模块日志 —— 那部分日志普通应用读不到。</string>
 </resources>

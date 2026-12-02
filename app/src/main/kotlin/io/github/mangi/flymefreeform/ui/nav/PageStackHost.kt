@@ -32,6 +32,9 @@ internal enum class AppPage {
 
     /** @author bomo 系统域：内容拖拽白名单。 */
     DragUnlockApps,
+
+    /** @author bomo 通用页：日志中心。 */
+    LogCenter,
 }
 
 @Composable
