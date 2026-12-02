@@ -113,7 +113,7 @@ internal class FlexibleWindowLimitHook(
                 count += hookMethod(method, hookId) { chain ->
                     // 重入保护：这些 getter 会互相调用（getAllFlexibleTask 内部也会问上限），
                     // 内层递归只能原样走系统逻辑，否则栈会被自己的钩子吃穿。
-                    if (insideLimitGetter.get()) return@hookMethod chain.proceed()
+                    if (insideLimitGetter.get() == true) return@hookMethod chain.proceed()
                     insideLimitGetter.set(true)
                     try {
                         evaluateLimitGetter(chain)
@@ -139,7 +139,7 @@ internal class FlexibleWindowLimitHook(
     }
 
     /** 当前线程是否已在某条上限 getter 里；见调用处的重入说明。 */
-    private val insideLimitGetter = ThreadLocal<Boolean>()
+    private val insideLimitGetter: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
     /**
      * 在超限裁决入口把「总可见窗口上限」抬到不低于当前可见数，让退场个数只剩第二路。
      *

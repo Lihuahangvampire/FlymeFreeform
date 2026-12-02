@@ -45,11 +45,14 @@ internal class LauncherHookInstaller(
 
     fun install(classLoader: ClassLoader) {
         try {
-            val serviceClass = classLoader.loadClass(TOUCH_SERVICE_CLASS)
+            val serviceClass =
+                TOUCH_SERVICE_CLASSES.firstNotNullOfOrNull { name ->
+                    runCatching { classLoader.loadClass(name) }.getOrNull()
+                } ?: throw ReflectiveOperationException("$TOUCH_SERVICE_CLASSES unavailable")
             val inputMethod =
                 resolveInputEntry(serviceClass)
                     ?: throw ReflectiveOperationException(
-                        "$TOUCH_SERVICE_CLASS#$INPUT_METHOD_NAME unavailable",
+                        "${serviceClass.name}#$INPUT_METHOD_NAME unavailable",
                     )
             inputMethod.isAccessible = true
             resolveInputMonitor(serviceClass)
@@ -296,7 +299,16 @@ internal class LauncherHookInstaller(
 
     private companion object {
         const val TAG = "FlymeFreeform"
-        const val TOUCH_SERVICE_CLASS = "com.android.quickstep.OplusBaseTouchInteractionService"
+
+        /**
+         * 触摸服务类名按 ROM 版本切换：ColorOS 16 在基类之上还有一层 Oplus 包装，
+         * ColorOS 17 已回到 `com.android.quickstep.TouchInteractionService` 本体
+         * （实测 17.0.1 的 OplusLauncher.apk 里没有 `OplusBaseTouchInteractionService` 这个类型）。
+         */
+        val TOUCH_SERVICE_CLASSES = listOf(
+            "com.android.quickstep.OplusBaseTouchInteractionService",
+            "com.android.quickstep.TouchInteractionService",
+        )
         const val INPUT_METHOD_NAME = "onInputEventInternal"
         const val INPUT_MONITOR_CLASS = "android.view.InputMonitor"
         val PILFER_METHOD_NAMES = listOf("forcePilferPointers", "pilferPointers")

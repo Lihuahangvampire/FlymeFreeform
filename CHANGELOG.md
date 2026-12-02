@@ -2,6 +2,20 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0-p4.7
+
+**修复：三处只有真机才暴露的钩子链路问题**（`docs/p4g-hook-chain-fixes.md`）
+
+- system_server 没注入：覆盖安装后 LSPosed 顶着旧的 `apk_path` 解析失败，直接跳过模块；
+  让 lspd 重扫 + `setprop ctl.restart zygote` 后 `(system)` 侧安装码全部出现
+  （角区手势在 ColorOS 17 走 system_server 的 gesture monitor，缺它整条链就断）；
+- 数量上限 getter 每帧 NPE：重入保护的 `ThreadLocal<Boolean>` 未初始化，首次取到 null；
+- launcher 触摸服务类名在 17 上退回 `com.android.quickstep.TouchInteractionService`，
+  改为按候选列表加载，恢复 `LAUNCHER_CORNER_INPUT_HOOK_INSTALLED`。
+
+> 真机验证：`(system)` 侧 `ZOOM_CASCADE_INSTALLED` / `ZOOM_LIMIT_FIRST_2_TO_2` 均出现，
+> `Exception in hooker` 归零，桌面左下角扇形呼出正常。全套 250 例 0 失败。
+
 ## 0.3.0-p4.6
 
 **小窗域：平行小窗（默认关）**（`docs/p4f-parallel-zoom.md`）
