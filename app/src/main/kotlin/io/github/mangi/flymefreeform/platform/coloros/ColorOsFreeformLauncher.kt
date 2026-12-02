@@ -33,6 +33,31 @@ internal class ColorOsFreeformLauncher(
     }
 
     /**
+     * @author bomo 平行小窗：**另起一个 task** 的小窗启动。
+     *
+     * 普通 [launch] 复用该应用已有的 task，于是一个停在全屏二级页的应用会被原地缩成小窗；
+     * 这里加 `MULTIPLE_TASK`，让 singleTask 应用也新建一个 task，
+     * 小窗里落的是它的启动 Activity（主界面），全屏那页留在原地。
+     */
+    fun launchParallel(component: ComponentName): FreeformLaunchResult {
+        if (!isLaunchable(component)) return FreeformLaunchResult.TargetUnavailable
+        val intent =
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        return try {
+            context.startActivity(intent, createLaunchOptions())
+            FreeformLaunchResult.Started
+        } catch (exception: SecurityException) {
+            FreeformLaunchResult.Failed("PARALLEL_LAUNCH_SECURITY_REJECTED", exception)
+        } catch (exception: RuntimeException) {
+            FreeformLaunchResult.Failed("PARALLEL_LAUNCH_START_FAILED", exception)
+        }
+    }
+
+    /**
      * @author bomo 小窗大类总闸关闭时的退化路径：普通全屏启动。
      *
      * 用户点了图标就应当有反馈，所以不吞点击、只是不带小窗参数启动，

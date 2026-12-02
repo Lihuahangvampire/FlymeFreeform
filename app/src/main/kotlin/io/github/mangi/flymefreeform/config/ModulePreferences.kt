@@ -125,6 +125,15 @@ internal object ModulePreferences {
     const val KEY_ZOOM_EDGE_DRAG_FULL_SCREEN = "zoom_edge_drag_full_screen_v1"
 
     /**
+     * @author bomo 平行小窗（P4-F）：应用正停在全屏「二级页」时，再以小窗打开同一应用
+     * 不再把那页缩成小窗，而是另开一个显示主界面的小窗，全屏那页原地留着。
+     *
+     * 默认关：它会改变「小窗应该是同一个应用的那一份」这个直觉，开着时同一个应用会有两个实例。
+     */
+    const val KEY_PARALLEL_ZOOM = "parallel_zoom_v1"
+    const val DEFAULT_PARALLEL_ZOOM = false
+
+    /**
      * @author bomo 横条沉浸：底部手势横条空闲时不绘制，碰到底部才出现。
      *
      * 与系统「隐藏手势指示条」的区别：不动 inset、不撤导航栏，应用不会重新布局下沉。

@@ -305,8 +305,10 @@ internal class FrameworkConnectionRepository(
         }
 
     /** @author bomo 小窗域：自动贴边开关。 */
-    fun setAutoDockEnabled(enabled: Boolean) =
-        updateSettings { it.copy(autoDockEnabled = enabled) }
+    fun setAutoDockEnabled(enabled: Boolean) = updateSettings { it.copy(autoDockEnabled = enabled) }
+
+    /** @author bomo 平行小窗：应用停在全屏二级页时，另开一个主界面小窗。 */
+    fun setParallelZoomEnabled(enabled: Boolean) = updateSettings { it.copy(parallelZoomEnabled = enabled) }
 
     /** @author bomo 小窗域：自动贴边的应用名单。 */
     fun setAutoDockPackages(packages: List<String>) =
@@ -431,12 +433,10 @@ internal class FrameworkConnectionRepository(
     fun restoreSettings(settings: ModuleSettingsSnapshot) = updateSettings { settings }
 
     /** @author bomo 轻量打开：通知点击开成小窗。 */
-    fun setZoomLaunchNotice(enabled: Boolean) =
-        updateSettings { it.copy(zoomLaunchNotice = enabled) }
+    fun setZoomLaunchNotice(enabled: Boolean) = updateSettings { it.copy(zoomLaunchNotice = enabled) }
 
     /** @author bomo 轻量打开：控制中心磁贴开成小窗。 */
-    fun setZoomLaunchControlCenter(enabled: Boolean) =
-        updateSettings { it.copy(zoomLaunchControlCenter = enabled) }
+    fun setZoomLaunchControlCenter(enabled: Boolean) = updateSettings { it.copy(zoomLaunchControlCenter = enabled) }
 
     /** @author bomo 轻量打开：应用间跳转开成小窗。 */
     fun setZoomLaunchInterApp(enabled: Boolean) =

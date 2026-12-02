@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
                     onZoomMaxWindowsChange = repository::setZoomMaxWindows,
                     onZoomAllowAnyAppChange = repository::setZoomAllowAnyApp,
                     onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,
+                onParallelZoomChange = repository::setParallelZoomEnabled,
                     onNavHandleImmersiveChange = repository::setNavHandleImmersive,
                     onRecentsClearOnBootChange = repository::setRecentsClearOnBoot,
                     onRecentsHideMiniChange = repository::setRecentsHideMini,

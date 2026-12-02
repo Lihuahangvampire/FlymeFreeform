@@ -152,6 +152,8 @@ internal fun ControlScreen(
     onZoomAllowAnyAppChange: (Boolean) -> Unit,
     /** @author bomo 边缘拖动变全屏。 */
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
+    /** @author bomo 平行小窗（应用停在全屏二级页时另开主界面小窗）。 */
+    onParallelZoomChange: (Boolean) -> Unit,
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     onNavHandleImmersiveChange: (Boolean) -> Unit,
     /** @author bomo 系统域：重启后清空最近任务。 */
@@ -325,58 +327,27 @@ internal fun ControlScreen(
                         }
                     }
 
-                    1 -> {
-                        item(key = "zoom_gate") {
-                            CouiSwitchRow(
-                                title = stringResource(R.string.category_zoom_title),
-                                summary = stringResource(R.string.category_zoom_summary),
-                                checked = state.settings.categoryZoomEnabled,
-                                enabled = state.canChangeSettings,
-                                onCheckedChange = {
-                                    onCategoryEnabledChange(ModuleCategory.Zoom, it)
-                                },
-                            )
-                        }
-                        item(key = "zoom_limit") {
-                            ZoomLimitCard(
-                                state = cardState,
-                                onZoomMaxWindowsChange = onZoomMaxWindowsChange,
-                                onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
-                            )
-                        }
-                        item(key = "zoom_gesture") {
-                            ZoomGestureCard(
-                                state = cardState,
-                                onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
-                            )
-                        }
-                        item(key = "zoom_launch") {
-                            ZoomLaunchCard(
-                                state = cardState,
-                                onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
-                                onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
-                                onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,
-                            )
-                        }
-                        item(key = "zoom_placement") {
-                            ZoomPlacementCard(
-                                state = cardState,
-                                onZoomLandscapeSideChange = onZoomLandscapeSideChange,
-                                onFloatHandleMaxChange = onFloatHandleMaxChange,
-                            )
-                        }
-                        item(key = "window_interaction") {
-                            WindowInteractionCard(
-                                state = cardState,
-                                onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
-                                onHandleSwipeUpToMiniEnabledChange =
-                                    onHandleSwipeUpToMiniEnabledChange,
-                                onMiniLongPressActionChange = onMiniLongPressActionChange,
-                                onAutoDockEnabledChange = onAutoDockEnabledChange,
-                                onNavigateToAutoDockApps = onNavigateToAutoDockApps,
-                            )
-                        }
-                    }
+                    1 ->
+                        zoomTab(
+                            state = state,
+                            cardState = cardState,
+                            onCategoryEnabledChange = onCategoryEnabledChange,
+                            onZoomMaxWindowsChange = onZoomMaxWindowsChange,
+                            onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
+                            onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
+                            onParallelZoomChange = onParallelZoomChange,
+                            onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
+                            onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
+                            onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,
+                            onZoomLandscapeSideChange = onZoomLandscapeSideChange,
+                            onFloatHandleMaxChange = onFloatHandleMaxChange,
+                            onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
+                            onHandleSwipeUpToMiniEnabledChange =
+                                onHandleSwipeUpToMiniEnabledChange,
+                            onMiniLongPressActionChange = onMiniLongPressActionChange,
+                            onAutoDockEnabledChange = onAutoDockEnabledChange,
+                            onNavigateToAutoDockApps = onNavigateToAutoDockApps,
+                        )
 
                     2 ->
                         notifyTab(

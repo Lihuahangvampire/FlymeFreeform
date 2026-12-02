@@ -7,13 +7,11 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.IntentFilter
-import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
@@ -37,6 +35,7 @@ import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.hook.zoom.MiniWindowMute
 import io.github.mangi.flymefreeform.hook.zoom.PillTouchMuteHook
 import io.github.mangi.flymefreeform.window.CornerRadialOverlayView
+import io.github.mangi.flymefreeform.window.cornerOverlayParams
 import java.lang.reflect.Proxy
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -67,6 +66,8 @@ internal class ColorOsFreeformCoordinator(
     private val gestureEngine = CornerGestureEngine()
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val launcher = ColorOsFreeformLauncher(context)
+    /** @author bomo 平行小窗：判定 + 另起 task 启动 + 顶回原全屏 task。 */
+    private val parallelZoom = ParallelZoomLauncher(context, handler, logger)
     private val sidebar = ColorOsSidebarClient(context, handler, logger)
 
     /**
@@ -699,8 +700,17 @@ internal class ColorOsFreeformCoordinator(
             logger(Log.INFO, "ZOOM_CATEGORY_OFF_FULLSCREEN ${entry.component.className}", null)
         }
         val launchResult =
-            if (zoomEnabled) launcher.launch(entry.component)
-            else launcher.launchFullscreen(entry.component)
+            if (zoomEnabled) {
+                // @author bomo 平行小窗（P4-F）：应用停在全屏二级页时另开「主界面」小窗，
+                // 原全屏页原地留着。判定失败或不在二级页时返回 false，走原来的原地缩成小窗。
+                if (parallelZoom.tryLaunch(entry.component, lastSettings.parallelZoomActive)) {
+                    publishRecentFreeform(entry.component)
+                    return
+                }
+                launcher.launch(entry.component)
+            } else {
+                launcher.launchFullscreen(entry.component)
+            }
         when (launchResult) {
             FreeformLaunchResult.Started ->
                 if (zoomEnabled) publishRecentFreeform(entry.component)
@@ -927,34 +937,8 @@ internal class ColorOsFreeformCoordinator(
         logOverlayFailure("SYSTEM_OVERLAY_DISPOSE_FAILED", throwable)
     }
 
-    private fun createOverlayParams(focusable: Boolean): WindowManager.LayoutParams {
-        // @author bomo 非聚焦窗带 ALT 时位于输入法上方；
-        // 聚焦面板必须去掉 ALT_FOCUSABLE_IM（该 flag 在可聚焦窗口上表示「不弹出 IME」），
-        // 否则搜索框无法唤起系统输入法。
-        val inputFlags =
-            if (focusable) {
-                0
-            } else {
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            }
-        return WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
-                inputFlags,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.FILL
-            layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            setFitInsetsTypes(0)
-            title = "FlymeFreeformCornerOverlay"
-        }
-    }
+    private fun createOverlayParams(focusable: Boolean): WindowManager.LayoutParams =
+        cornerOverlayParams(focusable)
 
     private fun cancelActiveGesture() {
         activeGestureConfig = null
@@ -1072,6 +1056,7 @@ internal class ColorOsFreeformCoordinator(
         /** 设置侧目录副本的图标边长（px）。 */
         const val TOOL_ICON_PX = 72
         const val OVERLAY_FAILURE_LOG_INTERVAL_MS = 10_000L
+
         val CRITICAL_PACKAGES =
             setOf(
                 "com.android.systemui",

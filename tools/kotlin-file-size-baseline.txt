@@ -2,13 +2,13 @@
 # 只允许变小；拆完一行就删一行。新增超标文件不写进这里，直接改小。
 
 1854 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
-1083 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
+1068 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
 1052 io/github/mangi/flymefreeform/window/MorePanelUi.kt
 938 io/github/mangi/flymefreeform/ui/SettingsCards.kt
 913 io/github/mangi/flymefreeform/hook/notify/StatusTickerOverlay.kt
-1107 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
+1103 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
 875 io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt
 923 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
-832 io/github/mangi/flymefreeform/ui/ControlScreen.kt
+773 io/github/mangi/flymefreeform/ui/ControlScreen.kt
 719 io/github/mangi/flymefreeform/platform/coloros/ColorOsSidebarClient.kt
 710 io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt

@@ -73,6 +73,9 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 边缘拖动变全屏（小窗拖到左右边缘即最大化）。 */
     val edgeDragFullScreen: Boolean = ModulePreferences.DEFAULT_ZOOM_EDGE_DRAG_FULL_SCREEN,
 
+    /** @author bomo 平行小窗：应用停在全屏二级页时，另开小窗显示主界面。 */
+    val parallelZoomEnabled: Boolean = ModulePreferences.DEFAULT_PARALLEL_ZOOM,
+
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条，inset 不动）。 */
     val navHandleImmersive: Boolean = ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
 
@@ -184,6 +187,10 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 边缘拖动是否生效（受小窗大类总闸约束）。 */
     val edgeDragFullScreenActive: Boolean
         get() = categoryZoomEnabled && edgeDragFullScreen
+
+    /** @author bomo 平行小窗是否生效（受小窗大类总闸约束）。 */
+    val parallelZoomActive: Boolean
+        get() = categoryZoomEnabled && parallelZoomEnabled
 
     /** @author bomo 横条沉浸是否生效（受系统大类总闸约束）。 */
     val navHandleImmersiveActive: Boolean
@@ -385,6 +392,7 @@ internal data class ModuleSettingsSnapshot(
             )
             .putBoolean(ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP, zoomAllowAnyApp)
             .putBoolean(ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN, edgeDragFullScreen)
+            .putBoolean(ModulePreferences.KEY_PARALLEL_ZOOM, parallelZoomEnabled)
             .putBoolean(ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE, navHandleImmersive)
             .putBoolean(ModulePreferences.KEY_SYSTEM_RECENTS_CLEAR_BOOT, recentsClearOnBoot)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE, zoomLaunchNotice)
@@ -720,40 +728,27 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.DEFAULT_HOVER_DISMISS_TIMEOUT_MS,
                     ),
                 )
-            // @author bomo 大类总闸的升级推导：老版本没有这四个键，
+            // @author bomo 大类总闸的升级推导见 [CategoryGates]：老版本没有这四个键，
             // 直接取默认 true 会让「用户其实只开了某一子项」的大类被强行打开，
             // 直接取 false 又会把正在用的功能整块关掉。所以「键不存在」时按子项推导。
-            fun categoryFlag(key: String, derive: () -> Boolean): Boolean =
-                if (preferences.contains(key)) preferences.getBoolean(key, true) else derive()
-            val categoryRadialEnabled =
-                categoryFlag(ModulePreferences.KEY_CATEGORY_RADIAL_ENABLED) {
-                    leftEnabled || rightEnabled
-                }
-            val categoryZoomEnabled =
-                categoryFlag(ModulePreferences.KEY_CATEGORY_ZOOM_ENABLED) { true }
-            val categoryNotifyEnabled =
-                categoryFlag(ModulePreferences.KEY_CATEGORY_NOTIFY_ENABLED) { true }
-            val categorySystemEnabled =
-                categoryFlag(ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED) {
-                    handleSwipeUpToMiniEnabled || outsideTapCloseMode != OutsideTapCloseMode.Disabled
-                }
-            val zoomMaxWindows =
-                ModulePreferences.coerceZoomMaxWindows(
-                    preferences.getInt(
-                        ModulePreferences.KEY_ZOOM_MAX_WINDOWS,
-                        ModulePreferences.DEFAULT_ZOOM_MAX_WINDOWS,
-                    ),
+            val gates =
+                CategoryGates.read(
+                    contains = preferences::contains,
+                    value = { key -> preferences.getBoolean(key, true) },
+                    radialFallback = leftEnabled || rightEnabled,
+                    systemFallback =
+                        handleSwipeUpToMiniEnabled ||
+                            outsideTapCloseMode != OutsideTapCloseMode.Disabled,
                 )
-            val zoomAllowAnyApp =
-                preferences.getBoolean(
-                    ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP,
-                    ModulePreferences.DEFAULT_ZOOM_ALLOW_ANY_APP,
-                )
-            val edgeDragFullScreen =
-                preferences.getBoolean(
-                    ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN,
-                    ModulePreferences.DEFAULT_ZOOM_EDGE_DRAG_FULL_SCREEN,
-                )
+            val categoryRadialEnabled = gates.radial
+            val categoryZoomEnabled = gates.zoom
+            val categoryNotifyEnabled = gates.notify
+            val categorySystemEnabled = gates.system
+            val zoomSwitches = ZoomSwitches.read(preferences)
+            val zoomMaxWindows = zoomSwitches.maxWindows
+            val zoomAllowAnyApp = zoomSwitches.allowAnyApp
+            val edgeDragFullScreen = zoomSwitches.edgeDragFullScreen
+            val parallelZoomEnabled = zoomSwitches.parallelZoom
             val navHandleImmersive =
                 preferences.getBoolean(
                     ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE,
@@ -859,6 +854,7 @@ internal data class ModuleSettingsSnapshot(
                 zoomMaxWindows = zoomMaxWindows,
                 zoomAllowAnyApp = zoomAllowAnyApp,
                 edgeDragFullScreen = edgeDragFullScreen,
+                parallelZoomEnabled = parallelZoomEnabled,
                 navHandleImmersive = navHandleImmersive,
                 recentsClearOnBoot = recentsClearOnBoot,
                 zoomLaunchNotice = zoomLaunchNotice,
