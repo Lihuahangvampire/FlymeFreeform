@@ -475,6 +475,7 @@ internal fun ControlScreen(
                                 onPauseInGameModeChange,
                             )
                         }
+                        item(key = "update") { UpdateCard() }
                         item(key = "about") { AboutCard() }
                     }
                 }
@@ -734,11 +735,6 @@ internal fun CornerRangePreview(
 internal fun PreferenceIcon(imageVector: ImageVector, enabled: Boolean = true) {
     CouiIcon(icon = imageVector, enabled = enabled)
 }
-
-/**
- * @author bomo 设置页底部导航栏：扇形 / 更多 / 交互 / 通用 四分类。
- * 选中项以系统强调色高亮，点击切换分类。
- */
 
 @Composable
 internal fun frameworkPresentation(state: FrameworkConnectionState): FrameworkPresentation =

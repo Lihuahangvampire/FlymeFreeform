@@ -255,4 +255,11 @@
     <string name="drag_unlock_apps_title">内容拖拽</string>
     <string name="drag_unlock_apps_empty">未选择</string>
     <string name="drag_unlock_apps_value">已选 %1$d 个</string>
-</resources>
+    <string name="version_title">当前版本</string>
+    <string name="version_summary">%1$s（Debug 构建，与 GitHub 仓库 main 分支同步）</string>
+    <string name="update_check_title">检查更新</string>
+    <string name="update_check_summary">读取 GitHub 最新 Release 与本地版本比对</string>
+    <string name="update_checking">正在检查…</string>
+    <string name="update_check_failed">检查失败：网络不可用或仓库暂无 Release</string>
+    <string name="update_available">有新版本 %1$s，点这里打开下载页</string>
+    <string name="update_latest">已是最新版本 %1$s</string></resources>

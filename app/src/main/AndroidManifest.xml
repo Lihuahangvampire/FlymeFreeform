@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- @author bomo 通用页「检查更新」需要访问 GitHub；只做一次 GET，不上传任何数据。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <queries>
         <package android:name="com.coloros.smartsidebar" />
         <intent>
