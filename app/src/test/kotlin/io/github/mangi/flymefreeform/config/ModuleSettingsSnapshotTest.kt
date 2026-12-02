@@ -334,7 +334,8 @@ class ModuleSettingsSnapshotTest {
             bubbleEnabled = true,
             bubblePackages = listOf("com.xingin.xhs", " com.tencent.mm ", "com.xingin.xhs"),
             bubbleTimeoutSeconds = 99,
-            bubbleDismissOnTimeout = true,
+            bubbleTimeoutAction = BubbleTimeoutAction.DOCK,
+            bubblePreviewEnabled = true,
         ).writeTo(preferences.edit()).commit()
 
         val restored = ModuleSettingsSnapshot.readFrom(preferences)
@@ -342,7 +343,35 @@ class ModuleSettingsSnapshotTest {
         assertTrue(restored.bubbleEnabled)
         assertEquals(listOf("com.xingin.xhs", "com.tencent.mm"), restored.bubblePackages)
         assertEquals(ModulePreferences.MAX_BUBBLE_TIMEOUT_SECONDS, restored.bubbleTimeoutSeconds)
-        assertTrue(restored.bubbleDismissOnTimeout)
+        assertEquals(BubbleTimeoutAction.DOCK, restored.bubbleTimeoutActionEffective)
+        assertTrue(restored.bubblePreviewEnabled)
+        assertTrue(restored.bubblePreviewActive)
+    }
+
+    /** @author bomo P3-C5 首版只有「变暗 / 消失」两态：老键 true 要迁移成「直接消失」。 */
+    @Test
+    fun legacyBubbleDismissFlagMigratesToDismissAction() {
+        val legacy = InMemoryPreferences(ModulePreferences.KEY_BUBBLE_DISMISS_ON_TIMEOUT to true)
+        assertEquals(
+            BubbleTimeoutAction.DISMISS,
+            ModuleSettingsSnapshot.readFrom(legacy).bubbleTimeoutActionEffective,
+        )
+
+        val legacyOff = InMemoryPreferences(ModulePreferences.KEY_BUBBLE_DISMISS_ON_TIMEOUT to false)
+        assertEquals(
+            BubbleTimeoutAction.DIM,
+            ModuleSettingsSnapshot.readFrom(legacyOff).bubbleTimeoutActionEffective,
+        )
+    }
+
+    /** @author bomo 非法到点行为一律回落到「变暗」，不让脏值把气泡卡在没有出口的状态。 */
+    @Test
+    fun unknownTimeoutActionFallsBackToDim() {
+        val dirty = InMemoryPreferences(ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION to 77)
+        assertEquals(
+            BubbleTimeoutAction.DIM,
+            ModuleSettingsSnapshot.readFrom(dirty).bubbleTimeoutActionEffective,
+        )
     }
 
     /** @author bomo 气泡的三个门槛：大类总闸、开关、名单非空，缺一个都不生效。 */

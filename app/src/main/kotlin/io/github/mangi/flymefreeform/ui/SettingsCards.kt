@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
@@ -601,12 +602,15 @@ internal fun BubbleCard(
     state: FrameworkConnectionState,
     onBubbleEnabledChange: (Boolean) -> Unit,
     onBubbleTimeoutSecondsChange: (Int) -> Unit,
-    onBubbleDismissOnTimeoutChange: (Boolean) -> Unit,
+    onBubbleTimeoutActionChange: (Int) -> Unit,
+    onBubblePreviewEnabledChange: (Boolean) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
 ) {
     val timeoutOptions = BUBBLE_TIMEOUT_OPTIONS
     val currentTimeout = state.settings.bubbleTimeoutSeconds
     val timeoutIndex = timeoutOptions.indexOf(currentTimeout).takeIf { it >= 0 } ?: 1
+    val actionOptions = BubbleTimeoutAction.entries
+    val actionIndex = actionOptions.indexOf(state.settings.bubbleTimeoutActionEffective).coerceAtLeast(0)
     CouiRowGroup {
         item {
             CouiSwitch(
@@ -657,11 +661,24 @@ internal fun BubbleCard(
                 entries =
                     listOf(
                         stringResource(R.string.bubble_timeout_action_dim),
+                        stringResource(R.string.bubble_timeout_action_dock),
                         stringResource(R.string.bubble_timeout_action_dismiss),
                     ),
-                selectedIndex = if (state.settings.bubbleDismissOnTimeout) 1 else 0,
+                selectedIndex = actionIndex,
                 enabled = state.canChangeSettings && state.settings.bubbleEnabled,
-                onSelectedIndexChange = { index -> onBubbleDismissOnTimeoutChange(index == 1) },
+                onSelectedIndexChange = { index ->
+                    actionOptions.getOrNull(index)?.let(onBubbleTimeoutActionChange)
+                },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Dashboard,
+                title = stringResource(R.string.bubble_preview_title),
+                summary = stringResource(R.string.bubble_preview_summary),
+                checked = state.settings.bubblePreviewEnabled,
+                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
+                onCheckedChange = onBubblePreviewEnabledChange,
             )
         }
     }

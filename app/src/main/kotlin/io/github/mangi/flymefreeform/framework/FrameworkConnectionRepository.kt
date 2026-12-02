@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
+import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.SharedSettings
@@ -321,9 +322,13 @@ internal class FrameworkConnectionRepository(
             it.copy(bubbleTimeoutSeconds = ModulePreferences.coerceBubbleTimeoutSeconds(seconds))
         }
 
-    /** @author bomo 通知域：到点行为（false 变暗 / true 收起）。 */
-    fun setBubbleDismissOnTimeout(dismiss: Boolean) =
-        updateSettings { it.copy(bubbleDismissOnTimeout = dismiss) }
+    /** @author bomo 通知域：到点三态（变暗 / 贴边收起 / 直接消失）。 */
+    fun setBubbleTimeoutAction(action: Int) =
+        updateSettings { it.copy(bubbleTimeoutAction = BubbleTimeoutAction.coerce(action)) }
+
+    /** @author bomo 通知域：内容浮层（气泡旁展开内容卡）。 */
+    fun setBubblePreviewEnabled(enabled: Boolean) =
+        updateSettings { it.copy(bubblePreviewEnabled = enabled) }
 
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =

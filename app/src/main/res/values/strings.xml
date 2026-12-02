@@ -221,7 +221,10 @@
     <string name="bubble_timeout_value">%1$d 秒</string>
     <string name="bubble_timeout_never">不自动处理</string>
     <string name="bubble_timeout_action_title">到点行为</string>
-    <string name="bubble_timeout_action_summary">变暗保留：还在原地，只是不显眼；直接收起：从屏幕上消失</string>
+    <string name="bubble_timeout_action_summary">变暗保留：还在原地，只是不显眼；贴边收起：缩到屏幕边缘成一条，点一下回来；直接消失：从屏幕上移走，通知仍在通知栏</string>
     <string name="bubble_timeout_action_dim">变暗保留</string>
-    <string name="bubble_timeout_action_dismiss">直接收起</string>
+    <string name="bubble_timeout_action_dock">贴边收起</string>
+    <string name="bubble_timeout_action_dismiss">直接消失</string>
+    <string name="bubble_preview_title">显示内容</string>
+    <string name="bubble_preview_summary">气泡旁边展开一小块内容卡（应用名、标题、正文）。会占掉一块屏幕并拦截该区域的触摸。</string>
 </resources>

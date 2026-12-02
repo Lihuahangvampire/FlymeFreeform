@@ -115,11 +115,12 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 自动贴边的应用名单（包名）。 */
     val autoDockPackages: List<String> = emptyList(),
 
-    /** @author bomo 气泡通知（通知域）：开关、白名单、停留秒数、到点行为。 */
+    /** @author bomo 气泡通知（通知域）：开关、白名单、停留秒数、到点三态、内容浮层。 */
     val bubbleEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_ENABLED,
     val bubblePackages: List<String> = emptyList(),
     val bubbleTimeoutSeconds: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_SECONDS,
-    val bubbleDismissOnTimeout: Boolean = ModulePreferences.DEFAULT_BUBBLE_DISMISS_ON_TIMEOUT,
+    val bubbleTimeoutAction: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_ACTION,
+    val bubblePreviewEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -195,6 +196,14 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 气泡停留秒数（已钳制）；0 = 不自动处理。 */
     val bubbleTimeoutClamped: Int
         get() = ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds)
+
+    /** @author bomo 到点三态（已收敛到合法值）。 */
+    val bubbleTimeoutActionEffective: Int
+        get() = BubbleTimeoutAction.coerce(bubbleTimeoutAction)
+
+    /** @author bomo 内容浮层是否生效（受气泡本身约束，气泡不冒时也不需要卡）。 */
+    val bubblePreviewActive: Boolean
+        get() = bubbleActive && bubblePreviewEnabled
 
     /** @author bomo 长按动作对外的三态：关闭 / 静音 / 暂停播放。 */
     val miniLongPressAction: String
@@ -305,7 +314,11 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_BUBBLE_TIMEOUT_SECONDS,
                 ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds),
             )
-            .putBoolean(ModulePreferences.KEY_BUBBLE_DISMISS_ON_TIMEOUT, bubbleDismissOnTimeout)
+            .putInt(
+                ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION,
+                BubbleTimeoutAction.coerce(bubbleTimeoutAction),
+            )
+            .putBoolean(ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED, bubblePreviewEnabled)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -772,10 +785,26 @@ internal data class ModuleSettingsSnapshot(
                             ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_SECONDS,
                         ),
                     ),
-                bubbleDismissOnTimeout =
+                bubbleTimeoutAction =
+                    BubbleTimeoutAction.coerce(
+                        if (preferences.contains(ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION)) {
+                            preferences.getInt(
+                                ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION,
+                                ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_ACTION,
+                            )
+                        } else if (
+                            preferences.getBoolean(ModulePreferences.KEY_BUBBLE_DISMISS_ON_TIMEOUT, false)
+                        ) {
+                            // P3-C5 首版只有「变暗 / 消失」两态：老键为 true 的等价于「直接消失」。
+                            BubbleTimeoutAction.DISMISS
+                        } else {
+                            ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_ACTION
+                        },
+                    ),
+                bubblePreviewEnabled =
                     preferences.getBoolean(
-                        ModulePreferences.KEY_BUBBLE_DISMISS_ON_TIMEOUT,
-                        ModulePreferences.DEFAULT_BUBBLE_DISMISS_ON_TIMEOUT,
+                        ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED,
+                        ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
                     ),
             )
         }

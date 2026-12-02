@@ -173,7 +173,8 @@ internal fun ControlScreen(
     /** @author bomo 通知域：气泡通知（开关 / 名单 / 停留秒数 / 到点行为）。 */
     onBubbleEnabledChange: (Boolean) -> Unit,
     onBubbleTimeoutSecondsChange: (Int) -> Unit,
-    onBubbleDismissOnTimeoutChange: (Boolean) -> Unit,
+    onBubbleTimeoutActionChange: (Int) -> Unit,
+    onBubblePreviewEnabledChange: (Boolean) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
@@ -382,7 +383,8 @@ internal fun ControlScreen(
                                 state = cardState,
                                 onBubbleEnabledChange = onBubbleEnabledChange,
                                 onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
-                                onBubbleDismissOnTimeoutChange = onBubbleDismissOnTimeoutChange,
+                                onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
+                                onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
                                 onNavigateToBubbleApps = onNavigateToBubbleApps,
                             )
                         }

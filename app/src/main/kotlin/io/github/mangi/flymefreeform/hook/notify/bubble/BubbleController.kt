@@ -1,7 +1,9 @@
 /*
- * FlymeFreeform — 通知域：气泡的窗口与生命周期（P3-C5）。
+ * FlymeFreeform — 通知域：气泡的窗口与生命周期（P3-C5 / P3-C6）。
  *
- * 输入是「通知来了 / 通知没了 / 监听连上了 / 设置变了」四类事件，输出是屏幕上最多一颗圆。
+ * 输入是「通知来了 / 通知没了 / 监听连上了 / 设置变了」四类事件，输出是屏幕上最多一颗圆
+ * （开着内容浮层时，圆内侧再挂一块内容卡）。到点按三态处理：变暗 / 贴边收起 / 直接消失。
+ *
  * 窗口用 TYPE_APPLICATION_OVERLAY：气泡要能被拖到任意位置，挂在 SystemUI 现有容器里
  * 只能在自己的窗口内移动（滚动通知那条路线就是这么做的，够用但不适合拖动）。
  *
@@ -19,8 +21,8 @@ import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import android.view.Gravity
-import android.view.View
 import android.view.WindowManager
+import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.hook.notify.NotifyPayloadFactory
 import io.github.mangi.flymefreeform.hook.notify.notifyIdentityKey
@@ -44,9 +46,16 @@ internal class BubbleController(
     /** 屏幕上这一颗对应的条目；队列里其余的同应用条目只贡献角标数字。 */
     private var current: BubbleItem? = null
 
-    /** 当前坐标（屏幕像素，窗口左上角）；旋转或设置变化后仍按它恢复。 */
+    /**
+     * 气泡区（不含内容卡）左上角的屏幕坐标。
+     *
+     * 用「气泡区」而不是窗口坐标：开关内容浮层时窗口会变宽，但气泡本身不该跟着跳。
+     */
     private var posX = Int.MIN_VALUE
     private var posY = Int.MIN_VALUE
+
+    /** 贴边状态：0 = 未贴边，1 = 贴左，2 = 贴右。 */
+    private var dockedEdge = 0
 
     private var dimmed = false
     private var timeoutPosted = false
@@ -74,14 +83,17 @@ internal class BubbleController(
                 showNext()
                 return@post
             }
-            view?.let { v -> current?.let { v.bind(it.payload, badgeFor(it)) } }
+            view?.let { v ->
+                v.setPreviewEnabled(newSnapshot.bubblePreviewActive && !v.isDocked())
+                current?.let { v.bind(it.payload, badgeFor(it)) }
+            }
+            syncWindow()
             rescheduleTimeout()
         }
     }
 
     /**
-     * 新通知。调用方已经在 hook 线程判过「这条通知是否合格」，这里只做气泡自己的一层兜底：
-     * 白名单、常驻/组摘要排除、自身应用（模块自己的提示不该冒气泡）。
+     * 新通知。白名单、常驻/组摘要排除、自身应用都在这层兜底。
      */
     fun onPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
@@ -151,7 +163,7 @@ internal class BubbleController(
                     }.getOrNull() ?: return@forEach
                 queue.add(item)
             }
-            if (queue.size > 0 && current == null) showNext() else refreshBadgeOnly()
+            if (queue.size > 0) showNext() else refreshBadgeOnly()
         }
     }
 
@@ -174,6 +186,8 @@ internal class BubbleController(
         }
         current = next
         dimmed = false
+        // 新内容一律回到完整形态：贴边的小条上没法展示下一条通知的图标。
+        dockedEdge = 0
         ensureWindow(next)
         rescheduleTimeout()
     }
@@ -183,25 +197,18 @@ internal class BubbleController(
             Log.w(tag, "BUBBLE_NO_WM")
             return
         }
-        val screen = screenBounds()
-        val size = BubbleOverlayView.windowSizePx(context)
-        val bubbleView =
-            BubbleOverlayView(
-                context,
-                object : BubbleOverlayView.Host {
-                    override fun onDragBy(dx: Int, dy: Int) = moveWindow(posX + dx, posY + dy)
-                    override fun onDragSettled() = snapToEdge()
-                    override fun onTap() = openCurrent()
-                    override fun onSwipeAway() = swipeAwayCurrent()
-                },
-            )
-        bubbleView.bind(item.payload, badgeFor(item))
+        val existing = view
+        if (existing == null) {
+            val screen = screenBounds()
+            val bubbleBox = BubbleOverlayView.windowSizePx(context)
+            val bubbleView = createView()
+            bubbleView.setPreviewEnabled(snapshot.bubblePreviewActive)
+            bubbleView.bind(item.payload, badgeFor(item))
 
-        if (view == null) {
             val lp =
                 WindowManager.LayoutParams(
-                    size,
-                    size,
+                    bubbleView.widthPx(),
+                    bubbleView.heightPx(),
                     WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -216,12 +223,12 @@ internal class BubbleController(
                 }
             if (posX == Int.MIN_VALUE || posY == Int.MIN_VALUE) {
                 // 默认落在右侧中部偏下：单手能拖到，又压不住底部导航条。
-                posX = screen.first - size - (EDGE_MARGIN_DP * density()).toInt()
+                posX = screen.first - bubbleBox - (EDGE_MARGIN_DP * density()).toInt()
                 posY = (screen.second * DEFAULT_Y_RATIO).toInt()
             }
-            posX = posX.coerceIn(0, (screen.first - size).coerceAtLeast(0))
-            posY = posY.coerceIn(0, (screen.second - size).coerceAtLeast(0))
-            lp.x = posX
+            posX = posX.coerceIn(0, (screen.first - bubbleBox).coerceAtLeast(0))
+            posY = posY.coerceIn(0, (screen.second - bubbleBox).coerceAtLeast(0))
+            lp.x = posX - bubbleView.cardOffsetPx()
             lp.y = posY
             val added = runCatching { wm.addView(bubbleView, lp) }
             if (added.isFailure) {
@@ -233,37 +240,74 @@ internal class BubbleController(
             Log.i(tag, "BUBBLE_SHOW_${item.packageName}_${posX}_${posY}")
         } else {
             // 已经有窗口：换内容即可，不动坐标，避免每来一条通知都跳位置。
-            view?.bind(item.payload, badgeFor(item))
+            existing.setPreviewEnabled(snapshot.bubblePreviewActive)
+            existing.bind(item.payload, badgeFor(item))
+            syncWindow()
         }
     }
 
-    private fun moveWindow(x: Int, y: Int) {
+    private fun createView(): BubbleOverlayView =
+        BubbleOverlayView(
+            context,
+            object : BubbleOverlayView.Host {
+                override fun onDragBy(dx: Int, dy: Int) = moveBy(dx, dy)
+                override fun onDragSettled() = snapToEdge()
+                override fun onTap() = openCurrent()
+                override fun onSwipeAway() = swipeAwayCurrent()
+                override fun onUndock() = undock()
+            },
+        )
+
+    /**
+     * 把 View 的尺寸/坐标同步进窗口参数。
+     *
+     * 所有形态变化（内容浮层开关、贴边、拖动、旋转后的钳制）都走这一个出口，
+     * 避免「哪条路径忘了 updateViewLayout」导致的尺寸与内容不一致。
+     */
+    private fun syncWindow() {
         val v = view ?: return
         val lp = params ?: return
+        val wm = windowManager ?: return
         val screen = screenBounds()
-        val size = v.windowSize
-        posX = x.coerceIn(0, (screen.first - size).coerceAtLeast(0))
-        posY = y.coerceIn(0, (screen.second - size).coerceAtLeast(0))
-        lp.x = posX
-        lp.y = posY
-        runCatching { windowManager?.updateViewLayout(v, lp) }
+        lp.width = v.widthPx()
+        lp.height = v.heightPx()
+        if (dockedEdge != 0) {
+            lp.x = if (dockedEdge == 1) 0 else (screen.first - lp.width).coerceAtLeast(0)
+            lp.y = posY.coerceIn(0, (screen.second - lp.height).coerceAtLeast(0))
+        } else {
+            val box = BubbleOverlayView.windowSizePx(context)
+            posX = posX.coerceIn(0, (screen.first - box).coerceAtLeast(0))
+            posY = posY.coerceIn(0, (screen.second - box).coerceAtLeast(0))
+            lp.x = posX - v.cardOffsetPx()
+            lp.y = posY
+        }
+        runCatching { wm.updateViewLayout(v, lp) }
+            .onFailure { Log.w(tag, "BUBBLE_LAYOUT_FAIL", it) }
+    }
+
+    private fun moveBy(dx: Int, dy: Int) {
+        if (dockedEdge != 0) return
+        posX += dx
+        posY += dy
+        syncWindow()
     }
 
     /** 松手吸边：左右各半个屏幕算近哪边。 */
     private fun snapToEdge() {
-        val v = view ?: return
         val screen = screenBounds()
-        val size = v.windowSize
-        val aligned = if (posX + size / 2 < screen.first / 2) 0 else (screen.first - size)
-        moveWindow(aligned, posY)
+        val box = BubbleOverlayView.windowSizePx(context)
+        val center = posX + box / 2
+        posX = if (center < screen.first / 2) 0 else (screen.first - box).coerceAtLeast(0)
+        syncWindow()
+        Log.i(tag, "BUBBLE_SNAP_${if (posX == 0) "left" else "right"}")
     }
 
     private fun dismissWindow() {
         cancelTimeout()
-        val v = view ?: return
-        runCatching { windowManager?.removeView(v) }
+        view?.let { v -> runCatching { windowManager?.removeView(v) } }
         view = null
         params = null
+        dockedEdge = 0
         dimmed = false
     }
 
@@ -304,18 +348,53 @@ internal class BubbleController(
         showNext()
     }
 
+    /** 贴边形态被点：回到完整气泡，并重新给一轮停留时间。 */
+    private fun undock() {
+        if (dockedEdge == 0) return
+        Log.i(tag, "BUBBLE_UNDOCK_${dockedEdge}")
+        dockedEdge = 0
+        dimmed = false
+        val v = view ?: return
+        v.setDocked(false, false)
+        v.setDimmed(false)
+        v.setPreviewEnabled(snapshot.bubblePreviewActive)
+        v.requestLayout()
+        // 贴边前是在屏边，展开后气泡要整个回到屏幕里。
+        val screen = screenBounds()
+        val box = BubbleOverlayView.windowSizePx(context)
+        posX = if (posX + box / 2 < screen.first / 2) 0 else (screen.first - box).coerceAtLeast(0)
+        syncWindow()
+        rescheduleTimeout()
+    }
+
     private fun onTimeout() {
         timeoutPosted = false
         if (current == null) return
-        if (snapshot.bubbleDismissOnTimeout) {
-            Log.i(tag, "BUBBLE_TIMEOUT_dismiss")
-            val item = current ?: return
-            queue.remove(item.notificationKey)
-            showNext()
-        } else {
-            Log.i(tag, "BUBBLE_TIMEOUT_dim")
-            dimmed = true
-            view?.setDimmed(true)
+        when (snapshot.bubbleTimeoutActionEffective) {
+            BubbleTimeoutAction.DOCK -> {
+                Log.i(tag, "BUBBLE_TIMEOUT_dock")
+                val v = view ?: return
+                val screen = screenBounds()
+                val box = BubbleOverlayView.windowSizePx(context)
+                dockedEdge = if (posX + box / 2 < screen.first / 2) 1 else 2
+                v.setDocked(true, dockedEdge == 2)
+                v.setPreviewEnabled(false)
+                v.requestLayout()
+                syncWindow()
+            }
+
+            BubbleTimeoutAction.DISMISS -> {
+                Log.i(tag, "BUBBLE_TIMEOUT_dismiss")
+                val item = current ?: return
+                queue.remove(item.notificationKey)
+                showNext()
+            }
+
+            else -> {
+                Log.i(tag, "BUBBLE_TIMEOUT_dim")
+                dimmed = true
+                view?.setDimmed(true)
+            }
         }
     }
 
@@ -324,6 +403,7 @@ internal class BubbleController(
         val seconds = snapshot.bubbleTimeoutClamped
         if (seconds <= 0) return
         if (current == null) return
+        if (dockedEdge != 0) return
         dimmed = false
         view?.setDimmed(false)
         timeoutPosted = true

@@ -273,11 +273,25 @@ internal object ModulePreferences {
     const val MAX_BUBBLE_TIMEOUT_SECONDS = 30
 
     /**
-     * 到点行为：false = 原地变暗并保留（默认，通知没白来），true = 直接收起。
-     * 变暗的那颗仍然可点、可拖、可划掉，只是不再抢注意力。
+     * 到点行为（三选一，见 [BubbleTimeoutAction]）：变暗保留 / 贴边收起 / 直接消失。
+     *
+     * 三种都保留：变暗是「别打扰但别丢」，贴边是「不挡内容但还在边上」，消失是「看完就走」。
+     * 默认变暗 —— 到点就消失会让「刚好没看到」的通知彻底断线。
      */
+    const val KEY_BUBBLE_TIMEOUT_ACTION = "bubble_timeout_action_v1"
+    const val DEFAULT_BUBBLE_TIMEOUT_ACTION = BubbleTimeoutAction.DIM
+
+    /** 旧键（P3-C5 首版只有两态）；读到 true 且没有新键时迁移成 [BubbleTimeoutAction.DISMISS]。 */
     const val KEY_BUBBLE_DISMISS_ON_TIMEOUT = "bubble_dismiss_on_timeout_v1"
-    const val DEFAULT_BUBBLE_DISMISS_ON_TIMEOUT = false
+
+    /**
+     * 内容浮层：气泡旁边展开一小块内容卡（应用名 / 标题 / 正文）。
+     *
+     * 默认关：卡片会占掉一块屏幕并且会拦截触摸，属于「用户明确想要才开」的东西。
+     * 关掉时气泡只显示图标与角标。
+     */
+    const val KEY_BUBBLE_PREVIEW_ENABLED = "bubble_preview_enabled_v1"
+    const val DEFAULT_BUBBLE_PREVIEW_ENABLED = false
 
 
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
