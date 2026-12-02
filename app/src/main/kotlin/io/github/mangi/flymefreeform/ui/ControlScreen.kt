@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
@@ -155,6 +156,8 @@ internal fun ControlScreen(
     onNavHandleImmersiveChange: (Boolean) -> Unit,
     /** @author bomo 系统域：重启后清空最近任务。 */
     onRecentsClearOnBootChange: (Boolean) -> Unit,
+    /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
+    onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 轻量打开：通知 / 控制中心 / 应用间跳转。 */
     onZoomLaunchNoticeChange: (Boolean) -> Unit,
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
@@ -452,6 +455,9 @@ internal fun ControlScreen(
                             )
                         }
                         item(key = "runtime") { RuntimeCard(state, onRequestScopes) }
+                        item(key = "backup") {
+                            BackupCard(state = state, onRestore = onSettingsRestore)
+                        }
                         item(key = "environment") {
                             EnvironmentCard(
                                 state,

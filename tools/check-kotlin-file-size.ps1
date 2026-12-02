@@ -69,7 +69,8 @@ $failed = $false
 if ($grown) {
     Write-Output ''
     Write-Output 'FAIL：以下基线文件比登记时更长（拆分只能变小，不能变大）'
-    $grown | ForEach-Object { Write-Output ("  {0,6}  基线 {1}  {2}" -f $_.Lines, $baseline[$_.Name], $_.Name) }    $failed = $true
+    $grown | ForEach-Object { Write-Output ("  {0,6}  基线 {1}  {2}" -f $_.Lines, $baseline[$_.Name], $_.Name) }
+    $failed = $true
 }
 if ($newOverFail) {
     Write-Output ''

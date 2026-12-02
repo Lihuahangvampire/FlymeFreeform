@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import io.github.mangi.flymefreeform.ui.nav.AppPage
 import io.github.mangi.flymefreeform.ui.nav.PageStackHost
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
+import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.TriggerShape
@@ -68,6 +69,8 @@ internal fun FlymeFreeformNavHost(
     onNavHandleImmersiveChange: (Boolean) -> Unit,
     /** @author bomo 系统域：重启后清空最近任务。 */
     onRecentsClearOnBootChange: (Boolean) -> Unit,
+    /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
+    onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     /** @author bomo 轻量打开：通知 / 控制中心 / 应用间跳转。 */
     onZoomLaunchNoticeChange: (Boolean) -> Unit,
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
@@ -148,6 +151,7 @@ internal fun FlymeFreeformNavHost(
                         onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
                         onNavHandleImmersiveChange = onNavHandleImmersiveChange,
                         onRecentsClearOnBootChange = onRecentsClearOnBootChange,
+                        onSettingsRestore = onSettingsRestore,
                         onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
                         onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
                         onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,

@@ -239,4 +239,13 @@
     <string name="suggestion_clipboard_summary">复制电话 / 链接 / 快递单号 / 地址 / 坐标时给对应动作</string>
     <string name="recents_clear_boot_title">重启后清空最近任务</string>
     <string name="recents_clear_boot_summary">开机解锁后把多任务列表清空一次。只从列表移除，不杀进程；正在前台或小窗里的应用不受影响</string>
+    <string name="backup_export_title">导出配置</string>
+    <string name="backup_export_summary">把当前全部设置写成一个文本文件，自己选保存位置</string>
+    <string name="backup_import_title">导入配置</string>
+    <string name="backup_import_summary">从备份文件恢复；备份里没有的项回到默认值</string>
+    <string name="backup_status_title">上次操作</string>
+    <string name="backup_export_done">已导出 %1$d 项配置</string>
+    <string name="backup_export_failed">导出失败，没能写入这个位置</string>
+    <string name="backup_import_done">已恢复 %1$d 项配置，改动已下发</string>
+    <string name="backup_import_failed">导入失败，文件内容不是本模块的备份</string>
 </resources>

@@ -354,6 +354,14 @@ internal class FrameworkConnectionRepository(
     fun setRecentsClearOnBoot(enabled: Boolean) =
         updateSettings { it.copy(recentsClearOnBoot = enabled) }
 
+    /**
+     * @author bomo 通用页：用备份里解出的快照整体替换当前配置。
+     *
+     * 复用 [updateSettings]，所以落盘失败会按「连接隔离」处理，
+     * 成功则自动把整份配置推给 Hook 进程 —— 不需要为恢复单独写一条通路。
+     */
+    fun restoreSettings(settings: ModuleSettingsSnapshot) = updateSettings { settings }
+
     /** @author bomo 轻量打开：通知点击开成小窗。 */
     fun setZoomLaunchNotice(enabled: Boolean) =
         updateSettings { it.copy(zoomLaunchNotice = enabled) }

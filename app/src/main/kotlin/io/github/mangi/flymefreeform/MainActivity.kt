@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
                     onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,
                     onNavHandleImmersiveChange = repository::setNavHandleImmersive,
                     onRecentsClearOnBootChange = repository::setRecentsClearOnBoot,
+                    onSettingsRestore = repository::restoreSettings,
                     onZoomLaunchNoticeChange = repository::setZoomLaunchNotice,
                     onZoomLaunchControlCenterChange = repository::setZoomLaunchControlCenter,
                     onZoomLaunchInterAppChange = repository::setZoomLaunchInterApp,
