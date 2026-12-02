@@ -1,0 +1,166 @@
+package io.github.mangi.flymefreeform.config
+
+import io.github.mangi.flymefreeform.config.CascadePlacement.Span
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * @author bomo 小窗叠放错开的全部判定：步长、横向重叠过滤、逐级下挪、越界放弃、生效条件。
+ *
+ * 这些用例守的是「宁可叠着，也不要挪到状态栏里或屏幕外」——所以「算不出来」必须返回 null，
+ * 而不是返回一个看起来差不多的坐标。
+ */
+internal class CascadePlacementTest {
+
+    private val screenTop = 0
+    private val screenBottom = 3000
+
+    private fun span(top: Int, left: Int = 100, width: Int = 1000, height: Int = 900) =
+        Span(left = left, top = top, right = left + width, bottom = top + height)
+
+    @Test
+    fun `步长按高度 12% 计算并夹在 60 到 240 之间`() {
+        assertEquals(CascadePlacement.STEP_MIN_PX, CascadePlacement.step(100))
+        assertEquals(120, CascadePlacement.step(1000))
+        assertEquals(CascadePlacement.STEP_MAX_PX, CascadePlacement.step(4000))
+    }
+
+    @Test
+    fun `头顶正上方有窗就往下挪一个步长`() {
+        val top =
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(span(500)),
+                topMin = screenTop,
+                topMax = screenBottom - 900,
+            )
+        assertEquals(500 + CascadePlacement.step(900), top)
+    }
+
+    @Test
+    fun `连续多个同高的窗会一级一级往下排`() {
+        var top = 500
+        val others = listOf(span(500), span(500 + CascadePlacement.step(900)))
+        top =
+            CascadePlacement.cascadedTop(
+                top = top,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = others,
+                topMin = screenTop,
+                topMax = screenBottom - 900,
+            ) ?: 0
+        assertEquals(500 + CascadePlacement.step(900) * 2, top)
+    }
+
+    @Test
+    fun `横向不重叠的窗不影响纵向位置`() {
+        val far = span(top = 500, left = 2000)
+        assertNull(
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(far),
+                topMin = screenTop,
+                topMax = screenBottom - 900,
+            ),
+        )
+    }
+
+    @Test
+    fun `没有任何窗时不介入`() {
+        assertNull(
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = emptyList(),
+                topMin = screenTop,
+                topMax = screenBottom - 900,
+            ),
+        )
+    }
+
+    @Test
+    fun `挪到放不下就整体放弃`() {
+        // 可用范围只有一格多一点：第二级就已经越界。
+        assertNull(
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(span(500), span(500 + CascadePlacement.step(900))),
+                topMin = screenTop,
+                topMax = 500 + CascadePlacement.step(900),
+            ),
+        )
+    }
+
+    @Test
+    fun `上下限倒挂时不介入`() {
+        assertNull(
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 2000,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(span(500)),
+                topMin = 800,
+                topMax = 600,
+            ),
+        )
+    }
+
+    @Test
+    fun `尺寸取不到时不介入`() {
+        assertNull(
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 0,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(span(500)),
+                topMin = screenTop,
+                topMax = screenBottom,
+            ),
+        )
+    }
+
+    @Test
+    fun `容差内的轻微错位也算冲突`() {
+        val step = CascadePlacement.step(900)
+        val almost = span(500 + step / 2 - 1)
+        val top =
+            CascadePlacement.cascadedTop(
+                top = 500,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(almost),
+                topMin = screenTop,
+                topMax = screenBottom - 900,
+            )
+        assertEquals(500 + step, top)
+    }
+
+    @Test
+    fun `只有上限大于等于二且大类开着才生效`() {
+        assertTrue(CascadePlacement.isActive(categoryEnabled = true, maxWindows = 2))
+        assertTrue(CascadePlacement.isActive(categoryEnabled = true, maxWindows = 4))
+        // 上限 1 等于「一次一个小窗」，错开没有意义；0 是跟随系统，也不猜。
+        assertFalse(CascadePlacement.isActive(categoryEnabled = true, maxWindows = 1))
+        assertFalse(CascadePlacement.isActive(categoryEnabled = true, maxWindows = 0))
+        assertFalse(CascadePlacement.isActive(categoryEnabled = false, maxWindows = 4))
+    }
+}

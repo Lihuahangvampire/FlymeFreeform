@@ -176,7 +176,7 @@
     <string name="coui_gate_off_hint">已关闭：以下设置不生效</string>
     <!-- @author bomo P3-A1 小窗数量与准入 -->
     <string name="zoom_limit_title">同时最多小窗数</string>
-    <string name="zoom_limit_summary">超出上限时由系统按自己的规则收掉多余的窗口。选“跟随系统”则完全不改原厂上限。</string>
+    <string name="zoom_limit_summary">超出上限时由系统按自己的规则收掉多余的窗口；上限 ≥ 2 时新小窗会自动往下错开，不叠成一摞。选“跟随系统”则完全不改原厂上限，也不做错开。</string>
     <string name="zoom_limit_follow_system">跟随系统</string>
     <string name="zoom_limit_count">%1$d 个</string>
     <string name="zoom_allow_any_app_title">解除应用准入限制</string>
