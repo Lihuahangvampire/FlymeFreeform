@@ -23,6 +23,28 @@ internal object SharedSettings {
     /** @author bomo 「更多」面板拖拽几何（宽度/高度百分比 + 水平/垂直偏移 dp），system_server 写入、模块 App 实时读取。 */
     const val KEY_MORE_PANEL_GEOMETRY = "flymefreeform_more_panel_geometry_v1"
 
+    /** @author bomo 通知收纳箱：被我们按掉的横幅（编码见 [NotifBox]）。 */
+    const val KEY_NOTIFICATION_BOX = "flymefreeform_notification_box_v1"
+
+    /** @author bomo 读取通知收纳箱（最新的在前）；未写入或损坏时返回空列表。 */
+    fun readNotificationBox(context: Context): List<NotifBoxEntry> =
+        runCatching {
+            NotifBox.decode(
+                Settings.Global.getString(context.contentResolver, KEY_NOTIFICATION_BOX),
+            )
+        }.getOrDefault(emptyList())
+
+    /** @author bomo 写入通知收纳箱（SystemUI 进程收、清空时也由这一侧执行）。 */
+    fun writeNotificationBox(context: Context, entries: List<NotifBoxEntry>) {
+        runCatching {
+            Settings.Global.putString(
+                context.contentResolver,
+                KEY_NOTIFICATION_BOX,
+                NotifBox.encode(entries),
+            )
+        }
+    }
+
     /** 读取侧边栏工具目录文本；未写入时返回 null。 */
     fun readToolCatalog(context: Context): String? =
         runCatching {

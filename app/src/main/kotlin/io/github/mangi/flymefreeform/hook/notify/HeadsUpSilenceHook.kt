@@ -49,6 +49,16 @@ internal class HeadsUpSilenceHook(
 
     private var silentDecision: Constructor<*>? = null
 
+    /**
+     * @author bomo 通知收纳箱：把「被我们按掉」的横幅记一份，事件型通知事后还能翻回来。
+     * 惰性创建 —— 用户没开屏蔽悬浮通知时，这条路径压根不会被走到。
+     */
+    private val notifBox: NotifBoxRecorder by lazy {
+        NotifBoxRecorder(context) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }
+    }
+
     /** 静音次数与「前几次打日志」的计数：只在桩位首次生效时留痕，避免每条通知刷一行。 */
     private val silencedCount = AtomicInteger()
 
@@ -118,6 +128,12 @@ internal class HeadsUpSilenceHook(
                                 val silent = buildSilentDecision()
                                 if (silent != null) {
                                     noteSilenced(name, entry, result)
+                                    // 只有在真的换成「不弹」之后才收纳：裁决为弹的照常弹，不该进箱。
+                                    val sbn =
+                                        runCatching {
+                                            (OemReflect.callNoArg(entry, "getSbn") as? StatusBarNotification)
+                                        }.getOrNull()
+                                    if (sbn != null) notifBox.record(sbn)
                                     return@intercept silent
                                 }
                             }
@@ -129,6 +145,8 @@ internal class HeadsUpSilenceHook(
             count++
         }
         module.log(Log.INFO, TAG, "HEADS_UP_SILENCE_INSTALLED_n" + count, null)
+        // 收纳箱的清空请求要有一侧接：数据在这一侧，就在这里注册。
+        if (count > 0) notifBox.install()
     }
 
     /**

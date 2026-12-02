@@ -38,6 +38,15 @@ internal object SharedStateProtocol {
      */
     const val ACTION_CONFIG_CHANGED = "io.github.mangi.flymefreeform.action.CONFIG_CHANGED"
 
+    /**
+     * @author bomo 通知收纳箱：App 请 SystemUI 清空。
+     *
+     * 为什么不直接写：收纳箱落在 `Settings.Global`，模块 App 没有 `WRITE_SECURE_SETTINGS`，
+     * 而数据是 SystemUI 进程写的 —— 谁写谁清，最省事也最不容易两边打架。
+     */
+    const val ACTION_NOTIFICATION_BOX_CLEAR =
+        "io.github.mangi.flymefreeform.action.NOTIFICATION_BOX_CLEAR"
+
     /** 配置载荷：[ConfigSnapshotCodec.encode] 产出的文本。 */
     const val EXTRA_CONFIG = "config"
 

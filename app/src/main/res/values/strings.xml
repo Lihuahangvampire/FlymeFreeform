@@ -207,7 +207,7 @@
     <string name="status_scroll_speed_title">滚动速度</string>
     <string name="status_scroll_speed_summary">每秒滚过的像素。字多又着急看时可调快。</string>
     <string name="status_scroll_speed_value">%1$d px/s</string>
-    <string name="notify_pending_summary">气泡通知、内容浮层、即时建议与收纳箱会逐个加进来；现在这一页有状态栏滚动与悬浮通知屏蔽。</string>
+    <string name="notify_pending_summary">内容浮层与收纳箱的「长按收纳」还没做；现在这一页有状态栏滚动、悬浮通知屏蔽、气泡通知、即时建议与通知收纳箱。</string>
     <string name="heads_up_silenced_title">屏蔽悬浮通知</string>
     <string name="heads_up_silenced_summary">新通知不再从屏幕顶部弹出来，照常进通知栏、照常响铃震动。来电横幅保留，避免漏接。</string>
     <string name="bubble_title">气泡通知</string>
@@ -319,4 +319,20 @@
     <string name="pay_wechat_scan_summary">直达微信扫一扫</string>
     <string name="pay_alipay_paycode_summary">直达支付宝付款码</string>
     <string name="pay_alipay_scan_summary">直达支付宝扫一扫</string>
+    <!-- @author bomo 通知域：通知收纳箱（P4-D）。 -->
+    <string name="notif_box_row_title">通知收纳箱</string>
+    <string name="notif_box_row_summary">被我按掉的横幅收在这里；最多 20 条，保留 3 天</string>
+    <string name="notif_box_count_value">%1$d 条</string>
+    <string name="notif_box_title">通知收纳箱</string>
+    <string name="notif_box_refresh_title">刷新</string>
+    <string name="notif_box_refresh_summary">重新读一次；清空是请系统代写的，点这里才看得到结果</string>
+    <string name="notif_box_clear_title">清空</string>
+    <string name="notif_box_clear_summary">只清这份记录，不动系统通知栏里的通知</string>
+    <string name="notif_box_clear_sent">已请系统清空，点「刷新」确认</string>
+    <string name="notif_box_list_title">最近 %1$d 条</string>
+    <string name="notif_box_empty">还没有收进来的通知</string>
+    <string name="notif_box_empty_hint">开了「屏蔽悬浮通知」之后，被按掉的横幅会自动进这里</string>
+    <string name="notif_box_status_title">状态</string>
+    <string name="notif_box_open_done">已打开 %1$s</string>
+    <string name="notif_box_open_failed">%1$s 没有可启动的界面</string>
 </resources>

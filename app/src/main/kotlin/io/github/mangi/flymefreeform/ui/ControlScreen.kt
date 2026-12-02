@@ -193,6 +193,8 @@ internal fun ControlScreen(
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onHeadsUpSilencePackagesChange: (List<String>) -> Unit,
     onNavigateToHeadsUpApps: () -> Unit,
+    /** @author bomo 通知域：通知收纳箱（被按掉的横幅）。 */
+    onNavigateToNotifBox: () -> Unit,
     /** @author bomo 通知域：气泡通知（开关 / 名单 / 停留秒数 / 到点行为）。 */
     onBubbleEnabledChange: (Boolean) -> Unit,
     onBubbleTimeoutSecondsChange: (Int) -> Unit,
@@ -376,58 +378,26 @@ internal fun ControlScreen(
                         }
                     }
 
-                    2 -> {
-                        item(key = "notify_gate") {
-                            CouiSwitchRow(
-                                title = stringResource(R.string.category_notify_title),
-                                summary = stringResource(R.string.category_notify_summary),
-                                checked = state.settings.categoryNotifyEnabled,
-                                enabled = state.canChangeSettings,
-                                onCheckedChange = {
-                                    onCategoryEnabledChange(ModuleCategory.Notify, it)
-                                },
-                            )
-                        }
-                        item(key = "notify_ticker") {
-                            StatusTickerCard(
-                                state = cardState,
-                                onStatusScrollEnabledChange = onStatusScrollEnabledChange,
-                                onStatusScrollRoundsChange = onStatusScrollRoundsChange,
-                                onStatusScrollSpeedChange = onStatusScrollSpeedChange,
-                            )
-                        }
-                        item(key = "notify_headsup") {
-                            HeadsUpSilenceCard(
-                                state = cardState,
-                                onHeadsUpSilencedChange = onHeadsUpSilencedChange,
-                                onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
-                                onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,
-                            )
-                        }
-                        item(key = "notify_bubble") {
-                            BubbleCard(
-                                state = cardState,
-                                onBubbleEnabledChange = onBubbleEnabledChange,
-                                onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
-                                onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
-                                onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
-                                onNavigateToBubbleApps = onNavigateToBubbleApps,
-                            )
-                        }
-                        item(key = "notify_suggestion") {
-                            SuggestionCard(
-                                state = cardState,
-                                onSuggestionEnabledChange = onSuggestionEnabledChange,
-                                onSuggestionChildChange = onSuggestionChildChange,
-                            )
-                        }
-                        item(key = "notify_pending") {
-                            CouiNoteCard(
-                                title = stringResource(R.string.coui_page_pending_title),
-                                summary = stringResource(R.string.notify_pending_summary),
-                            )
-                        }
-                    }
+                    2 ->
+                        notifyTab(
+                            state = state,
+                            cardState = cardState,
+                            onCategoryEnabledChange = onCategoryEnabledChange,
+                            onStatusScrollEnabledChange = onStatusScrollEnabledChange,
+                            onStatusScrollRoundsChange = onStatusScrollRoundsChange,
+                            onStatusScrollSpeedChange = onStatusScrollSpeedChange,
+                            onHeadsUpSilencedChange = onHeadsUpSilencedChange,
+                            onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
+                            onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,
+                            onNavigateToNotifBox = onNavigateToNotifBox,
+                            onBubbleEnabledChange = onBubbleEnabledChange,
+                            onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
+                            onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
+                            onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
+                            onNavigateToBubbleApps = onNavigateToBubbleApps,
+                            onSuggestionEnabledChange = onSuggestionEnabledChange,
+                            onSuggestionChildChange = onSuggestionChildChange,
+                        )
 
                     3 -> {
                         item(key = "system_gate") {

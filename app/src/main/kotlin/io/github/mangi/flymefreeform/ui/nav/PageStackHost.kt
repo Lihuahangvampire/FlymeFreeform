@@ -35,6 +35,9 @@ internal enum class AppPage {
 
     /** @author bomo 通用页：日志中心。 */
     LogCenter,
+
+    /** @author bomo 通知域：通知收纳箱（被按掉的横幅）。 */
+    NotifBox,
 }
 
 @Composable

@@ -2,6 +2,18 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0-p4.4
+
+**通知域：通知收纳箱**（`docs/p4d-notif-box.md`）
+
+- 被「屏蔽悬浮通知」按掉的横幅自动进箱：最新在前、同包同标题只留一条、最多 20 条、保留 3 天；
+- 箱子落在 `Settings.Global`（`flymefreeform_notification_box_v1`），SystemUI 写、模块 App 读；
+- 清空由 App 发广播、SystemUI 代写 —— App 没有 `WRITE_SECURE_SETTINGS`；
+- 只记我们亲手按掉的那几条，不掺系统免打扰，也不镜像通知栏；
+- 顺带把通知域卡片从 `ControlScreen` 抽到 `ui/NotifyTab.kt`（该文件 832 → 802 行，回到基线以内）。
+
+> 真机验证：本轮装机后设备失去 root（KernelSU 显示「未安装」、无 `su`、`lspd` 未运行），
+> 收纳箱与「SystemUI 侧钩子是否真的装进去」都还没在真机上走通，恢复 root 后补验。
 ## 0.3.0-p4.3
 
 **系统域：软重启**（`docs/p4c-soft-reboot.md`）

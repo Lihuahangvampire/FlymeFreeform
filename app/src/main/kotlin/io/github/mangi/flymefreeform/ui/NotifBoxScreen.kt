@@ -1,0 +1,189 @@
+package io.github.mangi.flymefreeform.ui
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
+import io.github.mangi.flymefreeform.config.NotifBox
+import io.github.mangi.flymefreeform.config.NotifBoxEntry
+import io.github.mangi.flymefreeform.config.SharedSettings
+import io.github.mangi.flymefreeform.config.SharedStateProtocol
+import io.github.mangi.flymefreeform.ui.coui.CouiArrow
+import io.github.mangi.flymefreeform.ui.coui.CouiIcon
+import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiSection
+import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.theme.COUITheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** 收纳箱里一行的图标：不给每个应用取图标，统一用收件箱，省得为一张缩略图去查包。 */
+private val BOX_ICON = Icons.Rounded.Inbox
+
+/**
+ * @author bomo 通知域：通知收纳箱入口（P4-D）。
+ *
+ * 入口只报条数，「有没有东西」一眼就知道；真正的列表在二级页里。
+ */
+@Composable
+internal fun NotifBoxCard(onNavigateToNotifBox: () -> Unit) {
+    val context = LocalContext.current
+    val count = remember { SharedSettings.readNotificationBox(context).size }
+    CouiRowGroup {
+        item {
+            CouiArrow(
+                icon = BOX_ICON,
+                title = stringResource(R.string.notif_box_row_title),
+                summary = stringResource(R.string.notif_box_row_summary),
+                valueText = stringResource(R.string.notif_box_count_value, count),
+                onClick = onNavigateToNotifBox,
+            )
+        }
+    }
+}
+
+/**
+ * @author bomo 通知收纳箱（二级页）。
+ *
+ * 只读我们自己的那份 `Settings.Global` 值，不碰系统通知库：列表里能做的只有「点开应用」。
+ * 清空要请 SystemUI 代写（模块 App 没有 `WRITE_SECURE_SETTINGS`），所以点完是异步的，
+ * 用一次刷新收口。
+ */
+@Composable
+internal fun NotifBoxScreen(
+    apps: List<InstalledLauncherApp>,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    var revision by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val entries = remember(revision) { SharedSettings.readNotificationBox(context) }
+    val labels = remember(apps) { apps.associate { it.component.packageName to it.label } }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier.padding(top = 8.dp, start = 8.dp).size(48.dp).clip(CircleShape)
+                    .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            CouiIcon(icon = Icons.AutoMirrored.Rounded.ArrowBack)
+        }
+        CouiSection(title = stringResource(R.string.notif_box_title)) {
+            CardListGroup {
+                item {
+                    CouiArrow(
+                        icon = Icons.Rounded.Refresh,
+                        title = stringResource(R.string.notif_box_refresh_title),
+                        summary = stringResource(R.string.notif_box_refresh_summary),
+                        valueText = stringResource(R.string.notif_box_count_value, entries.size),
+                        onClick = {
+                            revision++
+                            status = null
+                        },
+                    )
+                }
+                item {
+                    CouiArrow(
+                        icon = Icons.Rounded.DeleteOutline,
+                        title = stringResource(R.string.notif_box_clear_title),
+                        summary = stringResource(R.string.notif_box_clear_summary),
+                        onClick = {
+                            context.sendBroadcast(
+                                Intent(SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR),
+                            )
+                            status = context.getString(R.string.notif_box_clear_sent)
+                        },
+                    )
+                }
+            }
+        }
+        CouiSection(title = stringResource(R.string.notif_box_list_title, NotifBox.MAX_ENTRIES)) {
+            if (entries.isEmpty()) {
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.notif_box_empty),
+                        color = COUITheme.colorScheme.labelSecondary,
+                    )
+                    Text(
+                        text = stringResource(R.string.notif_box_empty_hint),
+                        color = COUITheme.colorScheme.labelSecondary,
+                        fontSize = 11.sp,
+                    )
+                }
+            } else {
+                CardListGroup {
+                    entries.forEach { entry ->
+                        item(key = entry.timeMs.toString() + entry.pkg + entry.title) {
+                            CouiArrow(
+                                icon = BOX_ICON,
+                                title = entry.title.ifBlank { entry.pkg },
+                                summary = entrySummary(entry, labels[entry.pkg]),
+                                valueText = formatBoxTime(entry.timeMs),
+                                onClick = { status = openApp(context, entry.pkg) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        status?.let { text ->
+            CouiSection(title = stringResource(R.string.notif_box_status_title)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(text = text, color = COUITheme.colorScheme.labelSecondary)
+                }
+            }
+        }
+    }
+}
+
+/** 一行说明：正文优先，没有正文就退回应用名（查不到就退回包名）——总不能一行空着。 */
+private fun entrySummary(entry: NotifBoxEntry, label: String?): String =
+    entry.text.ifBlank { label ?: entry.pkg }
+
+private fun formatBoxTime(timeMs: Long): String =
+    SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(timeMs))
+
+/** 点一行 → 拉起应用；拉不起来就把包名写进状态区，不弹 Toast。 */
+private fun openApp(context: Context, pkg: String): String {
+    val intent =
+        context.packageManager.getLaunchIntentForPackage(pkg)
+            ?: return context.getString(R.string.notif_box_open_failed, pkg)
+    return runCatching {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.getString(R.string.notif_box_open_done, pkg)
+    }.getOrElse { context.getString(R.string.notif_box_open_failed, pkg) }
+}
