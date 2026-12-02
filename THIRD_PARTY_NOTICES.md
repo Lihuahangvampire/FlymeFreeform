@@ -7,7 +7,7 @@
 
 | 项目 | 版本 / 提交 | 许可 | 使用方式 |
 | --- | --- | --- | --- |
-| Hoerire/Free | 4.1.5 (`af5de23`) | GPL-3.0 | 输入链路架构参考：system_server 内 gesture monitor + `pilferPointers`、`SystemGesturesPointerEventListener` 抑制思路、ColorOS 17 上 SPY 窗口失效的实测结论。本项目对应实现为 `SystemServerGestureMonitor.kt`、`SystemGestureSuppressor.kt`、`CornerSuppressionProbe.kt`，按本仓库分层与命名重写；热区门禁改由协调器统一提供。 |
+| Hoerire/Free | 4.1.5 (`af5de23`) | GPL-3.0 | 输入链路架构参考：system_server 内 gesture monitor + `pilferPointers`、`SystemGesturesPointerEventListener` 抑制思路、ColorOS 17 上 SPY 窗口失效的实测结论。本项目对应实现为 `SystemServerGestureMonitor.kt`、`SystemGestureSuppressor.kt`、`CornerSuppressionProbe.kt`，按本仓库分层与命名重写；热区门禁改由协调器统一提供。**另有一处整文件移植**：`hook/notify/suggest/ClipboardClassifier.kt`（剪贴板 7 类识别与域名→包名映射表）按其 `bubble/ClipboardClassifier.kt` 移植，仅改包名并补注释，文件头已注明来源与许可。 |
 | Hexue3/oupao-window | 4.5.3x (`70b04f8`) | GPL-3.0 | 仅作行为参考（反编译产物，不复制代码）；差异功能按本架构重写，见 `docs/refactor-integration-plan.md`。 |
 | suqi8/coui | 2.1.0 | Apache-2.0 | Maven 依赖：`coui-ui` / `coui-preference` / `coui-icons` / `coui-blur` / `coui-navigation3-ui`。 |
 | Markus-Q/ColorOS-17-Jetpack-Compose | 仓库主干 | 见仓库 | 仅作 ColorOS 17 视觉标定参考，不引入代码。 |
