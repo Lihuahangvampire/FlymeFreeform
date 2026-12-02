@@ -420,6 +420,25 @@ class ModuleSettingsSnapshotTest {
         assertTrue(restored.suggestionActive)
     }
 
+    /** @author bomo 系统域：重启清空最近任务默认关，受系统大类总闸约束。 */
+    @Test
+    fun recentsClearOnBootDefaultsOffAndFollowsCategoryGate() {
+        assertFalse(ModuleSettingsSnapshot().recentsClearOnBoot)
+        assertFalse(ModuleSettingsSnapshot().recentsClearOnBootActive)
+
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(categorySystemEnabled = true, recentsClearOnBoot = true)
+            .writeTo(preferences.edit())
+            .commit()
+        val restored = ModuleSettingsSnapshot.readFrom(preferences)
+        assertTrue(restored.recentsClearOnBoot)
+        assertTrue(restored.recentsClearOnBootActive)
+        assertFalse(
+            "系统大类总闸关闭必须整体失效",
+            restored.copy(categorySystemEnabled = false).recentsClearOnBootActive,
+        )
+    }
+
     /** @author bomo 即时建议的三级门禁：大类总闸关 / 建议总闸关时任何一类都不许冒。 */
     @Test
     fun suggestionRequiresCategoryAndMasterSwitch() {

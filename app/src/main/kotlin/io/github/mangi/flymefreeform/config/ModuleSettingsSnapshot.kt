@@ -76,6 +76,9 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条，inset 不动）。 */
     val navHandleImmersive: Boolean = ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
 
+    /** @author bomo 重启后清空最近任务（开机解锁后一次性清掉多任务列表）。 */
+    val recentsClearOnBoot: Boolean = ModulePreferences.DEFAULT_SYSTEM_RECENTS_CLEAR_BOOT,
+
     /** @author bomo 轻量打开：通知点击 / 控制中心磁贴 / 应用间跳转。 */
     val zoomLaunchNotice: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_NOTICE,
     val zoomLaunchControlCenter: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER,
@@ -156,6 +159,10 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 横条沉浸是否生效（受系统大类总闸约束）。 */
     val navHandleImmersiveActive: Boolean
         get() = categorySystemEnabled && navHandleImmersive
+
+    /** @author bomo 重启清空最近任务是否生效（受系统大类总闸约束）。 */
+    val recentsClearOnBootActive: Boolean
+        get() = categorySystemEnabled && recentsClearOnBoot
 
     /** @author bomo 屏蔽悬浮通知是否生效（受通知大类总闸约束）。 */
     val headsUpSilencedActive: Boolean
@@ -295,6 +302,7 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP, zoomAllowAnyApp)
             .putBoolean(ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN, edgeDragFullScreen)
             .putBoolean(ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE, navHandleImmersive)
+            .putBoolean(ModulePreferences.KEY_SYSTEM_RECENTS_CLEAR_BOOT, recentsClearOnBoot)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE, zoomLaunchNotice)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_CONTROL_CENTER, zoomLaunchControlCenter)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP, zoomLaunchInterApp)
@@ -641,6 +649,11 @@ internal data class ModuleSettingsSnapshot(
                     ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE,
                     ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
                 )
+            val recentsClearOnBoot =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_SYSTEM_RECENTS_CLEAR_BOOT,
+                    ModulePreferences.DEFAULT_SYSTEM_RECENTS_CLEAR_BOOT,
+                )
             val zoomLaunchNotice =
                 preferences.getBoolean(
                     ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE,
@@ -737,6 +750,7 @@ internal data class ModuleSettingsSnapshot(
                 zoomAllowAnyApp = zoomAllowAnyApp,
                 edgeDragFullScreen = edgeDragFullScreen,
                 navHandleImmersive = navHandleImmersive,
+                recentsClearOnBoot = recentsClearOnBoot,
                 zoomLaunchNotice = zoomLaunchNotice,
                 zoomLaunchControlCenter = zoomLaunchControlCenter,
                 zoomLaunchInterApp = zoomLaunchInterApp,

@@ -4,6 +4,7 @@ import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.hook.notify.suggest.ClipboardSuggestionHook
+import io.github.mangi.flymefreeform.hook.recents.RecentsBootClear
 import io.github.mangi.flymefreeform.hook.launch.ActivityStarterZoomInjector
 import io.github.mangi.flymefreeform.hook.zoom.AutoDockHook
 import io.github.mangi.flymefreeform.hook.zoom.EdgeDragFullScreenHook
@@ -62,6 +63,10 @@ internal class SystemServerHookInstaller(
         ClipboardSuggestionHook(module, configuration) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)
         }.install(classLoader)
+        // @author bomo 重启后清空最近任务：开机解锁后自己跑一次，不等桌面来清。
+        RecentsBootClear(configuration) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }.schedule(classLoader)
         try {
             val controllerClass = classLoader.loadClass(FLEXIBLE_TASK_CONTROLLER_CLASS)
             val systemReady = controllerClass.getDeclaredMethod("systemReady", Boolean::class.javaPrimitiveType)

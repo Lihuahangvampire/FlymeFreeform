@@ -336,6 +336,10 @@ internal object ModulePreferences {
     /** @author bomo 横条沉浸默认关：系统自带「隐藏手势指示条」已能满足多数人。 */
     const val DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE = false
 
+    /** @author bomo 重启后清空最近任务：默认关，这是「一次性抹掉用户历史」的动作。 */
+    const val KEY_SYSTEM_RECENTS_CLEAR_BOOT = "system_recents_clear_boot_v1"
+    const val DEFAULT_SYSTEM_RECENTS_CLEAR_BOOT = false
+
     /** @author bomo 轻量打开三个场景默认全关，交用户逐项打开。 */
     const val DEFAULT_ZOOM_LAUNCH_NOTICE = false
     const val DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER = false

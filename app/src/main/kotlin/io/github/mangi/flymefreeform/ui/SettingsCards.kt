@@ -793,6 +793,31 @@ internal fun SystemChromeCard(
     }
 }
 
+/**
+ * @author bomo 系统域：多任务与桌面。
+ *
+ * 目前只有「重启后清空最近任务」一项；后续的多任务隐藏（小窗/迷你窗粒度）也会落在这张卡里，
+ * 所以卡名用的是「多任务」，不是「重启清空」。
+ */
+@Composable
+internal fun SystemRecentsCard(
+    state: FrameworkConnectionState,
+    onRecentsClearOnBootChange: (Boolean) -> Unit,
+) {
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.History,
+                title = stringResource(R.string.recents_clear_boot_title),
+                summary = stringResource(R.string.recents_clear_boot_summary),
+                checked = state.settings.recentsClearOnBoot,
+                onCheckedChange = onRecentsClearOnBootChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun WindowInteractionCard(
     state: FrameworkConnectionState,

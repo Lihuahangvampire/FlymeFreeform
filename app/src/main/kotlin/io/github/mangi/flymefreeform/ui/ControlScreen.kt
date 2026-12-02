@@ -153,6 +153,8 @@ internal fun ControlScreen(
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     onNavHandleImmersiveChange: (Boolean) -> Unit,
+    /** @author bomo 系统域：重启后清空最近任务。 */
+    onRecentsClearOnBootChange: (Boolean) -> Unit,
     /** @author bomo 轻量打开：通知 / 控制中心 / 应用间跳转。 */
     onZoomLaunchNoticeChange: (Boolean) -> Unit,
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
@@ -423,6 +425,12 @@ internal fun ControlScreen(
                             SystemChromeCard(
                                 state = cardState,
                                 onNavHandleImmersiveChange = onNavHandleImmersiveChange,
+                            )
+                        }
+                        item(key = "system_recents") {
+                            SystemRecentsCard(
+                                state = cardState,
+                                onRecentsClearOnBootChange = onRecentsClearOnBootChange,
                             )
                         }
                         item(key = "system_pending") {

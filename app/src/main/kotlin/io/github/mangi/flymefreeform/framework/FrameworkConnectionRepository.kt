@@ -350,6 +350,10 @@ internal class FrameworkConnectionRepository(
     fun setNavHandleImmersive(enabled: Boolean) =
         updateSettings { it.copy(navHandleImmersive = enabled) }
 
+    /** @author bomo 系统域：重启后清空最近任务。 */
+    fun setRecentsClearOnBoot(enabled: Boolean) =
+        updateSettings { it.copy(recentsClearOnBoot = enabled) }
+
     /** @author bomo 轻量打开：通知点击开成小窗。 */
     fun setZoomLaunchNotice(enabled: Boolean) =
         updateSettings { it.copy(zoomLaunchNotice = enabled) }

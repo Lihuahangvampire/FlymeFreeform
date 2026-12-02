@@ -237,4 +237,6 @@
     <string name="suggestion_install_summary">装好后直接给一个打开入口，省得回桌面翻</string>
     <string name="suggestion_clipboard_title">复制了内容</string>
     <string name="suggestion_clipboard_summary">复制电话 / 链接 / 快递单号 / 地址 / 坐标时给对应动作</string>
+    <string name="recents_clear_boot_title">重启后清空最近任务</string>
+    <string name="recents_clear_boot_summary">开机解锁后把多任务列表清空一次。只从列表移除，不杀进程；正在前台或小窗里的应用不受影响</string>
 </resources>
