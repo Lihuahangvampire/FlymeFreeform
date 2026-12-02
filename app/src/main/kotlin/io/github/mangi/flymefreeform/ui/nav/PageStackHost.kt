@@ -29,6 +29,9 @@ internal enum class AppPage {
 
     /** @author bomo 通知域：冒气泡的应用名单。 */
     BubbleApps,
+
+    /** @author bomo 系统域：内容拖拽白名单。 */
+    DragUnlockApps,
 }
 
 @Composable

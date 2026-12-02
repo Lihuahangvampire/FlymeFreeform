@@ -439,6 +439,41 @@ class ModuleSettingsSnapshotTest {
         )
     }
 
+    /** @author bomo 系统域：内容拖拽白名单要「开关 + 非空名单 + 大类总闸」三者同时成立。 */
+    @Test
+    fun dragUnlockRequiresSwitchListAndCategoryGate() {
+        assertFalse(ModuleSettingsSnapshot().dragUnlockActive)
+        assertFalse(
+            "开关打开但名单为空时不算生效",
+            ModuleSettingsSnapshot(
+                categorySystemEnabled = true,
+                dragUnlockEnabled = true,
+            ).dragUnlockActive,
+        )
+        assertFalse(
+            "只勾名单不开开关不算生效",
+            ModuleSettingsSnapshot(
+                categorySystemEnabled = true,
+                dragUnlockPackages = listOf("com.tencent.mm"),
+            ).dragUnlockActive,
+        )
+        assertTrue(
+            ModuleSettingsSnapshot(
+                categorySystemEnabled = true,
+                dragUnlockEnabled = true,
+                dragUnlockPackages = listOf("com.tencent.mm"),
+            ).dragUnlockActive,
+        )
+        assertFalse(
+            "系统大类总闸关闭必须整体失效",
+            ModuleSettingsSnapshot(
+                categorySystemEnabled = false,
+                dragUnlockEnabled = true,
+                dragUnlockPackages = listOf("com.tencent.mm"),
+            ).dragUnlockActive,
+        )
+    }
+
     /** @author bomo 即时建议的三级门禁：大类总闸关 / 建议总闸关时任何一类都不许冒。 */
     @Test
     fun suggestionRequiresCategoryAndMasterSwitch() {

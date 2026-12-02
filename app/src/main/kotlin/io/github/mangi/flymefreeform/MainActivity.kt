@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
                     onNavHandleImmersiveChange = repository::setNavHandleImmersive,
                     onRecentsClearOnBootChange = repository::setRecentsClearOnBoot,
                     onSettingsRestore = repository::restoreSettings,
+                    onDragUnlockEnabledChange = repository::setDragUnlockEnabled,
+                    onDragUnlockPackagesChange = repository::setDragUnlockPackages,
                     onZoomLaunchNoticeChange = repository::setZoomLaunchNotice,
                     onZoomLaunchControlCenterChange = repository::setZoomLaunchControlCenter,
                     onZoomLaunchInterAppChange = repository::setZoomLaunchInterApp,

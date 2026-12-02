@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.hook
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.hook.drag.DragUnlockHook
 import io.github.mangi.flymefreeform.hook.notify.suggest.ClipboardSuggestionHook
 import io.github.mangi.flymefreeform.hook.recents.RecentsBootClear
 import io.github.mangi.flymefreeform.hook.launch.ActivityStarterZoomInjector
@@ -63,6 +64,8 @@ internal class SystemServerHookInstaller(
         ClipboardSuggestionHook(module, configuration) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)
         }.install(classLoader)
+        // @author bomo 内容拖拽白名单：只给名单内应用补拖拽配置，游戏模式不接管。
+        DragUnlockHook(module, configuration, environment).install(classLoader)
         // @author bomo 重启后清空最近任务：开机解锁后自己跑一次，不等桌面来清。
         RecentsBootClear(configuration) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)

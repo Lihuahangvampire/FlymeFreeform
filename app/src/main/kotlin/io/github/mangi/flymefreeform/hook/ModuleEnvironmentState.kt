@@ -118,6 +118,9 @@ internal class ModuleEnvironmentState(
         keyguard = null
     }
 
+    /** @author bomo 游戏模式是否开启（内容拖拽在游戏里一律不接管，见 DragUnlockHook）。 */
+    fun inGameMode(): Boolean = gameModeActive
+
     fun isModuleAllowed(): Boolean {
         val settings = configuration.snapshot
         return monitoring && displayAvailable && configuration.isAvailable && settings.enabled &&

@@ -118,6 +118,9 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 自动贴边的应用名单（包名）。 */
     val autoDockPackages: List<String> = emptyList(),
 
+    /** @author bomo 内容拖拽白名单（系统域）：开关 + 名单。 */
+    val dragUnlockEnabled: Boolean = ModulePreferences.DEFAULT_DRAG_UNLOCK_ENABLED,
+    val dragUnlockPackages: List<String> = emptyList(),
     /** @author bomo 气泡通知（通知域）：开关、白名单、停留秒数、到点三态、内容浮层。 */
     val bubbleEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_ENABLED,
     val bubblePackages: List<String> = emptyList(),
@@ -194,6 +197,9 @@ internal data class ModuleSettingsSnapshot(
     val autoDockActive: Boolean
         get() = categoryZoomEnabled && autoDockEnabled && autoDockPackages.isNotEmpty()
 
+    /** @author bomo 内容拖拽白名单是否生效（受系统大类总闸约束；名单为空视为关闭）。 */
+    val dragUnlockActive: Boolean
+        get() = categorySystemEnabled && dragUnlockEnabled && dragUnlockPackages.isNotEmpty()
     /**
      * @author bomo 气泡是否生效（受通知大类总闸约束；名单为空视为关闭）。
      *
@@ -336,7 +342,11 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE, miniLongPressMute)
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE, miniLongPressPause)
             .putBoolean(ModulePreferences.KEY_AUTO_DOCK_ENABLED, autoDockEnabled)
+            .putBoolean(ModulePreferences.KEY_DRAG_UNLOCK_ENABLED, dragUnlockEnabled)
             .putString(
+                ModulePreferences.KEY_DRAG_UNLOCK_PACKAGES,
+                dragUnlockPackages.joinToString(SEPARATOR),
+            )            .putString(
                 ModulePreferences.KEY_AUTO_DOCK_PACKAGES,
                 autoDockPackages.joinToString(SEPARATOR),
             )
@@ -813,12 +823,22 @@ internal data class ModuleSettingsSnapshot(
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .distinct(),
+                dragUnlockEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_DRAG_UNLOCK_ENABLED,
+                        ModulePreferences.DEFAULT_DRAG_UNLOCK_ENABLED,
+                    ),
+                dragUnlockPackages =
+                    (preferences.getString(ModulePreferences.KEY_DRAG_UNLOCK_PACKAGES, "") ?: "")
+                        .split(SEPARATOR)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct(),
                 bubbleEnabled =
                     preferences.getBoolean(
                         ModulePreferences.KEY_BUBBLE_ENABLED,
                         ModulePreferences.DEFAULT_BUBBLE_ENABLED,
-                    ),
-                bubblePackages =
+                    ),                bubblePackages =
                     (preferences.getString(ModulePreferences.KEY_BUBBLE_PACKAGES, "") ?: "")
                         .split(SEPARATOR)
                         .map { it.trim() }

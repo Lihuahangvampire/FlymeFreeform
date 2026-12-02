@@ -158,6 +158,9 @@ internal fun ControlScreen(
     onRecentsClearOnBootChange: (Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
+    /** @author bomo 系统域：内容拖拽白名单（开关 + 名单页）。 */
+    onDragUnlockEnabledChange: (Boolean) -> Unit,
+    onNavigateToDragUnlockApps: () -> Unit,
     /** @author bomo 轻量打开：通知 / 控制中心 / 应用间跳转。 */
     onZoomLaunchNoticeChange: (Boolean) -> Unit,
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
@@ -428,6 +431,13 @@ internal fun ControlScreen(
                             SystemChromeCard(
                                 state = cardState,
                                 onNavHandleImmersiveChange = onNavHandleImmersiveChange,
+                            )
+                        }
+                        item(key = "system_drag") {
+                            SystemDragCard(
+                                state = cardState,
+                                onDragUnlockEnabledChange = onDragUnlockEnabledChange,
+                                onNavigateToDragUnlockApps = onNavigateToDragUnlockApps,
                             )
                         }
                         item(key = "system_recents") {

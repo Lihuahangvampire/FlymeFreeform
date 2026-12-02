@@ -769,56 +769,6 @@ internal fun SuggestionCard(
     }
 }
 
-/**
- * @author bomo 系统外观（P3-A2）：横条沉浸。
- *
- * 与系统自带的「隐藏手势指示条」不是一回事 —— 那个连 inset 一起撤，应用会重新布局下沉；
- * 这里只让横条空闲时不绘制，碰到底部才出现，布局从头到尾不动。
- */
-@Composable
-internal fun SystemChromeCard(
-    state: FrameworkConnectionState,
-    onNavHandleImmersiveChange: (Boolean) -> Unit,
-) {
-    CouiRowGroup {
-        item {
-            CouiSwitch(
-                icon = Icons.Rounded.VisibilityOff,
-                title = stringResource(R.string.nav_handle_immersive_title),
-                summary = stringResource(R.string.nav_handle_immersive_summary),
-                checked = state.settings.navHandleImmersive,
-                onCheckedChange = onNavHandleImmersiveChange,
-                enabled = state.canChangeSettings,
-            )
-        }
-    }
-}
-
-/**
- * @author bomo 系统域：多任务与桌面。
- *
- * 目前只有「重启后清空最近任务」一项；后续的多任务隐藏（小窗/迷你窗粒度）也会落在这张卡里，
- * 所以卡名用的是「多任务」，不是「重启清空」。
- */
-@Composable
-internal fun SystemRecentsCard(
-    state: FrameworkConnectionState,
-    onRecentsClearOnBootChange: (Boolean) -> Unit,
-) {
-    CouiRowGroup {
-        item {
-            CouiSwitch(
-                icon = Icons.Rounded.History,
-                title = stringResource(R.string.recents_clear_boot_title),
-                summary = stringResource(R.string.recents_clear_boot_summary),
-                checked = state.settings.recentsClearOnBoot,
-                onCheckedChange = onRecentsClearOnBootChange,
-                enabled = state.canChangeSettings,
-            )
-        }
-    }
-}
-
 @Composable
 internal fun WindowInteractionCard(
     state: FrameworkConnectionState,

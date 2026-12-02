@@ -248,4 +248,11 @@
     <string name="backup_export_failed">导出失败，没能写入这个位置</string>
     <string name="backup_import_done">已恢复 %1$d 项配置，改动已下发</string>
     <string name="backup_import_failed">导入失败，文件内容不是本模块的备份</string>
+    <string name="drag_unlock_title">内容拖拽</string>
+    <string name="drag_unlock_summary">长按文字或图片，直接拖到侧边或另一个应用。只对下面名单里的应用生效；游戏模式下不接管</string>
+    <string name="drag_unlock_apps_row">参与的应用</string>
+    <string name="drag_unlock_apps_row_summary">只有这些应用的长按拖拽会被放开，系统应用与桌面已排除</string>
+    <string name="drag_unlock_apps_title">内容拖拽</string>
+    <string name="drag_unlock_apps_empty">未选择</string>
+    <string name="drag_unlock_apps_value">已选 %1$d 个</string>
 </resources>

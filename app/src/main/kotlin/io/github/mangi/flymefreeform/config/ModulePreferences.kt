@@ -340,6 +340,15 @@ internal object ModulePreferences {
     const val KEY_SYSTEM_RECENTS_CLEAR_BOOT = "system_recents_clear_boot_v1"
     const val DEFAULT_SYSTEM_RECENTS_CLEAR_BOOT = false
 
+    /**
+     * @author bomo 内容拖拽白名单（系统域）：解除「内容传送门」长按拖拽的准入限制。
+     *
+     * 只对名单内的应用补配置：全局补会随 ContentProvider 数量放大 binder 载荷，
+     * 部分应用在 bind 阶段直接崩，所以精确到应用。
+     */
+    const val KEY_DRAG_UNLOCK_ENABLED = "drag_unlock_enabled_v1"
+    const val KEY_DRAG_UNLOCK_PACKAGES = "drag_unlock_packages_v1"
+    const val DEFAULT_DRAG_UNLOCK_ENABLED = false
     /** @author bomo 轻量打开三个场景默认全关，交用户逐项打开。 */
     const val DEFAULT_ZOOM_LAUNCH_NOTICE = false
     const val DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER = false

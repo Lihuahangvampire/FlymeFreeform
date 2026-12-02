@@ -354,6 +354,14 @@ internal class FrameworkConnectionRepository(
     fun setRecentsClearOnBoot(enabled: Boolean) =
         updateSettings { it.copy(recentsClearOnBoot = enabled) }
 
+    /** @author bomo 系统域：内容拖拽白名单开关。 */
+    fun setDragUnlockEnabled(enabled: Boolean) =
+        updateSettings { it.copy(dragUnlockEnabled = enabled) }
+
+    /** @author bomo 系统域：内容拖拽白名单。 */
+    fun setDragUnlockPackages(packages: List<String>) =
+        updateSettings { it.copy(dragUnlockPackages = packages.distinct()) }
+
     /**
      * @author bomo 通用页：用备份里解出的快照整体替换当前配置。
      *

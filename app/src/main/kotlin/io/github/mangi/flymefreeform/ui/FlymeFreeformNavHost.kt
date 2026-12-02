@@ -71,6 +71,9 @@ internal fun FlymeFreeformNavHost(
     onRecentsClearOnBootChange: (Boolean) -> Unit,
     /** @author bomo 通用页：导入配置备份（整份快照替换）。 */
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
+    /** @author bomo 系统域：内容拖拽白名单。 */
+    onDragUnlockEnabledChange: (Boolean) -> Unit,
+    onDragUnlockPackagesChange: (List<String>) -> Unit,
     /** @author bomo 轻量打开：通知 / 控制中心 / 应用间跳转。 */
     onZoomLaunchNoticeChange: (Boolean) -> Unit,
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
@@ -115,6 +118,7 @@ internal fun FlymeFreeformNavHost(
     val navigateToPinnedApps: () -> Unit = { page = AppPage.PinnedApps }
     val navigateToAutoDockApps: () -> Unit = { page = AppPage.AutoDockApps }
     val navigateToHeadsUpApps: () -> Unit = { page = AppPage.HeadsUpApps }
+    val navigateToDragUnlockApps: () -> Unit = { page = AppPage.DragUnlockApps }
     val navigateToBubbleApps: () -> Unit = { page = AppPage.BubbleApps }
     val popBackStack: () -> Unit = { page = AppPage.Settings }
 
@@ -152,6 +156,8 @@ internal fun FlymeFreeformNavHost(
                         onNavHandleImmersiveChange = onNavHandleImmersiveChange,
                         onRecentsClearOnBootChange = onRecentsClearOnBootChange,
                         onSettingsRestore = onSettingsRestore,
+                        onDragUnlockEnabledChange = onDragUnlockEnabledChange,
+                        onNavigateToDragUnlockApps = navigateToDragUnlockApps,
                         onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
                         onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
                         onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,
@@ -196,6 +202,13 @@ internal fun FlymeFreeformNavHost(
                     apps = apps,
                     onBack = popBackStack,
                     onAutoDockPackagesChange = onAutoDockPackagesChange,
+                )
+            AppPage.DragUnlockApps ->
+                DragUnlockAppsScreen(
+                    state = state,
+                    apps = apps,
+                    onBack = popBackStack,
+                    onDragUnlockPackagesChange = onDragUnlockPackagesChange,
                 )
             AppPage.HeadsUpApps ->
                 HeadsUpAppsScreen(
