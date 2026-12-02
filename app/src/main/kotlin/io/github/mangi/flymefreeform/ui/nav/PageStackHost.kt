@@ -26,6 +26,9 @@ internal enum class AppPage {
 
     /** @author bomo 通知域：只屏蔽横幅的应用名单。 */
     HeadsUpApps,
+
+    /** @author bomo 通知域：冒气泡的应用名单。 */
+    BubbleApps,
 }
 
 @Composable

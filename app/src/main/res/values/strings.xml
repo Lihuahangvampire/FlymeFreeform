@@ -210,4 +210,18 @@
     <string name="notify_pending_summary">气泡通知、内容浮层、即时建议与收纳箱会逐个加进来；现在这一页有状态栏滚动与悬浮通知屏蔽。</string>
     <string name="heads_up_silenced_title">屏蔽悬浮通知</string>
     <string name="heads_up_silenced_summary">新通知不再从屏幕顶部弹出来，照常进通知栏、照常响铃震动。来电横幅保留，避免漏接。</string>
+    <string name="bubble_title">气泡通知</string>
+    <string name="bubble_summary">勾选的应用来通知时，屏幕边上浮出一颗图标气泡，不打断当前操作。点它等于点那条通知，往外甩等于收起。</string>
+    <string name="bubble_apps_row">在哪些应用上出现</string>
+    <string name="bubble_apps_row_summary">只对勾选的应用冒气泡；未选择时整个功能不生效</string>
+    <string name="bubble_apps_title">选择应用</string>
+    <string name="bubble_apps_subtitle">勾选后，这些应用来通知会在屏幕边上浮出气泡</string>
+    <string name="bubble_timeout_title">停留时长</string>
+    <string name="bubble_timeout_summary">到点不再抢注意力；「不自动处理」时一直留到你点掉或甩掉</string>
+    <string name="bubble_timeout_value">%1$d 秒</string>
+    <string name="bubble_timeout_never">不自动处理</string>
+    <string name="bubble_timeout_action_title">到点行为</string>
+    <string name="bubble_timeout_action_summary">变暗保留：还在原地，只是不显眼；直接收起：从屏幕上消失</string>
+    <string name="bubble_timeout_action_dim">变暗保留</string>
+    <string name="bubble_timeout_action_dismiss">直接收起</string>
 </resources>

@@ -12,8 +12,8 @@ import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
-import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
+import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
@@ -307,6 +307,23 @@ internal class FrameworkConnectionRepository(
     /** @author bomo 小窗域：自动贴边的应用名单。 */
     fun setAutoDockPackages(packages: List<String>) =
         updateSettings { it.copy(autoDockPackages = packages.distinct()) }
+
+    /** @author bomo 通知域：气泡通知开关（名单为空时开关本身不生效）。 */
+    fun setBubbleEnabled(enabled: Boolean) = updateSettings { it.copy(bubbleEnabled = enabled) }
+
+    /** @author bomo 通知域：气泡的应用白名单。 */
+    fun setBubblePackages(packages: List<String>) =
+        updateSettings { it.copy(bubblePackages = packages.distinct()) }
+
+    /** @author bomo 通知域：气泡停留秒数（0 = 不自动处理）。 */
+    fun setBubbleTimeoutSeconds(seconds: Int) =
+        updateSettings {
+            it.copy(bubbleTimeoutSeconds = ModulePreferences.coerceBubbleTimeoutSeconds(seconds))
+        }
+
+    /** @author bomo 通知域：到点行为（false 变暗 / true 收起）。 */
+    fun setBubbleDismissOnTimeout(dismiss: Boolean) =
+        updateSettings { it.copy(bubbleDismissOnTimeout = dismiss) }
 
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
     fun setNavHandleImmersive(enabled: Boolean) =

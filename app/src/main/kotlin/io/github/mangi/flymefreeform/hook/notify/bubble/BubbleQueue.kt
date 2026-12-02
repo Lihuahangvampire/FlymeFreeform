@@ -1,0 +1,104 @@
+/*
+ * FlymeFreeform — 通知域：气泡通知的纯数据层（P3-C5）。
+ *
+ * 队列、移除策略、身份键都不碰 View 与窗口，可以直接单测；
+ * 窗口与绘制在 BubbleOverlayView，事件编排在 BubbleController。
+ */
+
+package io.github.mangi.flymefreeform.hook.notify.bubble
+
+import android.app.PendingIntent
+import android.graphics.drawable.Drawable
+
+/** 一条通知在气泡上要显示的内容；由 [BubblePayloadFactory] 一次算好。 */
+internal data class BubblePayload(
+    val appName: String,
+    val title: String,
+    val body: String,
+    val icon: Drawable?,
+)
+
+/**
+ * 队列条目：身份 + 内容 + 打开入口。
+ *
+ * @param identityKey 名单键（主应用 `包名`，分身 `包名#userId`），与通知 key 分开：
+ *   前者决定「这条通知该不该冒气泡」，后者只用于同一条通知的更新 / 移除定位。
+ */
+internal data class BubbleItem(
+    val identityKey: String,
+    val packageName: String,
+    val userId: Int,
+    val notificationKey: String,
+    val payload: BubblePayload,
+    val contentIntent: PendingIntent?,
+) {
+    /** 同一条通知的更新要替换旧条目，而不是叠出第二颗。 */
+    fun sameNotification(other: BubbleItem): Boolean = notificationKey == other.notificationKey
+}
+
+/**
+ * 通知被系统移除时，气泡要不要跟着收掉。
+ *
+ * 只认「用户主动清除」这一类原因：应用自己 cancel 掉一条刚发出的临时通知（进度、提示）
+ * 不代表用户看过了，气泡留着。原因是纯数字，所以这段策略可单测。
+ *
+ * 取值来自 `NotificationListenerService` 的 REASON_* 常量，外加 ColorOS 的部分变体；
+ * 负数来自没有带 reason 的回调（原生流体云那条），按用户清除处理。
+ */
+internal object BubbleRemovalPolicy {
+    private val DROP_REASONS =
+        setOf(
+            1, // REASON_CLICK
+            2, // REASON_CANCEL
+            3, // REASON_CANCEL_ALL
+            6, // REASON_LISTENER_CANCEL
+            7, // REASON_LISTENER_CANCEL_ALL
+            10, // REASON_GROUP_SUMMARY_CANCELED
+            11, // REASON_USER_STOPPED
+            12, // REASON_PACKAGE_BANNED
+            15, // REASON_CHANNEL_BANNED
+            16, // REASON_SNOOZED
+            18, // REASON_TIMEOUT
+            19, // REASON_CLEAR_DATA
+            20, // REASON_PACKAGE_CHANGED
+            21, // REASON_PACKAGE_SUSPENDED
+        )
+
+    fun shouldDrop(reason: Int): Boolean = reason < 0 || reason in DROP_REASONS
+}
+
+/**
+ * 气泡队列：队首就是屏幕上那一颗，其余在后面排队。
+ *
+ * [add] 先摘掉同 key 的旧条目，所以「同一条通知更新」不会叠出第二颗；
+ * 上限 32 条——超出时丢最旧的，气泡本来就是个「最近几条」的临时入口。
+ */
+internal class BubbleQueue(private val capacity: Int = 32) {
+    private val entries = ArrayDeque<BubbleItem>()
+
+    val size: Int get() = entries.size
+    val head: BubbleItem? get() = entries.firstOrNull()
+
+    fun snapshot(): List<BubbleItem> = entries.toList()
+
+    fun add(item: BubbleItem) {
+        entries.removeAll { it.sameNotification(item) }
+        entries.addFirst(item)
+        while (entries.size > capacity) entries.removeLast()
+    }
+
+    fun removeHead(): BubbleItem? = entries.removeFirstOrNull()
+
+    fun remove(notificationKey: String): BubbleItem? {
+        val removed = entries.firstOrNull { it.notificationKey == notificationKey } ?: return null
+        entries.remove(removed)
+        return removed
+    }
+
+    fun clear() = entries.clear()
+
+    /** 设置变化后按新白名单剪枝（关掉功能时直接清空）。 */
+    fun prune(keep: (BubbleItem) -> Boolean) {
+        entries.removeAll { !keep(it) }
+    }
+}

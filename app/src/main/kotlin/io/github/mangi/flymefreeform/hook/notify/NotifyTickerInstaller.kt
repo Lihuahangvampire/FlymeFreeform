@@ -8,14 +8,18 @@ import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
+import io.github.mangi.flymefreeform.hook.notify.bubble.BubbleController
 
 /**
- * @author bomo 通知管线的安装器（P3-C1）：只负责挂监听、把事件投到主线程。
+ * @author bomo 通知管线的安装器（P3-C1 / P3-C5）：挂一次监听，分发给两个消费者。
  *
  * 挂在 SystemUI 自己的 `NotificationListener` 上，所以能同时拿到「发布」与「移除」两个事件，
  * 不需要模块自己常驻一个 NotificationListenerService（那会多一个前台服务与授权步骤）。
  *
- * 「移除」只用来做一件事：用户点掉/划掉这条通知后，状态栏不该继续滚它的内容。
+ * 消费者：状态栏滚动通知（[StatusTickerController]）与气泡通知（[BubbleController]）。
+ * 两者共用一个 hook——分别挂会让同一个方法被 hook 两次，异常模式与卸载都更麻烦。
+ *
+ * 「移除」对滚动是「别继续滚了」，对气泡是「用户清掉了就收掉」（原因码判定在 BubbleRemovalPolicy）。
  */
 internal class NotifyTickerInstaller(
     private val module: XposedModule,
@@ -24,27 +28,38 @@ internal class NotifyTickerInstaller(
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var controller: StatusTickerController? = null
+    private var bubble: BubbleController? = null
     private var hookedListener = 0
 
     fun install(classLoader: ClassLoader) {
         val ticker = StatusTickerController(context, module, configuration)
         controller = ticker
+        val bubbleController = BubbleController(context, TAG)
+        bubble = bubbleController
         runCatching { ticker.install(classLoader) }
             .onFailure { module.log(Log.WARN, TAG, "STATUS_TICKER_CONTROLLER_FAILED", it) }
-        runCatching { hookedListener = installPipeline(classLoader, ticker) }
+        runCatching { hookedListener = installPipeline(classLoader, ticker, bubbleController) }
             .onFailure { module.log(Log.WARN, TAG, "STATUS_TICKER_PIPELINE_FAILED", it) }
-        configuration.observe { snapshot -> runCatching { ticker.applySettings(snapshot) } }
+        configuration.observe { snapshot ->
+            runCatching { ticker.applySettings(snapshot) }
+            runCatching { bubbleController.applySnapshot(snapshot) }
+                .onFailure { module.log(Log.WARN, TAG, "BUBBLE_SETTINGS_FAILED", it) }
+        }
         module.log(Log.INFO, TAG, "STATUS_TICKER_INSTALLED_n" + hookedListener, null)
     }
 
-    private fun installPipeline(classLoader: ClassLoader, ticker: StatusTickerController): Int {
+    private fun installPipeline(
+        classLoader: ClassLoader,
+        ticker: StatusTickerController,
+        bubble: BubbleController,
+    ): Int {
         for (className in LISTENER_CLASSES) {
             val listenerClass =
                 runCatching { Class.forName(className, false, classLoader) }.getOrNull() ?: continue
-            val posted = installPosted(listenerClass, ticker)
+            val posted = installPosted(listenerClass, ticker, bubble)
             if (posted == 0) continue
-            installRemoved(listenerClass, ticker)
-            installConnected(listenerClass, ticker)
+            installRemoved(listenerClass, ticker, bubble)
+            installConnected(listenerClass, ticker, bubble)
             module.log(Log.INFO, TAG, "STATUS_TICKER_LISTENER_" + listenerClass.simpleName + "_n" + posted, null)
             return posted
         }
@@ -52,7 +67,11 @@ internal class NotifyTickerInstaller(
         return 0
     }
 
-    private fun installPosted(listenerClass: Class<*>, ticker: StatusTickerController): Int {
+    private fun installPosted(
+        listenerClass: Class<*>,
+        ticker: StatusTickerController,
+        bubble: BubbleController,
+    ): Int {
         var count = 0
         for (method in listenerClass.declaredMethods) {
             if (method.name != "onNotificationPosted") continue
@@ -70,6 +89,8 @@ internal class NotifyTickerInstaller(
                         handler.post {
                             runCatching { ticker.onPosted(sbn) }
                                 .onFailure { module.log(Log.WARN, TAG, "STATUS_TICKER_POSTED_FAILED", it) }
+                            runCatching { bubble.onPosted(sbn) }
+                                .onFailure { module.log(Log.WARN, TAG, "BUBBLE_POSTED_FAILED", it) }
                         }
                     }
                     result
@@ -79,7 +100,11 @@ internal class NotifyTickerInstaller(
         return count
     }
 
-    private fun installRemoved(listenerClass: Class<*>, ticker: StatusTickerController) {
+    private fun installRemoved(
+        listenerClass: Class<*>,
+        ticker: StatusTickerController,
+        bubble: BubbleController,
+    ) {
         // ColorOS 会同时声明多个 onNotificationRemoved 重载；取参数最多的那个（reason 在最后）。
         val method =
             listenerClass.declaredMethods
@@ -96,13 +121,24 @@ internal class NotifyTickerInstaller(
             .intercept { chain ->
                 val result = chain.proceed()
                 (chain.args.firstOrNull() as? StatusBarNotification)?.let { sbn ->
-                    handler.post { runCatching { ticker.stopFor(sbn.key) } }
+                    // reason 是最后一个 Int 参数；老机型不带 reason 时按「无原因」处理（-1）。
+                    val reason =
+                        chain.args.lastOrNull { it is Int } as? Int ?: -1
+                    handler.post {
+                        runCatching { ticker.stopFor(sbn.key) }
+                        runCatching { bubble.onRemoved(sbn.key, reason) }
+                            .onFailure { module.log(Log.WARN, TAG, "BUBBLE_REMOVED_FAILED", it) }
+                    }
                 }
                 result
             }
     }
 
-    private fun installConnected(listenerClass: Class<*>, ticker: StatusTickerController) {
+    private fun installConnected(
+        listenerClass: Class<*>,
+        ticker: StatusTickerController,
+        bubble: BubbleController,
+    ) {
         val method = findMethod(listenerClass, "onListenerConnected", 0) ?: return
         method.isAccessible = true
         module
@@ -120,9 +156,11 @@ internal class NotifyTickerInstaller(
                             ?: return@runCatching
                         active.isAccessible = true
                         val array = active.invoke(target) as? Array<*> ?: return@runCatching
-                        array.forEach { item ->
-                            (item as? StatusBarNotification)?.let(ticker::onPosted)
-                        }
+                        val alive =
+                            array.mapNotNull { it as? StatusBarNotification }
+                        alive.forEach { sbn -> runCatching { ticker.onPosted(sbn) } }
+                        runCatching { bubble.onConnected(alive) }
+                            .onFailure { module.log(Log.WARN, TAG, "BUBBLE_CONNECTED_FAILED", it) }
                     }
                 }
                 result

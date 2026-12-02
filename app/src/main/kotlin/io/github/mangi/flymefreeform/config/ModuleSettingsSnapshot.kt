@@ -114,6 +114,12 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 自动贴边的应用名单（包名）。 */
     val autoDockPackages: List<String> = emptyList(),
+
+    /** @author bomo 气泡通知（通知域）：开关、白名单、停留秒数、到点行为。 */
+    val bubbleEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_ENABLED,
+    val bubblePackages: List<String> = emptyList(),
+    val bubbleTimeoutSeconds: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_SECONDS,
+    val bubbleDismissOnTimeout: Boolean = ModulePreferences.DEFAULT_BUBBLE_DISMISS_ON_TIMEOUT,
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
@@ -172,6 +178,23 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 自动贴边是否生效（受小窗大类总闸约束；名单为空视为关闭）。 */
     val autoDockActive: Boolean
         get() = categoryZoomEnabled && autoDockEnabled && autoDockPackages.isNotEmpty()
+
+    /**
+     * @author bomo 气泡是否生效（受通知大类总闸约束；名单为空视为关闭）。
+     *
+     * 与自动贴边同一条取舍：名单是「点名应用」，没点名就等于整个功能没开，
+     * 否则打开开关的一瞬间全屏应用都会开始冒气泡。
+     */
+    val bubbleActive: Boolean
+        get() = categoryNotifyEnabled && bubbleEnabled && bubblePackages.isNotEmpty()
+
+    /** @author bomo 这条通知要不要冒气泡。读不出包名时按「不冒」处理。 */
+    fun acceptsBubble(packageName: String?): Boolean =
+        bubbleActive && !packageName.isNullOrEmpty() && packageName in bubblePackages
+
+    /** @author bomo 气泡停留秒数（已钳制）；0 = 不自动处理。 */
+    val bubbleTimeoutClamped: Int
+        get() = ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds)
 
     /** @author bomo 长按动作对外的三态：关闭 / 静音 / 暂停播放。 */
     val miniLongPressAction: String
@@ -273,6 +296,16 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_AUTO_DOCK_PACKAGES,
                 autoDockPackages.joinToString(SEPARATOR),
             )
+            .putBoolean(ModulePreferences.KEY_BUBBLE_ENABLED, bubbleEnabled)
+            .putString(
+                ModulePreferences.KEY_BUBBLE_PACKAGES,
+                bubblePackages.joinToString(SEPARATOR),
+            )
+            .putInt(
+                ModulePreferences.KEY_BUBBLE_TIMEOUT_SECONDS,
+                ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds),
+            )
+            .putBoolean(ModulePreferences.KEY_BUBBLE_DISMISS_ON_TIMEOUT, bubbleDismissOnTimeout)
             .putInt(
                 ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
                 ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
@@ -721,6 +754,29 @@ internal data class ModuleSettingsSnapshot(
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .distinct(),
+                bubbleEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_BUBBLE_ENABLED,
+                        ModulePreferences.DEFAULT_BUBBLE_ENABLED,
+                    ),
+                bubblePackages =
+                    (preferences.getString(ModulePreferences.KEY_BUBBLE_PACKAGES, "") ?: "")
+                        .split(SEPARATOR)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct(),
+                bubbleTimeoutSeconds =
+                    ModulePreferences.coerceBubbleTimeoutSeconds(
+                        preferences.getInt(
+                            ModulePreferences.KEY_BUBBLE_TIMEOUT_SECONDS,
+                            ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_SECONDS,
+                        ),
+                    ),
+                bubbleDismissOnTimeout =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_BUBBLE_DISMISS_ON_TIMEOUT,
+                        ModulePreferences.DEFAULT_BUBBLE_DISMISS_ON_TIMEOUT,
+                    ),
             )
         }
 

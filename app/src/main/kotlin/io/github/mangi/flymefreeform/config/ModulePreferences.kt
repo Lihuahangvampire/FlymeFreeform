@@ -251,6 +251,35 @@ internal object ModulePreferences {
     /** 只屏蔽这几个应用的横幅（包名，分隔符拼接）；键格式同滚动通知名单。 */
     const val KEY_HEADS_UP_PACKAGES = "heads_up_silence_packages_v1"
 
+    /**
+     * @author bomo 气泡通知（P3-C5）：白名单应用来通知时，从屏幕边缘浮出一颗可拖动的图标气泡。
+     *
+     * 默认关且**名单为空等于关**：气泡会长时间占着屏幕、还能拖动，属于「用户不点名应用就不该
+     * 自己冒出来」的功能。点气泡等于点那条通知的 contentIntent，读过的通知不会丢。
+     */
+    const val KEY_BUBBLE_ENABLED = "bubble_enabled_v1"
+    const val DEFAULT_BUBBLE_ENABLED = false
+
+    /** 气泡的应用白名单（包名，分隔符拼接）。 */
+    const val KEY_BUBBLE_PACKAGES = "bubble_packages_v1"
+
+    /**
+     * 气泡停留秒数：到点按「变暗」或「消失」处理（见 [KEY_BUBBLE_DISMISS_ON_TIMEOUT]）。
+     * 0 = 不自动处理，气泡一直留到被点掉 / 划掉。
+     */
+    const val KEY_BUBBLE_TIMEOUT_SECONDS = "bubble_timeout_seconds_v1"
+    const val DEFAULT_BUBBLE_TIMEOUT_SECONDS = 8
+    const val MIN_BUBBLE_TIMEOUT_SECONDS = 0
+    const val MAX_BUBBLE_TIMEOUT_SECONDS = 30
+
+    /**
+     * 到点行为：false = 原地变暗并保留（默认，通知没白来），true = 直接收起。
+     * 变暗的那颗仍然可点、可拖、可划掉，只是不再抢注意力。
+     */
+    const val KEY_BUBBLE_DISMISS_ON_TIMEOUT = "bubble_dismiss_on_timeout_v1"
+    const val DEFAULT_BUBBLE_DISMISS_ON_TIMEOUT = false
+
+
     const val KEY_CATEGORY_NOTIFY_ENABLED = "category_notify_enabled_v1"
 
     /** @author bomo 系统大类（点窗外关闭 / 横条沉浸等）总闸。 */
@@ -335,6 +364,10 @@ internal object ModulePreferences {
     /** @author bomo 滚动速度钳制（px/s）；下限保证读得清，上限避免一闪而过。 */
     fun coerceStatusScrollSpeed(value: Int): Int =
         value.coerceIn(MIN_STATUS_SCROLL_SPEED, MAX_STATUS_SCROLL_SPEED)
+
+    /** @author bomo 气泡停留秒数钳制；0 保留原意（不自动处理）。 */
+    fun coerceBubbleTimeoutSeconds(value: Int): Int =
+        value.coerceIn(MIN_BUBBLE_TIMEOUT_SECONDS, MAX_BUBBLE_TIMEOUT_SECONDS)
 
     fun coerceCornerTriggerRangeDp(value: Int): Int =
         value.coerceIn(MIN_CORNER_TRIGGER_RANGE_DP, MAX_CORNER_TRIGGER_RANGE_DP)

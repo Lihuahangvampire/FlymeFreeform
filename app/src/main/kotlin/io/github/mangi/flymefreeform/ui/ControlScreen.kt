@@ -170,6 +170,11 @@ internal fun ControlScreen(
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onHeadsUpSilencePackagesChange: (List<String>) -> Unit,
     onNavigateToHeadsUpApps: () -> Unit,
+    /** @author bomo 通知域：气泡通知（开关 / 名单 / 停留秒数 / 到点行为）。 */
+    onBubbleEnabledChange: (Boolean) -> Unit,
+    onBubbleTimeoutSecondsChange: (Int) -> Unit,
+    onBubbleDismissOnTimeoutChange: (Boolean) -> Unit,
+    onNavigateToBubbleApps: () -> Unit,
     /** @author bomo 外圈固定应用未满时用最近使用补齐（开关）。 */
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
@@ -370,6 +375,15 @@ internal fun ControlScreen(
                                 onHeadsUpSilencedChange = onHeadsUpSilencedChange,
                                 onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
                                 onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,
+                            )
+                        }
+                        item(key = "notify_bubble") {
+                            BubbleCard(
+                                state = cardState,
+                                onBubbleEnabledChange = onBubbleEnabledChange,
+                                onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
+                                onBubbleDismissOnTimeoutChange = onBubbleDismissOnTimeoutChange,
+                                onNavigateToBubbleApps = onNavigateToBubbleApps,
                             )
                         }
                         item(key = "notify_pending") {

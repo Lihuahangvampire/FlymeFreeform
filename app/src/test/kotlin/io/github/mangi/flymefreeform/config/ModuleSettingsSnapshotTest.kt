@@ -324,6 +324,49 @@ class ModuleSettingsSnapshotTest {
         assertTrue(snapshot.headsUpSilencePackages.isEmpty())
         assertTrue(snapshot.shouldSilenceHeadsUp("com.any.package"))
     }
+
+    /** @author bomo 气泡通知（P3-C5）：四个键写入 / 读回不变形，名单规整，秒数越界被钳制。 */
+    @Test
+    fun bubbleSettingsRoundTripAndClamp() {
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(
+            categoryNotifyEnabled = true,
+            bubbleEnabled = true,
+            bubblePackages = listOf("com.xingin.xhs", " com.tencent.mm ", "com.xingin.xhs"),
+            bubbleTimeoutSeconds = 99,
+            bubbleDismissOnTimeout = true,
+        ).writeTo(preferences.edit()).commit()
+
+        val restored = ModuleSettingsSnapshot.readFrom(preferences)
+
+        assertTrue(restored.bubbleEnabled)
+        assertEquals(listOf("com.xingin.xhs", "com.tencent.mm"), restored.bubblePackages)
+        assertEquals(ModulePreferences.MAX_BUBBLE_TIMEOUT_SECONDS, restored.bubbleTimeoutSeconds)
+        assertTrue(restored.bubbleDismissOnTimeout)
+    }
+
+    /** @author bomo 气泡的三个门槛：大类总闸、开关、名单非空，缺一个都不生效。 */
+    @Test
+    fun bubbleRequiresCategorySwitchAndNonEmptyList() {
+        assertFalse(ModuleSettingsSnapshot().bubbleActive)
+
+        val listed = ModuleSettingsSnapshot(categoryNotifyEnabled = true, bubbleEnabled = true)
+        assertFalse("名单为空时不生效", listed.bubbleActive)
+
+        val ready =
+            ModuleSettingsSnapshot(
+                categoryNotifyEnabled = true,
+                bubbleEnabled = true,
+                bubblePackages = listOf("com.tencent.mm"),
+            )
+        assertTrue(ready.bubbleActive)
+        assertTrue(ready.acceptsBubble("com.tencent.mm"))
+        assertFalse(ready.acceptsBubble("com.xingin.xhs"))
+        assertFalse("包名读不出时不冒", ready.acceptsBubble(null))
+
+        val categoryOff = ready.copy(categoryNotifyEnabled = false)
+        assertFalse("大类总闸关闭必须整体失效", categoryOff.bubbleActive)
+    }
 }
 
 private val RETIRED_CATEGORY_KEYS =

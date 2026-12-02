@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -588,6 +589,94 @@ internal fun HeadsUpSilenceCard(
         }
     }
 }
+
+/**
+ * @author bomo 气泡通知（P3-C5）：白名单应用来通知时，屏幕边上浮出一颗可拖动的图标气泡。
+ *
+ * 与「屏蔽悬浮通知」是一对：那个负责把不想看的横幅按掉，这个负责把想看的通知从横幅
+ * 换成一颗不打断操作的小圆。所以两者的名单各自独立，互不联动。
+ */
+@Composable
+internal fun BubbleCard(
+    state: FrameworkConnectionState,
+    onBubbleEnabledChange: (Boolean) -> Unit,
+    onBubbleTimeoutSecondsChange: (Int) -> Unit,
+    onBubbleDismissOnTimeoutChange: (Boolean) -> Unit,
+    onNavigateToBubbleApps: () -> Unit,
+) {
+    val timeoutOptions = BUBBLE_TIMEOUT_OPTIONS
+    val currentTimeout = state.settings.bubbleTimeoutSeconds
+    val timeoutIndex = timeoutOptions.indexOf(currentTimeout).takeIf { it >= 0 } ?: 1
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.NotificationsActive,
+                title = stringResource(R.string.bubble_title),
+                summary = stringResource(R.string.bubble_summary),
+                checked = state.settings.bubbleEnabled,
+                enabled = state.canChangeSettings,
+                onCheckedChange = onBubbleEnabledChange,
+            )
+        }
+        item {
+            CouiArrow(
+                icon = Icons.Rounded.Apps,
+                title = stringResource(R.string.bubble_apps_row),
+                summary = stringResource(R.string.bubble_apps_row_summary),
+                valueText =
+                    if (state.settings.bubblePackages.isEmpty()) {
+                        stringResource(R.string.auto_dock_apps_empty)
+                    } else {
+                        stringResource(
+                            R.string.auto_dock_apps_value,
+                            state.settings.bubblePackages.size,
+                        )
+                    },
+                onClick = onNavigateToBubbleApps,
+                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
+            )
+        }
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.Timer,
+                title = stringResource(R.string.bubble_timeout_title),
+                summary = stringResource(R.string.bubble_timeout_summary),
+                entries = timeoutOptions.map { seconds -> bubbleTimeoutLabel(seconds) },
+                selectedIndex = timeoutIndex,
+                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
+                onSelectedIndexChange = { index ->
+                    timeoutOptions.getOrNull(index)?.let(onBubbleTimeoutSecondsChange)
+                },
+            )
+        }
+        item {
+            CouiSpinner(
+                icon = Icons.Rounded.VisibilityOff,
+                title = stringResource(R.string.bubble_timeout_action_title),
+                summary = stringResource(R.string.bubble_timeout_action_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_timeout_action_dim),
+                        stringResource(R.string.bubble_timeout_action_dismiss),
+                    ),
+                selectedIndex = if (state.settings.bubbleDismissOnTimeout) 1 else 0,
+                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
+                onSelectedIndexChange = { index -> onBubbleDismissOnTimeoutChange(index == 1) },
+            )
+        }
+    }
+}
+
+/** 气泡停留可选秒数：0 = 不自动处理。与 ModulePreferences 的钳制区间一致。 */
+private val BUBBLE_TIMEOUT_OPTIONS = listOf(0, 5, 8, 10, 15, 30)
+
+@Composable
+private fun bubbleTimeoutLabel(seconds: Int): String =
+    if (seconds <= 0) {
+        stringResource(R.string.bubble_timeout_never)
+    } else {
+        stringResource(R.string.bubble_timeout_value, seconds)
+    }
 
 /**
  * @author bomo 系统外观（P3-A2）：横条沉浸。
