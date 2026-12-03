@@ -41,6 +41,9 @@ internal class ContactBarController(
     private var params: WindowManager.LayoutParams? = null
     private var shownForTaskId = -1
     private var shownSignature = ""
+    private var lastTaskId = -1
+    private var lastPackage = ""
+    private var lastBounds: Rect? = null
     private var samples = 0
 
     /**
@@ -49,6 +52,9 @@ internal class ContactBarController(
      * 一次只跟一个任务（最后变的那个）—— 多窗同屏时跟最近在动的那个，符合「我正在跟谁聊」。
      */
     fun onTask(taskId: Int, pkg: String, bounds: Rect) {
+        lastTaskId = taskId
+        lastPackage = pkg
+        lastBounds = Rect(bounds)
         if (!RecentContacts.wanted(pkg)) {
             // 非聊天应用：它变成全屏就说明小窗已经让位了，条子跟着收；
             // 只是另一个小窗在动，就不要打断当前这条。
@@ -56,7 +62,7 @@ internal class ContactBarController(
             return
         }
         val store = RecentContactsStore.instance ?: return
-        val list = store.snapshot().filter { it.pkg == pkg }.take(MAX_AVATARS)
+        val list = store.liveFor(pkg).take(MAX_AVATARS)
         if (list.isEmpty()) {
             hide()
             return
@@ -70,6 +76,13 @@ internal class ContactBarController(
 
     fun onTaskGone(taskId: Int) {
         handler.post { if (shownForTaskId == taskId) hideNow() }
+    }
+
+    /** 数据层来了新会话：按上一次的小窗位置重算一遍，不用等小窗再动一次。 */
+    fun refresh() {
+        val bounds = lastBounds ?: return
+        if (lastTaskId < 0) return
+        onTask(lastTaskId, lastPackage, bounds)
     }
 
     fun hide() {

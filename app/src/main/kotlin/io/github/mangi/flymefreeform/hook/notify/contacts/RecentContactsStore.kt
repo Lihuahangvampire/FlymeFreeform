@@ -62,6 +62,10 @@ internal class RecentContactsStore(
     @Volatile
     private var listener: Any? = null
 
+    /** 有新会话进来时喊一声，联系人条据此刷新头像（不必等小窗再动一次）。 */
+    @Volatile
+    var onChanged: (() -> Unit)? = null
+
     private var seenCount = 0
     private var uriSamples = 0
     private var targetSamples = 0
@@ -71,10 +75,22 @@ internal class RecentContactsStore(
         contacts = runCatching { RecentContacts.decode(storeFile.takeIf { it.isFile }?.readText()) }
             .getOrElse { emptyList() }
         instance = this
+        runCatching { onChanged?.invoke() }
         log(Log.INFO, "CONTACT_BAR_STORE_INSTALLED_n" + contacts.size, null)
     }
 
     fun snapshot(): List<RecentContact> = contacts
+
+    /**
+     * 这个应用下「点得动」的会话：内存里有 PI，或者现有通知里还能找回来。
+     *
+     * 已经从通知栏消失的旧会话不再上头像 —— 否则点下去只能干巴巴拉起应用，
+     * 给人的反馈是「这个按钮坏了」。
+     */
+    fun liveFor(pkg: String): List<RecentContact> =
+        contacts.filter { it.pkg == pkg }.filter { contact ->
+            pendingByKey.containsKey(contact.key) || resolveFromActive(contact) != null
+        }
 
     fun onConnected(alive: List<StatusBarNotification>) {
         // 进程晚于通知到达时才连上：补扫一遍历史，联系人条开机后立刻就有内容。
@@ -114,10 +130,18 @@ internal class RecentContactsStore(
     /** 让采集端把 SystemUI 的通知监听递进来，点的时候好在「现有通知」里找回 PI。 */
     fun attachListener(target: Any?) {
         listener = target
+        log(
+            Log.INFO,
+            "CONTACT_BAR_LISTENER_" + (target?.javaClass?.name ?: "none"),
+            null,
+        )
     }
 
     private fun resolveFromActive(contact: RecentContact): PendingIntent? {
-        val target = listener ?: return null
+        val target = listener ?: run {
+            noteResolve("NO_LISTENER")
+            return null
+        }
         val active =
             runCatching {
                 var type: Class<*>? = target.javaClass
@@ -131,7 +155,14 @@ internal class RecentContactsStore(
                 val found = method ?: return@runCatching null
                 found.isAccessible = true
                 (found.invoke(target) as? Array<*>)?.mapNotNull { it as? StatusBarNotification }
-            }.getOrNull() ?: return null
+            }.getOrNull() ?: run {
+                noteResolve("NO_ACTIVE")
+                return null
+            }
+        if (active.isEmpty()) {
+            noteResolve("EMPTY")
+            return null
+        }
         val hit =
             active.firstOrNull { sbn ->
                 if (sbn.packageName != contact.pkg) return@firstOrNull false
@@ -141,12 +172,18 @@ internal class RecentContactsStore(
                 // 会话名对不上（应用改写了标题、聚合通知换了措辞）时，退到「这个应用最新那条通知」，
                 // 聊天应用的 contentIntent 基本都是「打开最近会话」，命中率很高。
                 ?: active.filter { it.packageName == contact.pkg }.maxByOrNull { it.postTime }
-                ?: return null
-        if (resolveSamples < 6) {
-            resolveSamples++
-            log(Log.INFO, "CONTACT_BAR_RESOLVE_n$resolveSamples" + "_" + active.size + "_" + hit.packageName, null)
-        }
+                ?: run {
+                    noteResolve("NO_PKG_MATCH_n" + active.size + "_" + contact.pkg)
+                    return null
+                }
+        noteResolve("HIT_n" + active.size + "_" + hit.packageName)
         return hit.notification?.contentIntent
+    }
+
+    private fun noteResolve(state: String) {
+        if (resolveSamples >= 8) return
+        resolveSamples++
+        log(Log.INFO, "CONTACT_BAR_RESOLVE_" + state, null)
     }
 
     private fun collect(
@@ -177,6 +214,7 @@ internal class RecentContactsStore(
             )
         val next = RecentContacts.record(contacts, contact)
         contacts = next
+        runCatching { onChanged?.invoke() }
         notification.contentIntent?.let { pendingByKey[contact.key] = it }
         if (targetSamples < 8) {
             targetSamples++

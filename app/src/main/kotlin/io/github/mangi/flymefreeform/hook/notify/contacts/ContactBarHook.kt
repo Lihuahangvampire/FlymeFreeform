@@ -40,6 +40,8 @@ internal class ContactBarHook(
     private var boundsNotes = 0
 
     fun install(classLoader: ClassLoader) {
+        // 新会话进来时让条子自己刷新，不用等用户再动一下小窗。
+        runCatching { RecentContactsStore.instance?.onChanged = { controller.refresh() } }
         tryLoad(classLoader)
     }
 
