@@ -218,6 +218,11 @@ internal class ContactBarHook(
             listOf(
                 "com.oplus.systemui.notification.row.click.NotificationClickEffectControllerImpl",
                 "com.oplus.systemui.notification.row.OplusNotificationClickEffectImpl",
+                "com.android.systemui.statusbar.NotificationRemoteInputManager",
+                "com.android.systemui.statusbar.NotificationRemoteInputManagerEx",
+                "com.android.systemui.statusbar.NotificationClicker",
+                "com.android.systemui.statusbar.phone.StatusBarRemoteInputCallback",
+                "com.android.systemui.statusbar.phone.StatusBarRemoteInputCallbackEx",
             )
         targets.forEach { name ->
             val clazz = runCatching { classLoader.loadClass(name) }.getOrNull() ?: return@forEach
@@ -229,7 +234,7 @@ internal class ContactBarHook(
                         .setId("flymefreeform.clickprobe.$name.${method.name}")
                         .intercept { chain ->
                             runCatching {
-                                if (clickNotes < 40) {
+                                if (clickNotes < 80) {
                                     clickNotes++
                                     val args =
                                         chain.args.joinToString(" ; ") { arg ->
@@ -238,6 +243,8 @@ internal class ContactBarHook(
                                                 is android.content.Intent ->
                                                     "Intent(" + arg + "|extras=" + arg.extras + ")"
                                                 is android.os.Bundle -> "Bundle(" + arg + ")"
+                                                is android.app.RemoteInput -> "RemoteInput(" + arg.resultKey + ")"
+                                                is CharSequence -> "Text(" + arg.toString().take(40) + ")"
                                                 else -> arg.toString().take(60)
                                             }
                                         }
