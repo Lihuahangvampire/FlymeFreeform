@@ -90,7 +90,7 @@ internal class RecentContactsStore(
      */
     fun liveFor(pkg: String): List<RecentContact> =
         contacts.filter { it.pkg == pkg }.filter { contact ->
-            pendingByKey.containsKey(contact.key) || resolveFromActive(contact) != null
+            resolveFromActive(contact) != null
         }
 
     /**
@@ -106,7 +106,7 @@ internal class RecentContactsStore(
             // 「包名 + 归一化会话名」去重，只留最新那条，否则连发几条就冒出一堆同头像气泡。
             .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
             .filter { contact ->
-                pendingByKey.containsKey(contact.key) || resolveFromActive(contact) != null
+                resolveFromActive(contact) != null
             }
             .take(limit)
 
