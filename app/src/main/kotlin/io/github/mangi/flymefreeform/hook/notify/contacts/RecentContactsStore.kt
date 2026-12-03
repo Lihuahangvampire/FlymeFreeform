@@ -72,6 +72,7 @@ internal class RecentContactsStore(
     private var seenCount = 0
     private var postSamples = 0
     private var actionNotes = 0
+    private var extrasNotes = 0
     private var uriSamples = 0
     private var targetSamples = 0
     private var resolveSamples = 0
@@ -186,6 +187,32 @@ internal class RecentContactsStore(
     /** 某条会话的「浮窗回复」action；没有就是 null。 */
     fun replyAction(contact: RecentContact): PendingIntent? =
         replyByKey[RecentContacts.keyOf(contact.pkg, contact.user, contact.chat)]
+
+    /** 探针：dump 通知 extras 的键值，用来找微信把“哪个会话”藏在哪个键里。 */
+    private fun noteExtras(pkg: String, notification: Notification) {
+        if (extrasNotes >= 12) return
+        extrasNotes++
+        val bundle = notification.extras ?: return
+        val parts = ArrayList<String>()
+        if (bundle.containsKey(Notification.EXTRA_MESSAGES)) {
+            val messages = bundle.getParcelableArray(Notification.EXTRA_MESSAGES)
+            parts.add("messages=" + (messages?.size ?: 0))
+        }
+        for (key in bundle.keySet()) {
+            val value =
+                runCatching {
+                    when (val raw = bundle.get(key)) {
+                        null -> ""
+                        is CharSequence -> raw.toString()
+                        else -> raw.toString()
+                    }
+                }.getOrDefault("")
+            if (value.isEmpty()) continue
+            if (key == Notification.EXTRA_MESSAGES || key == Notification.EXTRA_LARGE_ICON) continue
+            parts.add(key.replace("android.", "") + "=" + value.take(28))
+        }
+        log(Log.INFO, "CONTACT_BAR_EXTRAS_" + pkg + "_" + parts.joinToString(" | "), null)
+    }
 
     private fun noteActions(pkg: String, notification: Notification) {
         if (actionNotes >= 20) return
