@@ -35,6 +35,8 @@ internal class ContactBarHook(
     private var attempts = 0
     private var hooked = false
     private var events = 0
+    private var clickProbed = false
+    private var clickNotes = 0
     private var noPackage = 0
     private var noBounds = 0
     private var boundsNotes = 0
@@ -174,6 +176,12 @@ internal class ContactBarHook(
             return
         }
         dumpMethods(target)
+        // 顺手 dump 两个可能带「启动/收纳小窗」能力的宿主类，找直达会话 + 小窗的入口。
+        listOf("com.oplus.flexiblewindow.FlexibleWindowManager", "com.oplus.flexibletask.FlexibleTaskManager")
+            .forEach { name ->
+                runCatching { classLoader.loadClass(name) }.getOrNull()?.let { dumpMethods(it) }
+            }
+        probeClickEffect(classLoader)
         hookAll(target)
     }
 
@@ -192,7 +200,58 @@ internal class ContactBarHook(
                     .map { method -> method.name + "(" + method.parameterTypes.joinToString(",") { p -> p.simpleName ?: "?" } + ")" }
             val text = names.joinToString(" ; ")
             text.chunked(320).forEachIndexed { index, part ->
-                module.log(Log.INFO, TAG, "CONTACT_BAR_FCM_" + index + "_" + part, null)
+                module.log(Log.INFO, TAG, "CONTACT_BAR_FCM_" + target.simpleName + "_" + index + "_" + part, null)
+            }
+        }
+    }
+
+    /**
+     * 探针：hook ColorOS 的通知点击效果控制器，抓「浮窗回复」实际带出去的参数。
+     *
+     * 目的是拿到系统自己启动小窗时用的 Intent / Bundle（里面有 KEY_NEW_FLEXIBLE_TASK 之类
+     * 的小窗参数），照着套到我们点气泡的动作上，就能和系统走同一条路。
+     */
+    private fun probeClickEffect(classLoader: ClassLoader) {
+        if (clickProbed) return
+        clickProbed = true
+        val targets =
+            listOf(
+                "com.oplus.systemui.notification.row.click.NotificationClickEffectControllerImpl",
+                "com.oplus.systemui.notification.row.OplusNotificationClickEffectImpl",
+            )
+        targets.forEach { name ->
+            val clazz = runCatching { classLoader.loadClass(name) }.getOrNull() ?: return@forEach
+            clazz.declaredMethods.take(40).forEach { method ->
+                runCatching {
+                    module
+                        .hook(method)
+                        .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .setId("flymefreeform.clickprobe.$name.${method.name}")
+                        .intercept { chain ->
+                            runCatching {
+                                if (clickNotes < 40) {
+                                    clickNotes++
+                                    val args =
+                                        chain.args.joinToString(" ; ") { arg ->
+                                            when (arg) {
+                                                null -> "null"
+                                                is android.content.Intent ->
+                                                    "Intent(" + arg + "|extras=" + arg.extras + ")"
+                                                is android.os.Bundle -> "Bundle(" + arg + ")"
+                                                else -> arg.toString().take(60)
+                                            }
+                                        }
+                                    module.log(
+                                        Log.INFO,
+                                        TAG,
+                                        "CONTACT_BAR_CLK_" + method.name + "_" + args,
+                                        null,
+                                    )
+                                }
+                            }
+                            chain.proceed()
+                        }
+                }
             }
         }
     }
