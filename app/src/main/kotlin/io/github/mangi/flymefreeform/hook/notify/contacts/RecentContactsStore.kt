@@ -438,15 +438,6 @@ internal class RecentContactsStore(
             )
         val next = RecentContacts.record(contacts, contact)
         contacts = next
-        // 聚合通知（会话名是从正文里猜出来的）说明这个应用此刻只暴露「最新一个会话」，
-        // 之前按同样方式解析出来的旧会话名一律作废，否则一条微信消息会带出好几条陈年记录。
-        if (fromText.isNotEmpty()) {
-            contacts =
-                contacts.filterNot { old ->
-                    old.pkg == pkg &&
-                        RecentContacts.normalizeChat(old.chat) != RecentContacts.normalizeChat(chat)
-                }
-        }
         runCatching { onChanged?.invoke() }
         notification.contentIntent?.let { pendingByKey[contact.key] = it }
         if (targetSamples < 8) {
