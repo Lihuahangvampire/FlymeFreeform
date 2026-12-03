@@ -136,9 +136,13 @@ internal class ContactBarController(
         val rebuild = view == null || shownTaskId() != taskId || shownSignature != signature
         val width = barWidth(list.size)
         val height = dp(BAR_HEIGHT_DP)
-        val x = bounds.centerX() - width / 2
-        // 贴着窗内下沿，留一点余量，别压住应用的底部按钮
-        val y = bounds.bottom - height - dp(BOTTOM_INSET_DP)
+        // 挂在小窗下沿的外侧：压在窗内会被当成小窗自己的 UI，也容易盖住应用的底部按钮。
+        // 下面实在没位置（小窗已经贴到底）才退回窗内下沿。
+        val below = bounds.bottom + dp(BOTTOM_GAP_DP)
+        val maxY = screenHeight() - height - dp(SCREEN_INSET_DP)
+        val y = if (below <= maxY) below else bounds.bottom - height - dp(BOTTOM_INSET_DP)
+        val x = (bounds.centerX() - width / 2)
+            .coerceIn(dp(SCREEN_INSET_DP), screenWidth() - width - dp(SCREEN_INSET_DP))
         if (rebuild) {
             hideNow()
             build(taskId, pkg, list, store, width, height)
@@ -151,6 +155,34 @@ internal class ContactBarController(
             .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
         if (samples <= 20) {
             log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + x + "_y" + y, null)
+        }
+        scheduleRecheck()
+    }
+
+    /**
+     * 条子挂着的时候自己盯一眼「小窗还在不在」。
+     *
+     * 小窗关掉、进全屏、回桌面这几个时机，FlexibleController 的回调经常不来（或者来的是
+     * 别的任务的），只靠回调就会出现「人已经到桌面了，头像还挂在屏幕中间」。
+     */
+    private fun scheduleRecheck() {
+        handler.removeCallbacks(recheck)
+        handler.postDelayed(recheck, RECHECK_MS)
+    }
+
+    private val recheck = object : Runnable {
+        override fun run() {
+            if (view == null) return
+            val live = geometry?.invoke()
+            if (live == null) {
+                log(Log.INFO, "CONTACT_BAR_HIDE_not_live", null)
+                hideNow()
+                return
+            }
+            if (live.taskId != lastTaskId || live.pkg != lastPackage || live.bounds != lastBounds) {
+                onTask(live.taskId, live.pkg, live.bounds)
+            }
+            handler.postDelayed(this, RECHECK_MS)
         }
     }
 
@@ -256,7 +288,9 @@ internal class ContactBarController(
                 context.startActivity(launch)
             }.onFailure { log(Log.WARN, "CONTACT_BAR_LAUNCH_FAILED", it) }
         }
-        hide()
+        // 这里不再整条收起来：小窗还在就留着，只把这个会话从条子上摘掉；
+        // 真的离开小窗形态（进全屏会话、回桌面）由 recheck 收尾。
+        handler.postDelayed({ refresh() }, OPEN_SETTLE_MS)
     }
 
     private fun barWidth(count: Int): Int =
@@ -280,6 +314,18 @@ internal class ContactBarController(
         const val SIDE_PAD_DP = 6
         const val BAR_HEIGHT_DP = 52
         const val BOTTOM_INSET_DP = 10
+
+        /** 条子挂在小窗下沿「外侧」时，与窗底的间距。 */
+        const val BOTTOM_GAP_DP = 6
+
+        /** 距离屏幕边缘至少留这么多，免得被圆角/手势条切掉。 */
+        const val SCREEN_INSET_DP = 4
+
+        /** 条子挂着时多久自检一次「小窗还在不在」。 */
+        const val RECHECK_MS = 800L
+
+        /** 点完头像等目标页面起来再重算。 */
+        const val OPEN_SETTLE_MS = 600L
         val BAR_COLOR = Color.argb(0xE6, 0x2B, 0x2B, 0x2E)
         val FALLBACK_COLOR = Color.rgb(0x55, 0x55, 0x5A)
 
