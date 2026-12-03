@@ -106,7 +106,12 @@ internal class RecentContactsStore(
                 // 同一个会话可能因为标题带未读数 / 群成员前缀被记成多条，展示层再按
                 // 「包名 + 归一化会话名」去重，只留最新那条，否则连发几条就冒出一堆同头像气泡。
                 .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
-                .filter { contact -> resolveFromActive(contact) != null }
+                .filter { contact ->
+                    // 通知栏里还活着，或者刚进来不久（30 分钟）：聊天应用读掉会话会把通知撤掉，
+                    // 但用户这时往往还想切回去，所以给一个短窗口；超时又拿不到活跃通知的旧条目才丢。
+                    resolveFromActive(contact) != null ||
+                        System.currentTimeMillis() - contact.timeMs <= RecentContacts.LIVE_WINDOW_MS
+                }
         // 同一个应用里既有「具体会话」又有「应用名兜底」条目时，只留具体的：
         // 否则微信来一条消息，会同时冒出「会话名」和「微信」两个气泡。
         return ordered

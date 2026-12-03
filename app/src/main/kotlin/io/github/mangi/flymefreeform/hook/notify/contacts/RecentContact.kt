@@ -76,6 +76,9 @@ internal object RecentContacts {
     /** 保留 7 天：一周没说过话的会话没有「最近」的意义。 */
     const val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
 
+    /** 气泡在「通知被读掉」之后还能留多久：方便来回切，又不会长期赖着。 */
+    const val LIVE_WINDOW_MS = 30L * 60 * 1000
+
     const val MAX_CHAT_LENGTH = 60
     const val MAX_NAME_LENGTH = 40
     const val MAX_TEXT_LENGTH = 80
