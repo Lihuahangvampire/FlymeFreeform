@@ -46,6 +46,21 @@ internal class ContactBarController(
     private var lastBounds: Rect? = null
     private var samples = 0
 
+    /**
+     * 当前最前那个任务的包名（ActivityManager.getRunningTasks 版）。
+     *
+     * ActivityTaskManager.getTasks 在 C17 恒返回空列表，这条公共 API 路反而能拿到最前一条；
+     * 只用来回答「小窗还在不在最前面」，拿不到就返回 null（不据此做判断）。
+     */
+    internal fun topPackage(): String? =
+        runCatching {
+            val manager =
+                context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                    ?: return@runCatching null
+            @Suppress("DEPRECATION")
+            manager.getRunningTasks(1)?.firstOrNull()?.topActivity?.packageName
+        }.getOrNull()
+
     /** 屏幕尺寸：判断「这个矩形到底是不是小窗」用（全屏任务不给条子留位置）。 */
     internal fun screenWidth(): Int = context.resources.displayMetrics.widthPixels
 
@@ -172,8 +187,14 @@ internal class ContactBarController(
             if (view == null) return
             val live = geometry?.invoke()
             if (live == null) {
-                // 探测拿不到任务列表（真机上 ActivityTaskManager 那条路并不可靠）：
-                // 不据此判死，等 FlexibleController 的回调来收。
+                // 没有现成的任务探针：用「最前任务包名」兜一层 —— 桌面、别的应用、甚至聊天应用
+                // 自己被拉全屏，最前任务都不是这个小窗，条子就该收。
+                val top = topPackage()
+                if (top != null && top != lastPackage) {
+                    log(Log.INFO, "CONTACT_BAR_HIDE_top_" + top, null)
+                    hideNow()
+                    return
+                }
                 handler.postDelayed(this, RECHECK_MS)
                 return
             }
