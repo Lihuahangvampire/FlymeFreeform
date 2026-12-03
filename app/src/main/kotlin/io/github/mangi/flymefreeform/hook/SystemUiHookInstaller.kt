@@ -9,6 +9,7 @@ import io.github.mangi.flymefreeform.hook.back.SideSwipeHook
 import io.github.mangi.flymefreeform.hook.keyguard.KeyguardSlideHook
 import io.github.mangi.flymefreeform.hook.notify.HeadsUpSilenceHook
 import io.github.mangi.flymefreeform.hook.notify.NotifyTickerInstaller
+import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarProbe
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleMuteHook
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -72,6 +73,9 @@ internal class SystemUiHookInstaller(
             // @author bomo 锁屏数字键盘滑动输入：密码盘（PasswordDialKeyView）在 SystemUI 进程，
             // 只挂它自己的 dispatchTouchEvent，不依赖私有方法名。
             KeyguardSlideHook(module, configuration).install(classLoader)
+            // @author bomo 小窗底部联系人条：先探 C17 的小窗几何接口（FlexibleWindowManager 等）。
+            runCatching { ContactBarProbe(module).install(classLoader) }
+                .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_PROBE_FAILED", it) }
         } catch (exception: ReflectiveOperationException) {
             module.log(Log.WARN, TAG, "SYSTEMUI_APPLICATION_TARGET_UNAVAILABLE", exception)
         } catch (exception: LinkageError) {
