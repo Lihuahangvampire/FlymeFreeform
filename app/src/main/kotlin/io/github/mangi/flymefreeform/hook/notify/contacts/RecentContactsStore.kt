@@ -34,6 +34,7 @@ internal class RecentContactsStore(
 ) {
 
     private val executor = Executors.newSingleThreadExecutor { runnable ->
+
         Thread(runnable, "flymefreeform-contacts").apply { isDaemon = true }
     }
 
@@ -113,6 +114,23 @@ internal class RecentContactsStore(
         runCatching { onChanged?.invoke() }
     }
 
+    /**
+     * 本轮的起点（毫秒）。小窗每次打开重设一次：只展示这一轮里到达的会话，
+     * 窗口关掉就清空，不再靠固定时间窗兜。
+     */
+    private var sessionStartMs = -1L
+    private val sessionGraceMs = 120_000L
+
+    /** 小窗刚打开：开新一轮，带上打开前一分钟内的消息（避免刚发完就开窗看不到）。 */
+    fun beginSession() {
+        sessionStartMs = System.currentTimeMillis() - sessionGraceMs
+    }
+
+    /** 小窗关闭：本轮结束，旧会话不再展示。 */
+    fun endSession() {
+        sessionStartMs = 0L
+    }
+
     fun liveAll(limit: Int): List<RecentContact> {
         val ordered =
             contacts
@@ -121,10 +139,10 @@ internal class RecentContactsStore(
                 // 「包名 + 归一化会话名」去重，只留最新那条，否则连发几条就冒出一堆同头像气泡。
                 .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
                 .filter { contact ->
-                    // 通知栏里还活着，或者刚进来不久（30 分钟）：聊天应用读掉会话会把通知撤掉，
-                    // 但用户这时往往还想切回去，所以给一个短窗口；超时又拿不到活跃通知的旧条目才丢。
-                    resolveFromActive(contact) != null ||
-                        System.currentTimeMillis() - contact.timeMs <= RecentContacts.LIVE_WINDOW_MS
+                    // 只展示「本轮小窗」开始之后到达的会话：窗口一关本轮就结束，
+                    // 下次打开重新起算，不再靠固定时间窗兜底。
+                    (sessionStartMs > 0L && contact.timeMs >= sessionStartMs) ||
+                        resolveFromActive(contact) != null
                 }
         // 同一个应用里既有「具体会话」又有「应用名兜底」条目时，只留具体的：
         // 否则微信来一条消息，会同时冒出「会话名」和「微信」两个气泡。

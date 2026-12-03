@@ -79,6 +79,10 @@ internal class ContactBarController(
         lastBounds = Rect(bounds)
         val floating = RecentContacts.wanted(pkg) && !isFullscreen(bounds)
         if (floating) {
+            // 从小窗「刚出现」到「出现」只开一轮：条子展示的是这一轮里到达的会话。
+            if (floatingTaskId != taskId) {
+                RecentContactsStore.instance?.beginSession()
+            }
             floatingTaskId = taskId
             showAggregated()
             return
@@ -86,6 +90,7 @@ internal class ContactBarController(
         // 这个任务不再是可挂条的小窗：如果条子正挂的就是它，收掉。
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
+            RecentContactsStore.instance?.endSession()
             hide()
         }
     }
@@ -93,6 +98,7 @@ internal class ContactBarController(
     fun onTaskGone(taskId: Int) {
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
+            RecentContactsStore.instance?.endSession()
             hide()
         }
     }
