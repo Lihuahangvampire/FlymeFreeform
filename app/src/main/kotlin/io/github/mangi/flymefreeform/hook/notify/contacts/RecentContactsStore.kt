@@ -348,9 +348,19 @@ internal class RecentContactsStore(
                 .getOrNull()
                 ?.let { RecentContacts.sanitize(it, RecentContacts.MAX_NAME_LENGTH) }
                 .orEmpty()
+        // 微信聚合通知（title 恒为「微信」）会把「谁发的」写在正文里：「张三发来 3 条消息」。
+        // 真机 extras 里既没有 conversationTitle 也没有 MessagingStyle，这是唯一能拿到会话名的线索。
+        val fromText =
+            runCatching {
+                Regex("^(.{1,24}?)发来\\s*\\d+\\s*条消息").find(payload.body.orEmpty())?.groupValues?.get(1)
+            }.getOrNull()
+                ?.let { RecentContacts.sanitize(it, RecentContacts.MAX_NAME_LENGTH) }
+                .orEmpty()
         val title =
             if (conversation.isNotEmpty() && !RecentContacts.isGenericName(conversation, payload.appName)) {
                 conversation
+            } else if (fromText.isNotEmpty()) {
+                fromText
             } else {
                 RecentContacts.sanitize(payload.title, RecentContacts.MAX_NAME_LENGTH)
             }
