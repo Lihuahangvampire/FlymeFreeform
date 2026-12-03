@@ -45,6 +45,7 @@ internal class ContactBarController(
     private var lastPackage = ""
     private var lastBounds: Rect? = null
     private var samples = 0
+    private var floatingTaskId = -1
 
     /**
      * 当前最前那个任务的包名（ActivityManager.getRunningTasks 版）。
@@ -67,20 +68,33 @@ internal class ContactBarController(
     internal fun screenHeight(): Int = context.resources.displayMetrics.heightPixels
 
     /**
-     * 小窗任务变化只记录，不再据此摆放条子。
+     * 小窗任务变化：只有聊天应用处于「小窗形态」时才允许聚合条出现。
      *
-     * 功能已改成「跨应用会话聚合气泡」：条子跟的是通知，不跟窗口 —— 你在小窗里直接点就行，
-     * 条子只负责把 QQ/微信/TIM 的最近会话合成一排，省掉回桌面找应用的步骤。
+     * 用户明确要求：非小窗（全屏、桌面）一律不触发；小窗消失了条子跟着消失。
+     * 判据用这次回调给的矩形 —— 满屏就不是小窗。
      */
     fun onTask(taskId: Int, pkg: String, bounds: Rect) {
         lastTaskId = taskId
         lastPackage = pkg
         lastBounds = Rect(bounds)
+        val floating = RecentContacts.wanted(pkg) && !isFullscreen(bounds)
+        if (floating) {
+            floatingTaskId = taskId
+            showAggregated()
+            return
+        }
+        // 这个任务不再是可挂条的小窗：如果条子正挂的就是它，收掉。
+        if (floatingTaskId == taskId) {
+            floatingTaskId = -1
+            hide()
+        }
     }
 
     fun onTaskGone(taskId: Int) {
-        // 条子不再绑定任何任务，小窗关闭不影响它（8 秒自动收 / 点掉即收）。
-        if (shownForTaskId == taskId) shownForTaskId = 0
+        if (floatingTaskId == taskId) {
+            floatingTaskId = -1
+            hide()
+        }
     }
 
     /**
@@ -88,8 +102,9 @@ internal class ContactBarController(
      */
     fun refresh() = showAggregated()
 
-    /** 把 QQ/微信/TIM 里「点得动」的最近会话合成一排。 */
+    /** 把 QQ/微信/TIM 里「点得动」的最近会话合成一排（前提：有聊天小窗在前台）。 */
     fun showAggregated() {
+        if (floatingTaskId < 0) return
         val store = RecentContactsStore.instance ?: return
         val list = store.liveAll(MAX_AVATARS)
         if (list.isEmpty()) {
@@ -152,11 +167,24 @@ internal class ContactBarController(
         scheduleAutoHide()
     }
 
-    /** 条子是一过性提醒：没人点就自己收，别长期赖在屏幕上。 */
+    /**
+     * 自动收起：默认**不消失**（0 = 常驻，直到退出小窗形态或点掉全部会话）。
+     *
+     * 想让它像一过性提醒，就把毫秒数写进 SystemUI filesDir 下的 contact_bar_autohide_ms，
+     * 下次读到即生效；设置页之后接这个值。
+     */
     private fun scheduleAutoHide() {
         handler.removeCallbacks(autoHide)
-        handler.postDelayed(autoHide, AUTO_HIDE_MS)
+        val ms = autoHideMs
+        if (ms <= 0) return
+        handler.postDelayed(autoHide, ms)
     }
+
+    private val autoHideMs: Long
+        get() =
+            runCatching {
+                java.io.File(context.filesDir, AUTO_HIDE_FILE).readText().trim().toLong()
+            }.getOrDefault(0L)
 
     private val autoHide = object : Runnable {
         override fun run() {
@@ -326,7 +354,7 @@ internal class ContactBarController(
         const val BOTTOM_MARGIN_DP = 120
 
         /** 没人点多久自己收（毫秒）。 */
-        const val AUTO_HIDE_MS = 8000L
+        const val AUTO_HIDE_FILE = "contact_bar_autohide_ms"
 
         /** 聚合条不绑定任务，统一用这个哨兵 taskId。 */
         const val AGGREGATED_TASK_ID = -2
