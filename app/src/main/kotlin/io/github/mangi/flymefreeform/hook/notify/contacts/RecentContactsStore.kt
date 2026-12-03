@@ -102,6 +102,9 @@ internal class RecentContactsStore(
     fun liveAll(limit: Int): List<RecentContact> =
         contacts
             .sortedByDescending { it.timeMs }
+            // 同一个会话可能因为标题带未读数 / 群成员前缀被记成多条，展示层再按
+            // 「包名 + 归一化会话名」去重，只留最新那条，否则连发几条就冒出一堆同头像气泡。
+            .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
             .filter { contact ->
                 pendingByKey.containsKey(contact.key) || resolveFromActive(contact) != null
             }
@@ -229,7 +232,19 @@ internal class RecentContactsStore(
         user: Int,
     ) {
         val payload = payloadFactory.build(sbn)
-        val title = RecentContacts.sanitize(payload.title, RecentContacts.MAX_NAME_LENGTH)
+        // 微信单聊常常把 title 写成「微信」，真正的会话名在 conversationTitle 里；
+        // 先看这个字段，拿不到再退回 title。
+        val conversation =
+            runCatching { notification.extras?.getCharSequence("android.conversationTitle")?.toString() }
+                .getOrNull()
+                ?.let { RecentContacts.sanitize(it, RecentContacts.MAX_NAME_LENGTH) }
+                .orEmpty()
+        val title =
+            if (conversation.isNotEmpty() && !RecentContacts.isGenericName(conversation, payload.appName)) {
+                conversation
+            } else {
+                RecentContacts.sanitize(payload.title, RecentContacts.MAX_NAME_LENGTH)
+            }
         val text = RecentContacts.sanitize(payload.body, RecentContacts.MAX_TEXT_LENGTH)
         // 会话名就是应用名的那种（微信的聚合通知）挂上去也打不开具体会话，直接不入库。
         if (RecentContacts.isGenericName(title, payload.appName)) {

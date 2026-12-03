@@ -109,6 +109,13 @@ internal object RecentContacts {
     /** 头像文件名：用 key 的稳定 hash，改名也能复用旧图。 */
     fun avatarName(contact: RecentContact): String = "avatar_" + stableHash(contact.key) + ".png"
 
+    /** 会话名归一化：去掉尾部的未读数/括号后缀，用来认出「同一个会话」。 */
+    fun normalizeChat(chat: String): String =
+        chat
+            .replace(Regex("\\(\\s*\\d+\\s*条?.*\\)$"), "")
+            .replace(Regex("（\\s*\\d+\\s*条?.*）$"), "")
+            .trim()
+
     fun sanitize(value: String?, maxLength: Int): String {
         if (value.isNullOrEmpty()) return ""
         val builder = StringBuilder(value.length.coerceAtMost(maxLength))
