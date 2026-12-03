@@ -347,8 +347,12 @@ internal class ContactBarController(
      */
     private fun open(contact: RecentContact, store: RecentContactsStore, pkg: String) {
         val config = barConfig()
+        // 跨应用：目标应用的 PendingIntent 会按它自己的启动参数把会话拉成全屏，freeform 选项
+        // 会被忽略。所以跨应用时不用 PI，直接用自己的 launch intent + freeform 选项起小窗。
+        val crossApp = contact.pkg != lastPackage
         val sent =
             runCatching {
+                if (config.openWindow && crossApp) return@runCatching false
                 val target = store.openTarget(contact) ?: return@runCatching false
                 if (config.openWindow) {
                     val options =
@@ -378,10 +382,21 @@ internal class ContactBarController(
         if (!sent) {
             runCatching {
                 val launch =
-                    context.packageManager.getLaunchIntentForPackage(pkg)
+                    context.packageManager.getLaunchIntentForPackage(contact.pkg)
                         ?: return@runCatching
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                context.startActivity(launch)
+                if (config.openWindow) {
+                    val options =
+                        android.app.ActivityOptions.makeBasic().apply {
+                            runCatching {
+                                javaClass.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
+                                    .invoke(this, WINDOWING_FREEFORM)
+                            }
+                        }
+                    context.startActivity(launch, options.toBundle())
+                } else {
+                    context.startActivity(launch)
+                }
             }.onFailure { log(Log.WARN, "CONTACT_BAR_LAUNCH_FAILED", it) }
         }
         // 这里不再整条收起来：小窗还在就留着，只把这个会话从条子上摘掉；
