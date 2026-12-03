@@ -44,7 +44,10 @@ internal class ContactBarHook(
         // 新会话进来时让条子自己刷新，不用等用户再动一下小窗。
         runCatching { RecentContactsStore.instance?.onChanged = { controller.refresh() } }
         // 重算时先问一次「现在最前面是谁、是不是小窗」，别拿旧矩形硬撑。
-        runCatching { controller.geometry = { resolveLive() } }
+        // ActivityTaskManager.getTasks 在 C17 的 SystemUI 里始终返回空列表（四种布尔组合都试过，
+        // 无异常、无数据），这条路走不通，不能拿它当「小窗还在不在」的判据 —— 20:40 那轮就是它
+        // 一直返回 LIVE_none 把条子按死的。几何一律以 FlexibleController 回调为准。
+        runCatching { controller.geometry = null }
         // 装完自己先算一次：只看通知的话，小窗先开、消息后到中间那段就一直是空的。
         handler.postDelayed({ runCatching { controller.refresh() } }, FIRST_REFRESH_MS)
         tryLoad(classLoader)
@@ -66,25 +69,36 @@ internal class ContactBarHook(
             // 逐个按参数类型造实参试一遍，哪个能调出非空列表就用哪个。
             val list = service.javaClass.methods
                 .filter { it.name == "getTasks" }
+                .onEach { if (liveNotes < 60) module.log(Log.INFO, TAG, "CONTACT_BAR_LIVE_sig_" + it.parameterTypes.joinToString(",") { p -> p.simpleName }, null) }
                 .asSequence()
                 .mapNotNull { method ->
-                    runCatching {
-                        val args =
-                            Array<Any?>(method.parameterTypes.size) { index ->
-                                when (method.parameterTypes[index]) {
-                                    java.lang.Boolean.TYPE -> false
-                                    java.lang.Integer.TYPE -> if (index == 0) MAX_TASKS else 0
-                                    else -> null
+                    // 布尔位各版本含义不同（filterOnlyVisible / filterOnlyVisibleRecents / keepIntentExtra），
+                    // 两种取值都试一遍，谁先返回非空列表用谁。
+                    BOOL_COMBOS.asSequence().mapNotNull { combo ->
+                        runCatching {
+                            var flagIndex = 0
+                            val args =
+                                Array<Any?>(method.parameterTypes.size) { index ->
+                                    when (method.parameterTypes[index]) {
+                                        java.lang.Boolean.TYPE -> combo[flagIndex++ % combo.size]
+                                        java.lang.Integer.TYPE -> if (index == 0) MAX_TASKS else 0
+                                        else -> null
+                                    }
                                 }
+                            @Suppress("UNCHECKED_CAST")
+                            method.invoke(service, *args) as? List<TaskInfo>
+                        }.onFailure { error ->
+                            if (liveNotes < 60) {
+                                liveNotes++
+                                module.log(Log.WARN, TAG, "CONTACT_BAR_LIVE_call_fail_" + error.javaClass.simpleName + "_" + error.message, null)
                             }
-                        @Suppress("UNCHECKED_CAST")
-                        method.invoke(service, *args) as? List<TaskInfo>
-                    }.getOrNull()?.takeIf { it.isNotEmpty() }
+                        }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    }.firstOrNull()
                 }
                 .firstOrNull() ?: return@runCatching null
             list.firstOrNull(::isVisible)
         }.onFailure { error ->
-            if (liveNotes < 10) {
+            if (liveNotes < 60) {
                 liveNotes++
                 module.log(
                     Log.WARN,
@@ -94,7 +108,7 @@ internal class ContactBarHook(
                 )
             }
         }.getOrNull() ?: run {
-            if (liveNotes < 4) {
+            if (liveNotes < 60) {
                 liveNotes++
                 module.log(Log.INFO, TAG, "CONTACT_BAR_LIVE_none", null)
             }
@@ -107,7 +121,7 @@ internal class ContactBarHook(
                 ?: return null
         val bounds = boundsOf(live) ?: return null
         if (!isFloating(live, bounds)) {
-            if (liveNotes < 4) {
+            if (liveNotes < 60) {
                 liveNotes++
                 module.log(
                     Log.INFO,
@@ -118,7 +132,7 @@ internal class ContactBarHook(
             }
             return null
         }
-        if (liveNotes < 8) {
+        if (liveNotes < 60) {
             liveNotes++
             module.log(
                 Log.INFO,
@@ -314,6 +328,15 @@ internal class ContactBarHook(
         /** WINDOWING_MODE_SPLIT_SCREEN / WINDOWING_MODE_PINNED：明确不是小窗。 */
         const val WINDOWING_SPLIT = 3
         const val WINDOWING_PINNED = 4
+
+        /** getTasks 的布尔位取值组合，四种都试一遍。 */
+        val BOOL_COMBOS =
+            listOf(
+                booleanArrayOf(false, false),
+                booleanArrayOf(true, false),
+                booleanArrayOf(false, true),
+                booleanArrayOf(true, true),
+            )
 
         /** 矩形比屏幕小这么多像素就算小窗（兜住 windowingMode 读不到的机型）。 */
         const val FLOAT_MARGIN = 8

@@ -100,7 +100,7 @@ internal class RecentContactsStore(
 
     fun onPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
-        if (postSamples < 10) {
+        if (postSamples < 200) {
             postSamples++
             log(Log.INFO, "CONTACT_BAR_POST_" + pkg + "_wanted" + RecentContacts.wanted(pkg), null)
         }
