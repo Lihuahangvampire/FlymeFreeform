@@ -1,0 +1,167 @@
+/*
+ * FlymeFreeform — 通知域：小窗底部联系人条的数据模型与策略（P4-17 第一步）。
+ *
+ * 只解决「记哪些人、怎么排序、怎么存」，不碰窗口也不碰 View —— 宿主在 C17 上和
+ * Oupao 那套 FlexibleTaskExtraViewManager 不一样（那个类在 17 上已经没了），
+ * 所以数据层单独抽出来，先能单测、先能落盘，宿主换了也不用重写。
+ *
+ * 编码沿用收纳箱那一套：一条一行、字段用 `\u0001` 分隔。会话名里逗号、竖线、
+ * 制表符都常见，唯一能保证不冲突的是控制字符。
+ *
+ * @author bomo
+ */
+
+package io.github.mangi.flymefreeform.hook.notify.contacts
+
+/** 一条「最近会话」：谁、哪个应用、什么时候、最后说了什么、点开用什么 uri。 */
+internal data class RecentContact(
+    /** 最后一次收到这条会话通知的时间（毫秒）；列表按它倒序。 */
+    val timeMs: Long,
+    val pkg: String,
+    /** 多开/分身的分用户；单开恒为 0。 */
+    val user: Int,
+    /** 会话标识：优先取通知里的会话名，退到 uri，再退到标题。 */
+    val chat: String,
+    /** 展示名（头像下面不显示，气泡/无障碍用）。 */
+    val name: String,
+    /** 最后一条正文，只用于提示，不上屏时可以留空。 */
+    val text: String,
+    /** 打开这条会话的 data uri；拿不到就是空串（点击退化成启动应用）。 */
+    val uri: String,
+) {
+    val key: String
+        get() = RecentContacts.keyOf(pkg, user, chat)
+}
+
+internal object RecentContacts {
+
+    /** 只认这三个：联系人条是「聊天会话的快捷入口」，不是通用最近应用。 */
+    val CHAT_PACKAGES = setOf("com.tencent.mobileqq", "com.tencent.mm", "com.tencent.tim")
+
+    /** 一条最多挂几个头像：再多小窗底边就放不下，且滑不到。 */
+    const val MAX_CONTACTS = 6
+
+    /** 保留 7 天：一周没说过话的会话没有「最近」的意义。 */
+    const val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
+
+    const val MAX_CHAT_LENGTH = 60
+    const val MAX_NAME_LENGTH = 40
+    const val MAX_TEXT_LENGTH = 80
+    const val MAX_URI_LENGTH = 400
+
+    private const val FIELD_SEPARATOR = '\u0001'
+    private const val LINE_SEPARATOR = "\n"
+    private const val FIELD_COUNT = 7
+
+    fun wanted(pkg: String?): Boolean = pkg != null && pkg in CHAT_PACKAGES
+
+    fun keyOf(pkg: String, user: Int, chat: String): String = "$pkg|$user|$chat"
+
+    /**
+     * 从 contentIntent 的 data uri 里判断「这条能不能直接进会话」。
+     *
+     * 三个应用的通知都带 data uri，但同一应用里既有会话（`mqq://im/chat?...`、
+     * `weixin://...`）也有「打开朋友圈 / 打开小程序 / 打开网页」这类。这里只放行
+     * 明显是会话的，其余当作打不开会话 —— 点下去退化成启动应用，至少不会跳错页面。
+     */
+    fun chatUriOf(raw: String?): String? {
+        if (raw.isNullOrEmpty()) return null
+        val uri = raw.trim()
+        if (uri.isEmpty() || uri.length > MAX_URI_LENGTH) return null
+        val lower = uri.lowercase()
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return null
+        val looksLikeChat =
+            CHAT_URI_HINTS.any { lower.contains(it) } &&
+                NON_CHAT_URI_HINTS.none { lower.contains(it) }
+        return if (looksLikeChat) uri else null
+    }
+
+    /**
+     * 把一条塞进列表：过期先清，同 key 覆盖（时间更新），再按时间倒序、截断。
+     *
+     * 用 key 而不是「名字」去重：同一个名字在不同应用、不同分身里是不同会话；
+     * 反过来同一个会话改名了也应该覆盖旧条目，所以 key 用应用 + 用户 + 会话标识。
+     */
+    fun record(
+        existing: List<RecentContact>,
+        contact: RecentContact,
+        nowMs: Long = contact.timeMs,
+    ): List<RecentContact> {
+        if (contact.pkg.isEmpty() || contact.chat.isEmpty()) return existing
+        val kept = existing.filter { it.timeMs >= nowMs - RETENTION_MS }
+        val merged = kept.filterNot { it.key == contact.key } + contact
+        return merged.sortedByDescending { it.timeMs }.take(MAX_CONTACTS)
+    }
+
+    /** 给 UI 判断「要不要重画」：条目或顺序变了才算变。 */
+    fun signature(contacts: List<RecentContact>): String =
+        contacts.joinToString(";") { "${it.key}@${it.timeMs}" }
+
+    /** 头像文件名：用 key 的稳定 hash，改名也能复用旧图。 */
+    fun avatarName(contact: RecentContact): String = "avatar_" + stableHash(contact.key) + ".png"
+
+    fun sanitize(value: String?, maxLength: Int): String {
+        if (value.isNullOrEmpty()) return ""
+        val builder = StringBuilder(value.length.coerceAtMost(maxLength))
+        for (char in value) {
+            if (builder.length >= maxLength) break
+            builder.append(if (char < ' ') ' ' else char)
+        }
+        return builder.toString().trim()
+    }
+
+    fun encode(contacts: List<RecentContact>): String =
+        contacts.joinToString(LINE_SEPARATOR) { contact ->
+            listOf(
+                contact.timeMs.toString(),
+                contact.pkg,
+                contact.user.toString(),
+                contact.chat,
+                contact.name,
+                contact.text,
+                contact.uri,
+            ).joinToString(FIELD_SEPARATOR.toString())
+        }
+
+    fun decode(raw: String?): List<RecentContact> {
+        if (raw.isNullOrEmpty()) return emptyList()
+        return raw.split(LINE_SEPARATOR).mapNotNull(::decodeLine).take(MAX_CONTACTS)
+    }
+
+    private fun decodeLine(line: String): RecentContact? {
+        if (line.isEmpty()) return null
+        val fields = line.split(FIELD_SEPARATOR)
+        if (fields.size != FIELD_COUNT) return null
+        val timeMs = fields[0].toLongOrNull() ?: return null
+        if (timeMs <= 0) return null
+        val pkg = fields[1]
+        if (!wanted(pkg)) return null
+        val user = fields[2].toIntOrNull() ?: return null
+        val chat = fields[3]
+        if (chat.isEmpty()) return null
+        return RecentContact(
+            timeMs = timeMs,
+            pkg = pkg,
+            user = user,
+            chat = chat,
+            name = fields[4],
+            text = fields[5],
+            uri = fields[6],
+        )
+    }
+
+    /** FNV-1a：只需要稳定，不需要安全，避免为了一个文件名引入依赖。 */
+    private fun stableHash(value: String): String {
+        var hash = 0x811C9DC5u
+        for (char in value) {
+            hash = (hash xor char.code.toUInt()) * 0x01000193u
+        }
+        return hash.toString(16)
+    }
+
+    private val CHAT_URI_HINTS =
+        listOf("chat", "conversation", "session", "talk", "im/", "msg")
+
+    private val NON_CHAT_URI_HINTS =
+        listOf("webview", "sns", "moments", "miniprogram", "mini_program", "article", "video")
+}

@@ -11,6 +11,7 @@ import io.github.mangi.flymefreeform.config.GameModeSilence
 import io.github.mangi.flymefreeform.hook.GameModeWatcher
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.hook.notify.bubble.BubbleController
+import io.github.mangi.flymefreeform.hook.notify.contacts.RecentContactsStore
 import io.github.mangi.flymefreeform.hook.notify.suggest.SuggestionCenter
 
 /**
@@ -33,11 +34,20 @@ internal class NotifyTickerInstaller(
     private var controller: StatusTickerController? = null
     private var bubble: BubbleController? = null
     private var suggestionCenter: SuggestionCenter? = null
+
+    /** @author bomo 小窗底部联系人条的数据层：和气泡共用一个通知监听点。 */
+    private var recentContacts: RecentContactsStore? = null
     private var hookedListener = 0
 
     fun install(classLoader: ClassLoader) {
         val ticker = StatusTickerController(context, module, configuration)
         controller = ticker
+        val contacts = RecentContactsStore(context) { priority, code, throwable ->
+            module.log(priority, TAG, code, throwable)
+        }
+        recentContacts = contacts
+        runCatching { contacts.install() }
+            .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_STORE_FAILED", it) }
         // @author bomo 游戏模式：气泡与即时建议在游戏里一律不出（配置可关），见 GameModeSilence。
         var inGameMode = false
         val silenced = { inGameMode }
@@ -123,6 +133,8 @@ internal class NotifyTickerInstaller(
                                 .onFailure { module.log(Log.WARN, TAG, "STATUS_TICKER_POSTED_FAILED", it) }
                             runCatching { bubble.onPosted(sbn) }
                                 .onFailure { module.log(Log.WARN, TAG, "BUBBLE_POSTED_FAILED", it) }
+                            runCatching { recentContacts?.onPosted(sbn) }
+                                .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_POSTED_FAILED", it) }
                         }
                     }
                     result
@@ -193,6 +205,8 @@ internal class NotifyTickerInstaller(
                         alive.forEach { sbn -> runCatching { ticker.onPosted(sbn) } }
                         runCatching { bubble.onConnected(alive) }
                             .onFailure { module.log(Log.WARN, TAG, "BUBBLE_CONNECTED_FAILED", it) }
+                        runCatching { recentContacts?.onConnected(alive) }
+                            .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_CONNECTED_FAILED", it) }
                     }
                 }
                 result
