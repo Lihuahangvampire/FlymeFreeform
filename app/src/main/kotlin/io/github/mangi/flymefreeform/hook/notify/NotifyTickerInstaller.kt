@@ -196,6 +196,8 @@ internal class NotifyTickerInstaller(
                 handler.post {
                     runCatching {
                         val target = listener ?: return@runCatching
+                        // 联系人条点头像时可能要用「现有通知」找回 PendingIntent，先把监听递过去。
+                        runCatching { recentContacts?.attachListener(target) }
                         val active = findMethod(target.javaClass, "getActiveNotifications", 0)
                             ?: return@runCatching
                         active.isAccessible = true

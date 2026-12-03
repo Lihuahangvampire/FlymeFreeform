@@ -58,6 +58,10 @@ internal class RecentContactsStore(
      */
     private val pendingByKey = HashMap<String, PendingIntent>()
 
+    /** SystemUI 的通知监听实例；只在内存里，用来在点击时回到「现有通知」里找 PI。 */
+    @Volatile
+    private var listener: Any? = null
+
     private var seenCount = 0
     private var uriSamples = 0
     private var targetSamples = 0
@@ -91,8 +95,50 @@ internal class RecentContactsStore(
     /**
      * 点一下头像要做的事：优先 send 那条通知自己的 PendingIntent（等于点通知，正好进那个会话）；
      * 没有就返回 null，由 UI 退化成「启动应用」。
+     *
+     * 内存里没有 PI 很常见（SystemUI 刚重启、那条通知是之前就挂着的）：这时现去问一遍
+     * SystemUI 的通知监听「现在还活着哪些通知」，按包名 + 会话名对上再把 PI 捞出来。
      */
-    fun openTarget(contact: RecentContact): PendingIntent? = pendingByKey[contact.key]
+    fun openTarget(contact: RecentContact): PendingIntent? {
+        pendingByKey[contact.key]?.let { return it }
+        val resolved = resolveFromActive(contact) ?: run {
+            log(Log.INFO, "CONTACT_BAR_TARGET_RESOLVE_none", null)
+            return null
+        }
+        pendingByKey[contact.key] = resolved
+        log(Log.INFO, "CONTACT_BAR_TARGET_RESOLVE_ok", null)
+        return resolved
+    }
+
+    /** 让采集端把 SystemUI 的通知监听递进来，点的时候好在「现有通知」里找回 PI。 */
+    fun attachListener(target: Any?) {
+        listener = target
+    }
+
+    private fun resolveFromActive(contact: RecentContact): PendingIntent? {
+        val target = listener ?: return null
+        val active =
+            runCatching {
+                var type: Class<*>? = target.javaClass
+                var method: java.lang.reflect.Method? = null
+                while (type != null && method == null) {
+                    method = type.declaredMethods.firstOrNull {
+                        it.name == "getActiveNotifications" && it.parameterCount == 0
+                    }
+                    type = type.superclass
+                }
+                val found = method ?: return@runCatching null
+                found.isAccessible = true
+                (found.invoke(target) as? Array<*>)?.mapNotNull { it as? StatusBarNotification }
+            }.getOrNull() ?: return null
+        val hit =
+            active.firstOrNull { sbn ->
+                if (sbn.packageName != contact.pkg) return@firstOrNull false
+                val title = runCatching { payloadFactory.build(sbn).title }.getOrNull()
+                RecentContacts.sanitize(title, RecentContacts.MAX_NAME_LENGTH) == contact.chat
+            } ?: return null
+        return hit.notification?.contentIntent
+    }
 
     private fun collect(
         sbn: StatusBarNotification,
