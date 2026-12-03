@@ -65,6 +65,7 @@ internal class RecentContactsStore(
     fun install() {
         contacts = runCatching { RecentContacts.decode(storeFile.takeIf { it.isFile }?.readText()) }
             .getOrElse { emptyList() }
+        instance = this
         log(Log.INFO, "CONTACT_BAR_STORE_INSTALLED_n" + contacts.size, null)
     }
 
@@ -202,8 +203,12 @@ internal class RecentContactsStore(
         return null
     }
 
-    private companion object {
+    companion object {
         /** 头像边长：小窗底边挂 6 个也只占一小条，144px 在 3x 屏上足够清。 */
-        const val AVATAR_PX = 144
+        private const val AVATAR_PX = 144
+
+        /** 联系人条的宿主只拿得到这一个实例（同一进程内），不额外传引用。 */
+        @Volatile
+        internal var instance: RecentContactsStore? = null
     }
 }

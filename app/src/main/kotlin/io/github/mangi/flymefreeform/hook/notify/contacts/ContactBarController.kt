@@ -1,0 +1,236 @@
+/*
+ * FlymeFreeform — 小窗底部联系人条（P4-17 宿主部分，跑在 SystemUI 进程）。
+ *
+ * 一条浮在小窗下沿的头像排：点一下就进那个会话。
+ *
+ * 窗口走 TYPE_APPLICATION_OVERLAY（和悬浮气泡同一条路），所有窗口操作都包 runCatching ——
+ * 这里一旦抛异常就是 SystemUI 崩，条子宁可不显示也不能把人桌面搞挂。
+ *
+ * 几何由 [ContactBarHook] 从 FlexibleController 的任务回调里递进来（C17 的 bounds）。
+ *
+ * @author bomo
+ */
+
+package io.github.mangi.flymefreeform.hook.notify.contacts
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.LinearLayout
+
+internal class ContactBarController(
+    private val context: Context,
+    private val log: (priority: Int, code: String, throwable: Throwable?) -> Unit,
+) {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val windowManager: WindowManager? =
+        runCatching { context.getSystemService(Context.WINDOW_SERVICE) as WindowManager }.getOrNull()
+
+    private var view: LinearLayout? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var shownForTaskId = -1
+    private var shownSignature = ""
+    private var samples = 0
+
+    /**
+     * 某个小窗任务的状态变了：是聊天应用就摆到它下沿，不是就把条子收掉。
+     *
+     * 一次只跟一个任务（最后变的那个）—— 多窗同屏时跟最近在动的那个，符合「我正在跟谁聊」。
+     */
+    fun onTask(taskId: Int, pkg: String, bounds: Rect) {
+        if (!RecentContacts.wanted(pkg)) {
+            // 非聊天应用：它变成全屏就说明小窗已经让位了，条子跟着收；
+            // 只是另一个小窗在动，就不要打断当前这条。
+            if (isFullscreen(bounds)) hide()
+            return
+        }
+        val store = RecentContactsStore.instance ?: return
+        val list = store.snapshot().filter { it.pkg == pkg }.take(MAX_AVATARS)
+        if (list.isEmpty()) {
+            hide()
+            return
+        }
+        if (samples < 20) {
+            samples++
+            log(Log.INFO, "CONTACT_BAR_TASK_n$samples" + "_" + pkg + "_" + bounds.toShortString(), null)
+        }
+        handler.post { render(taskId, pkg, bounds, list, store) }
+    }
+
+    fun onTaskGone(taskId: Int) {
+        handler.post { if (shownForTaskId == taskId) hideNow() }
+    }
+
+    fun hide() {
+        handler.post { hideNow() }
+    }
+
+    private fun hideNow() {
+        val current = view ?: return
+        runCatching { windowManager?.removeViewImmediate(current) }
+            .onFailure { log(Log.WARN, "CONTACT_BAR_REMOVE_FAILED", it) }
+        view = null
+        params = null
+        shownForTaskId = -1
+        shownSignature = ""
+    }
+
+    private fun render(
+        taskId: Int,
+        pkg: String,
+        bounds: Rect,
+        list: List<RecentContact>,
+        store: RecentContactsStore,
+    ) {
+        if (bounds.width() <= 0 || bounds.height() <= 0) return
+        val signature = RecentContacts.signature(list)
+        val rebuild = view == null || shownTaskId() != taskId || shownSignature != signature
+        val width = barWidth(list.size)
+        val height = dp(BAR_HEIGHT_DP)
+        val x = bounds.centerX() - width / 2
+        // 贴着窗内下沿，留一点余量，别压住应用的底部按钮
+        val y = bounds.bottom - height - dp(BOTTOM_INSET_DP)
+        if (rebuild) {
+            hideNow()
+            build(taskId, pkg, list, store, width, height)
+        }
+        val current = view ?: return
+        val layoutParams = params ?: return
+        layoutParams.x = x
+        layoutParams.y = y
+        runCatching { windowManager?.updateViewLayout(current, layoutParams) }
+            .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
+        if (samples <= 20) {
+            log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + x + "_y" + y, null)
+        }
+    }
+
+    private fun shownTaskId(): Int = shownForTaskId
+
+    private fun build(
+        taskId: Int,
+        pkg: String,
+        list: List<RecentContact>,
+        store: RecentContactsStore,
+        width: Int,
+        height: Int,
+    ) {
+        val manager = windowManager ?: return
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(SIDE_PAD_DP), 0, dp(SIDE_PAD_DP), 0)
+            background =
+                GradientDrawable().apply {
+                    cornerRadius = height / 2f
+                    setColor(BAR_COLOR)
+                }
+            // 条子自身不抢焦点，点空白处透给小窗
+            isClickable = false
+        }
+        list.forEach { contact ->
+            row.addView(avatar(contact, store, dp(AVATAR_DP), pkg))
+        }
+        val layoutParams =
+            WindowManager.LayoutParams(
+                width,
+                height,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                title = "FlymeFreeformContactBar"
+            }
+        runCatching { manager.addView(row, layoutParams) }
+            .onSuccess {
+                view = row
+                params = layoutParams
+                shownForTaskId = taskId
+                shownSignature = RecentContacts.signature(list)
+            }
+            .onFailure {
+                log(Log.WARN, "CONTACT_BAR_ADD_FAILED", it)
+                view = null
+                params = null
+            }
+    }
+
+    private fun avatar(contact: RecentContact, store: RecentContactsStore, size: Int, pkg: String): View =
+        ImageView(context).apply {
+            layoutParams =
+                LinearLayout.LayoutParams(size, size).apply {
+                    marginStart = dp(AVATAR_GAP_DP / 2)
+                    marginEnd = dp(AVATAR_GAP_DP / 2)
+                }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            val bitmap = runCatching { store.avatarFile(contact)?.let { BitmapFactory.decodeFile(it.path) } }.getOrNull()
+            if (bitmap != null) {
+                setImageBitmap(bitmap)
+            } else {
+                setBackgroundColor(FALLBACK_COLOR)
+            }
+            contentDescription = contact.chat
+            isClickable = true
+            setOnClickListener { open(contact, store, pkg) }
+        }
+
+    /** 点头像：优先 send 那条通知自己的 PendingIntent（等于点通知，直达会话），否则拉起应用。 */
+    private fun open(contact: RecentContact, store: RecentContactsStore, pkg: String) {
+        val sent =
+            runCatching {
+                val target = store.openTarget(contact) ?: return@runCatching false
+                target.send()
+                true
+            }.getOrDefault(false)
+        log(Log.INFO, "CONTACT_BAR_OPEN_" + (if (sent) "pi" else "app") + "_" + contact.chat, null)
+        if (!sent) {
+            runCatching {
+                val launch =
+                    context.packageManager.getLaunchIntentForPackage(pkg)
+                        ?: return@runCatching
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                context.startActivity(launch)
+            }.onFailure { log(Log.WARN, "CONTACT_BAR_LAUNCH_FAILED", it) }
+        }
+        hide()
+    }
+
+    private fun barWidth(count: Int): Int =
+        dp(SIDE_PAD_DP) * 2 + count * dp(AVATAR_DP) + (count - 1).coerceAtLeast(0) * dp(AVATAR_GAP_DP)
+
+    private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
+
+    /** 全屏任务：宽高都贴着屏幕（留 2% 容差，状态栏/挖孔会让它略微不满）。 */
+    private fun isFullscreen(bounds: Rect): Boolean {
+        val metrics = context.resources.displayMetrics
+        val slackWidth = metrics.widthPixels / 50
+        val slackHeight = metrics.heightPixels / 50
+        return bounds.width() >= metrics.widthPixels - slackWidth &&
+            bounds.height() >= metrics.heightPixels - slackHeight
+    }
+
+    private companion object {
+        const val MAX_AVATARS = 5
+        const val AVATAR_DP = 40
+        const val AVATAR_GAP_DP = 6
+        const val SIDE_PAD_DP = 6
+        const val BAR_HEIGHT_DP = 52
+        const val BOTTOM_INSET_DP = 10
+        val BAR_COLOR = Color.argb(0xE6, 0x2B, 0x2B, 0x2E)
+        val FALLBACK_COLOR = Color.rgb(0x55, 0x55, 0x5A)
+    }
+}

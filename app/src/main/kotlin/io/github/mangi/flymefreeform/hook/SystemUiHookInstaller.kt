@@ -9,7 +9,8 @@ import io.github.mangi.flymefreeform.hook.back.SideSwipeHook
 import io.github.mangi.flymefreeform.hook.keyguard.KeyguardSlideHook
 import io.github.mangi.flymefreeform.hook.notify.HeadsUpSilenceHook
 import io.github.mangi.flymefreeform.hook.notify.NotifyTickerInstaller
-import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarProbe
+import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarController
+import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleMuteHook
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -55,6 +56,16 @@ internal class SystemUiHookInstaller(
                         // @author bomo 侧滑扩展：返回手势的每一帧都在 wm.shell 的 BackAnimationController 里，
                         // 只有 SystemUI 进程能观察；动作本身交回 system_server 执行。
                         SideSwipeHook(module, configuration, context).install(classLoader)
+                        // @author bomo 小窗底部联系人条：几何取自 C17 的 FlexibleController
+                        // 任务回调（onTaskAppeared/onTaskInfoChanged），条子本身是 SystemUI
+                        // 里的 OVERLAY 窗口，和悬浮气泡同一套做法。
+                        runCatching {
+                            val bar =
+                                ContactBarController(context) { priority, code, throwable ->
+                                    module.log(priority, TAG, code, throwable)
+                                }
+                            ContactBarHook(module, bar).install(classLoader)
+                        }.onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_HOOK_INSTALL_FAILED", it) }
                         // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
                         // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用
                         // 底部按钮，属于纯副作用，默认不再启用；保留实现供旧版本回退。
@@ -73,9 +84,6 @@ internal class SystemUiHookInstaller(
             // @author bomo 锁屏数字键盘滑动输入：密码盘（PasswordDialKeyView）在 SystemUI 进程，
             // 只挂它自己的 dispatchTouchEvent，不依赖私有方法名。
             KeyguardSlideHook(module, configuration).install(classLoader)
-            // @author bomo 小窗底部联系人条：先探 C17 的小窗几何接口（FlexibleWindowManager 等）。
-            runCatching { ContactBarProbe(module).install(classLoader) }
-                .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_PROBE_FAILED", it) }
         } catch (exception: ReflectiveOperationException) {
             module.log(Log.WARN, TAG, "SYSTEMUI_APPLICATION_TARGET_UNAVAILABLE", exception)
         } catch (exception: LinkageError) {
