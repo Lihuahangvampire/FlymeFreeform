@@ -93,6 +93,20 @@ internal class RecentContactsStore(
             pendingByKey.containsKey(contact.key) || resolveFromActive(contact) != null
         }
 
+    /**
+     * 跨应用聚合：所有聊天应用里「点得动」的最近会话，按时间新到旧排。
+     *
+     * 这是条子真正的用处 —— 不区分 QQ/微信/TIM，把最近有消息的会话合成一排气泡，
+     * 一次点进任意一个，省掉「回桌面 → 找应用 → 翻会话列表」那一串。
+     */
+    fun liveAll(limit: Int): List<RecentContact> =
+        contacts
+            .sortedByDescending { it.timeMs }
+            .filter { contact ->
+                pendingByKey.containsKey(contact.key) || resolveFromActive(contact) != null
+            }
+            .take(limit)
+
     fun onConnected(alive: List<StatusBarNotification>) {
         // 进程晚于通知到达时才连上：补扫一遍历史，联系人条开机后立刻就有内容。
         alive.forEach(::onPosted)

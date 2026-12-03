@@ -47,7 +47,7 @@ internal class ContactBarHook(
         // ActivityTaskManager.getTasks 在 C17 的 SystemUI 里始终返回空列表（四种布尔组合都试过，
         // 无异常、无数据），这条路走不通，不能拿它当「小窗还在不在」的判据 —— 20:40 那轮就是它
         // 一直返回 LIVE_none 把条子按死的。几何一律以 FlexibleController 回调为准。
-        runCatching { controller.geometry = null }
+        runCatching { controller.showAggregated() }
         // 装完自己先算一次：只看通知的话，小窗先开、消息后到中间那段就一直是空的。
         handler.postDelayed({ runCatching { controller.refresh() } }, FIRST_REFRESH_MS)
         tryLoad(classLoader)

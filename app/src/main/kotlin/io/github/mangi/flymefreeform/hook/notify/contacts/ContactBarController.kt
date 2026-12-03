@@ -67,59 +67,41 @@ internal class ContactBarController(
     internal fun screenHeight(): Int = context.resources.displayMetrics.heightPixels
 
     /**
-     * 某个小窗任务的状态变了：是聊天应用就摆到它下沿，不是就把条子收掉。
+     * 小窗任务变化只记录，不再据此摆放条子。
      *
-     * 一次只跟一个任务（最后变的那个）—— 多窗同屏时跟最近在动的那个，符合「我正在跟谁聊」。
+     * 功能已改成「跨应用会话聚合气泡」：条子跟的是通知，不跟窗口 —— 你在小窗里直接点就行，
+     * 条子只负责把 QQ/微信/TIM 的最近会话合成一排，省掉回桌面找应用的步骤。
      */
     fun onTask(taskId: Int, pkg: String, bounds: Rect) {
         lastTaskId = taskId
         lastPackage = pkg
         lastBounds = Rect(bounds)
-        if (!RecentContacts.wanted(pkg)) {
-            // 非聊天应用：它变成全屏就说明小窗已经让位了，条子跟着收；
-            // 只是另一个小窗在动，就不要打断当前这条。
-            if (isFullscreen(bounds)) hide()
-            return
-        }
+    }
+
+    fun onTaskGone(taskId: Int) {
+        // 条子不再绑定任何任务，小窗关闭不影响它（8 秒自动收 / 点掉即收）。
+        if (shownForTaskId == taskId) shownForTaskId = 0
+    }
+
+    /**
+     * 数据层变了（新通知、点掉一个会话）：按跨应用聚合结果重画。
+     */
+    fun refresh() = showAggregated()
+
+    /** 把 QQ/微信/TIM 里「点得动」的最近会话合成一排。 */
+    fun showAggregated() {
         val store = RecentContactsStore.instance ?: return
-        val list = store.liveFor(pkg).take(MAX_AVATARS)
+        val list = store.liveAll(MAX_AVATARS)
         if (list.isEmpty()) {
             hide()
             return
         }
         if (samples < 20) {
             samples++
-            log(Log.INFO, "CONTACT_BAR_TASK_n$samples" + "_" + pkg + "_" + bounds.toShortString(), null)
+            log(Log.INFO, "CONTACT_BAR_AGG_n$samples" + "_" + list.joinToString(",") { it.chat }, null)
         }
-        handler.post { render(taskId, pkg, bounds, list, store) }
-    }
-
-    fun onTaskGone(taskId: Int) {
-        handler.post { if (shownForTaskId == taskId) hideNow() }
-    }
-
-    /**
-     * 现在是哪个任务在最前面、它是不是小窗。
-     *
-     * 光靠 FlexibleController 的回调不够：回调只在任务变化时来一次，小窗关掉、进全屏会话、
-     * 回桌面这些时机都可能漏掉，条子就会挂在旧位置冒充「桌面上的物件」。所以每次重算都
-     * 现去问一次 ActivityTaskManager —— 最前面那个任务不是小窗就直接收掉。
-     */
-    @Volatile
-    var geometry: (() -> ContactBarLiveTask?)? = null
-
-    /** 数据层来了新会话：先问一次当前最前面的任务，问不到才退回上一次的小窗位置。 */
-    fun refresh() {
-        val live = geometry?.invoke()
-        if (live != null) {
-            onTask(live.taskId, live.pkg, live.bounds)
-            return
-        }
-        // 问不到（ActivityTaskManager 拿不到任务列表）就退回 FlexibleController 给的位置，
-        // 别因为「探测失败」把已经挂好的条子收掉。
-        val bounds = lastBounds ?: return
-        if (lastTaskId < 0) return
-        onTask(lastTaskId, lastPackage, bounds)
+        val screen = Rect(0, 0, screenWidth(), screenHeight())
+        handler.post { render(AGGREGATED_TASK_ID, "", screen, list, store) }
     }
 
     fun hide() {
@@ -185,10 +167,10 @@ internal class ContactBarController(
     }
 
     /**
-     * 条子挂着的时候自己盯一眼「小窗还在不在」。
+     * 条子挂着的这段时间，每 800ms 重新聚合一次。
      *
-     * 小窗关掉、进全屏、回桌面这几个时机，FlexibleController 的回调经常不来（或者来的是
-     * 别的任务的），只靠回调就会出现「人已经到桌面了，头像还挂在屏幕中间」。
+     * 用于兜住「点了会话、那条通知被消费」与「又来了新消息」两种变化；条子本身的位置、
+     * 显示时长由固定规则决定（屏幕居中 + 8 秒自动收），不再跟任何窗口绑定。
      */
     private fun scheduleRecheck() {
         handler.removeCallbacks(recheck)
@@ -198,15 +180,17 @@ internal class ContactBarController(
     private val recheck = object : Runnable {
         override fun run() {
             if (view == null) return
-            val live = geometry?.invoke()
-            if (live == null) {
-                // 小窗可能已经关掉，但「最前任务不是它」并不等于用户不想点这条消息：
-                // QQ 收到通知时本来就在后台。所以这里不按最前任务判死，交给自动收起计时器。
-                handler.postDelayed(this, RECHECK_MS)
-                return
-            }
-            if (live.taskId != lastTaskId || live.pkg != lastPackage || live.bounds != lastBounds) {
-                onTask(live.taskId, live.pkg, live.bounds)
+            val store = RecentContactsStore.instance
+            if (store != null) {
+                val list = store.liveAll(MAX_AVATARS)
+                if (list.isEmpty()) {
+                    hideNow()
+                    return
+                }
+                if (RecentContacts.signature(list) != shownSignature) {
+                    showAggregated()
+                    return
+                }
             }
             handler.postDelayed(this, RECHECK_MS)
         }
@@ -233,7 +217,7 @@ internal class ContactBarController(
             isClickable = false
         }
         list.forEach { contact ->
-            row.addView(avatar(contact, store, dp(AVATAR_DP), pkg))
+            row.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
         }
         // ColorOS 的柔性窗在 APPLICATION_OVERLAY 之上（看得见、点不着），所以按层从高到低试：
         // 状态栏子面板 → 导航栏面板 → 普通应用悬浮窗（兜底）。
@@ -343,6 +327,9 @@ internal class ContactBarController(
 
         /** 没人点多久自己收（毫秒）。 */
         const val AUTO_HIDE_MS = 8000L
+
+        /** 聚合条不绑定任务，统一用这个哨兵 taskId。 */
+        const val AGGREGATED_TASK_ID = -2
 
         /** 条子挂在小窗下沿「外侧」时，与窗底的间距。 */
         const val BOTTOM_GAP_DP = 6
