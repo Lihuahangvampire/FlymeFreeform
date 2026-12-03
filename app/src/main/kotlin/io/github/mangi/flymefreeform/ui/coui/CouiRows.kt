@@ -150,6 +150,7 @@ internal fun CouiSlider(
     enabled: Boolean,
     onValueChange: (Float) -> Unit,
     onValueChangeFinished: () -> Unit,
+    keyPoints: List<Float>? = null,
 ) {
     SliderPreference(
         value = value,
@@ -162,8 +163,10 @@ internal fun CouiSlider(
         valueRange = valueRange,
         steps = steps,
         // @author bomo 原生 ColorOS 滑条不画步进圆点；我们的滑条步进动辄几十上百档，
-        // 画出来会变成一串珠子，所以显式关掉。
-        showKeyPoints = false,
+        // 画出来会变成一串珠子，所以步进点一律关掉。真要标刻度（如「推荐值」）
+        // 就传 [keyPoints]：只画这几个点，并且拖到附近会自动吸附。
+        showKeyPoints = keyPoints != null,
+        keyPoints = keyPoints,
         onValueChangeFinished = onValueChangeFinished,
     )
 }

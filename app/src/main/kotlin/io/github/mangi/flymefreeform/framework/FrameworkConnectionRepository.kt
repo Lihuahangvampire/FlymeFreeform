@@ -131,11 +131,7 @@ internal class FrameworkConnectionRepository(
 
     /** @author bomo 设置三角形触发热区的纵向高度（沿屏幕侧边，dp）；扇形不使用。 */
     fun setTriggerVerticalDp(verticalDp: Int) =
-        updateSettings {
-            it.copy(
-                triggerVerticalDp = ModulePreferences.coerceTriggerExtentDp(verticalDp),
-            )
-        }
+        updateSettings { it.copy(triggerVerticalDp = ModulePreferences.coerceTriggerExtentDp(verticalDp)) }
 
     /**
      * @author bomo 设置「全部」面板的整体缩放百分比。
@@ -250,6 +246,10 @@ internal class FrameworkConnectionRepository(
     /** @author bomo 小窗数量上限（0 = 跟随系统；迷你窗不占额度）。 */
     fun setZoomMaxWindows(count: Int) =
         updateSettings { it.copy(zoomMaxWindows = ModulePreferences.coerceZoomMaxWindows(count)) }
+
+    /** @author bomo 叠放错开幅度（dp，0 = 跟随推荐）。 */
+    fun setCascadeStepDp(stepDp: Int) =
+        updateSettings { it.copy(cascadeStepDp = ModulePreferences.coerceCascadeStepDp(stepDp)) }
 
     /** @author bomo 解除应用准入限制（原厂黑名单里的应用也能进小窗）。 */
     fun setZoomAllowAnyApp(enabled: Boolean) =

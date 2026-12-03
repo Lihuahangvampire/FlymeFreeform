@@ -1,14 +1,18 @@
 package io.github.mangi.flymefreeform.hook.zoom
 
+import android.content.res.Resources
 import android.graphics.Rect
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.config.CascadePlacement
+import io.github.mangi.flymefreeform.config.CascadeStepRange
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
 
 /**
  * @author bomo 小窗叠放自动错开（P4-E）。
@@ -40,6 +44,9 @@ internal class FloatCascadeHook(
     private val configuration: ProcessConfiguration,
 ) {
     private val reported = ConcurrentHashMap<String, AtomicBoolean>()
+
+    /** 首扇小窗的自然顶边（px）：量程要拿它当基准，只在 list 为空那次记得下来。 */
+    private val firstTop = AtomicInteger(0)
 
     fun install(classLoader: ClassLoader) {
         val policy =
@@ -94,6 +101,8 @@ internal class FloatCascadeHook(
         val others = all.firstOrNull { it is List<*> } as? List<*>
         if (others.isNullOrEmpty()) {
             // 只有这一扇窗，没什么可错开的；原厂第一次给的落点就挺好。
+            // 顺手记下自然顶边：后面算量程要用它当基准（0 表示还没量到）。
+            firstTop.compareAndSet(0, rect.top)
             report("ZOOM_CASCADE_NO_OTHERS")
             return
         }
@@ -137,6 +146,14 @@ internal class FloatCascadeHook(
             return
         }
         val from = rect.top
+        val density =
+            runCatching { Resources.getSystem().displayMetrics.density }
+                .getOrDefault(1f)
+                .coerceAtLeast(0.5f)
+        // 首扇顶边没记到（模块晚于首窗注入）时退化成「以当前顶边为基准」，
+        // 量程会偏大一点，但随后会被 [CascadeStepRange.of] 的硬上限和余量夹住。
+        val base = firstTop.get().takeIf { it > 0 } ?: from
+        val stepPx = resolveStepPx(settings.cascadeStepDp, visibleHeight, base, topMax, density, settings.zoomMaxWindows)
         val next =
             CascadePlacement.cascadedTop(
                 top = from,
@@ -146,8 +163,9 @@ internal class FloatCascadeHook(
                 others = spans,
                 topMin = topMin,
                 topMax = topMax,
+                stepPx = stepPx,
             )
-        val diag = "_s" + scale + "_h" + visibleHeight + "_max" + topMax + "_b" + bottom
+        val diag = "_s" + scale + "_h" + visibleHeight + "_max" + topMax + "_b" + bottom + "_st" + stepPx
         if (next == null) {
             report("ZOOM_CASCADE_SKIP_RANGE_t" + from + "_o" + spans.size + diag)
             return
@@ -158,6 +176,30 @@ internal class FloatCascadeHook(
         }
         rect.offsetTo(rect.left, next)
         report("ZOOM_CASCADE_applied_from" + from + "_next" + next + "_o" + spans.size + diag)
+    }
+
+    /**
+     * 设置页存的是 dp（0 = 跟随推荐），这里先换算成真实几何下的量程再取实际值。
+     *
+     * dp 只用来对齐「设置页显示」和「钩子实际用」的口径；进 [CascadeStepRange.of] 前
+     * 用真实测量值（可见高、首窗顶边、可用底边），所以量程永远和这台机器当前状态一致。
+     */
+    private fun resolveStepPx(
+        stepDp: Int,
+        visibleHeight: Int,
+        topBase: Int,
+        topMax: Int,
+        density: Float,
+        windowCount: Int,
+    ): Int {
+        val range =
+            CascadeStepRange.of(
+                visibleHeightDp = (visibleHeight / density).roundToInt(),
+                topBaseDp = (topBase / density).roundToInt(),
+                topMaxDp = (topMax / density).roundToInt(),
+                windowCount = windowCount,
+            )
+        return (CascadeStepRange.resolve(stepDp, range) * density).roundToInt()
     }
 
     /** 同一种结果只报一次：布局每次重算都会进来，不去重会刷爆日志。 */

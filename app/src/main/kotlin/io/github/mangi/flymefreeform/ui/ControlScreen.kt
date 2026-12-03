@@ -148,6 +148,7 @@ internal fun ControlScreen(
     onNavigateToAutoDockApps: () -> Unit,
     /** @author bomo 小窗数量上限（0 = 跟随系统）。 */
     onZoomMaxWindowsChange: (Int) -> Unit,
+    onCascadeStepDpChange: (Int) -> Unit, // 叠放错开幅度（dp，0 = 跟随推荐）
     /** @author bomo 解除应用准入限制。 */
     onZoomAllowAnyAppChange: (Boolean) -> Unit,
     /** @author bomo 边缘拖动变全屏。 */
@@ -234,12 +235,11 @@ internal fun ControlScreen(
     LaunchedEffect(state.canChangeSettings) {
         if (!state.canChangeSettings) cornerRangePreview = null
     }
-    val moduleSummary =
-        when {
-            !state.canChangeSettings -> stringResource(R.string.module_enabled_summary_waiting)
-            state.settings.enabled -> stringResource(R.string.module_enabled_summary_on)
-            else -> stringResource(R.string.module_enabled_summary_off)
-        }
+    val moduleSummary = when {
+        !state.canChangeSettings -> stringResource(R.string.module_enabled_summary_waiting)
+        state.settings.enabled -> stringResource(R.string.module_enabled_summary_on)
+        else -> stringResource(R.string.module_enabled_summary_off)
+    }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val windowWidth = maxWidth
         // @author bomo 大类总闸关闭时本页其余卡片整体置灰：COUI 行按 enabled=false 变淡且不响应点击。
@@ -333,6 +333,7 @@ internal fun ControlScreen(
                             cardState = cardState,
                             onCategoryEnabledChange = onCategoryEnabledChange,
                             onZoomMaxWindowsChange = onZoomMaxWindowsChange,
+                            onCascadeStepDpChange = onCascadeStepDpChange,
                             onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
                             onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
                             onParallelZoomChange = onParallelZoomChange,
@@ -342,8 +343,7 @@ internal fun ControlScreen(
                             onZoomLandscapeSideChange = onZoomLandscapeSideChange,
                             onFloatHandleMaxChange = onFloatHandleMaxChange,
                             onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
-                            onHandleSwipeUpToMiniEnabledChange =
-                                onHandleSwipeUpToMiniEnabledChange,
+                            onHandleSwipeUpToMiniEnabledChange = onHandleSwipeUpToMiniEnabledChange,
                             onMiniLongPressActionChange = onMiniLongPressActionChange,
                             onAutoDockEnabledChange = onAutoDockEnabledChange,
                             onNavigateToAutoDockApps = onNavigateToAutoDockApps,

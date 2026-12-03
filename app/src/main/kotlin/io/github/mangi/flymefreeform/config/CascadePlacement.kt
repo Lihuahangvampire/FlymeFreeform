@@ -61,10 +61,11 @@ internal object CascadePlacement {
         others: List<Span>,
         topMin: Int,
         topMax: Int,
+        stepPx: Int = step(visibleHeight),
     ): Int? {
         if (visibleHeight <= 0 || visibleWidth <= 0) return null
         if (topMax < topMin) return null
-        val step = step(visibleHeight)
+        val step = stepPx.coerceAtLeast(STEP_MIN_PX)
         val right = left + visibleWidth
         // 只跟「横向确实重叠」的小窗比纵向：左右分开摆的两个窗在同一高度完全正常。
         val overlapping =

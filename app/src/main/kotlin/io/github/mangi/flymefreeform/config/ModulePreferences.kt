@@ -113,6 +113,11 @@ internal object ModulePreferences {
     /** @author bomo 同时存在的普通小窗上限；0 = 跟随系统。迷你窗不占额度。 */
     const val KEY_ZOOM_MAX_WINDOWS = "zoom_max_windows_v1"
 
+    /** @author bomo 叠放错开幅度（dp）；0 = 跟随推荐值（按数量与屏幕自动算）。 */
+    const val KEY_CASCADE_STEP_DP = "zoom_cascade_step_dp_v1"
+    const val DEFAULT_CASCADE_STEP_DP = 0
+    const val MAX_CASCADE_STEP_DP = 300
+
     /** @author bomo 解除应用准入限制：让原厂黑名单里的应用也能进小窗。 */
     const val KEY_ZOOM_ALLOW_ANY_APP = "zoom_allow_any_app_v1"
 
@@ -494,6 +499,9 @@ internal object ModulePreferences {
     /** @author bomo 小窗数量上限钳制；0 = 跟随系统。 */
     fun coerceZoomMaxWindows(value: Int): Int =
         value.coerceIn(MIN_ZOOM_MAX_WINDOWS, MAX_ZOOM_MAX_WINDOWS)
+
+    /** @author bomo 叠放错开幅度钳制（dp）；0 = 跟随推荐。 */
+    fun coerceCascadeStepDp(value: Int): Int = value.coerceIn(0, MAX_CASCADE_STEP_DP)
 
     /** @author bomo 横屏落点钳制；0 = 跟随系统。 */
     fun coerceZoomLandscapeSide(value: Int): Int =

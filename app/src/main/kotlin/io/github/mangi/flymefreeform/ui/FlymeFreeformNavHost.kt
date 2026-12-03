@@ -61,6 +61,8 @@ internal fun FlymeFreeformNavHost(
     onAutoDockPackagesChange: (List<String>) -> Unit,
     /** @author bomo 小窗数量上限（0 = 跟随系统）。 */
     onZoomMaxWindowsChange: (Int) -> Unit,
+    /** @author bomo 叠放错开幅度（dp，0 = 跟随推荐）。 */
+    onCascadeStepDpChange: (Int) -> Unit,
     /** @author bomo 解除应用准入限制。 */
     onZoomAllowAnyAppChange: (Boolean) -> Unit,
     /** @author bomo 边缘拖动变全屏。 */
@@ -168,6 +170,7 @@ internal fun FlymeFreeformNavHost(
                         onAutoDockPackagesChange = onAutoDockPackagesChange,
                         onNavigateToAutoDockApps = navigateToAutoDockApps,
                         onZoomMaxWindowsChange = onZoomMaxWindowsChange,
+                        onCascadeStepDpChange = onCascadeStepDpChange,
                         onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
                         onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
                         onParallelZoomChange = onParallelZoomChange,

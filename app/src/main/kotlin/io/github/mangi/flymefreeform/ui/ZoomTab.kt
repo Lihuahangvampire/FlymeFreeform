@@ -25,6 +25,7 @@ internal fun LazyListScope.zoomTab(
     cardState: FrameworkConnectionState,
     onCategoryEnabledChange: (ModuleCategory, Boolean) -> Unit,
     onZoomMaxWindowsChange: (Int) -> Unit,
+    onCascadeStepDpChange: (Int) -> Unit,
     onZoomAllowAnyAppChange: (Boolean) -> Unit,
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
     onParallelZoomChange: (Boolean) -> Unit,
@@ -52,6 +53,7 @@ internal fun LazyListScope.zoomTab(
         ZoomLimitCard(
             state = cardState,
             onZoomMaxWindowsChange = onZoomMaxWindowsChange,
+            onCascadeStepDpChange = onCascadeStepDpChange,
             onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
         )
     }

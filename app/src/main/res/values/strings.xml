@@ -176,9 +176,13 @@
     <string name="coui_gate_off_hint">已关闭：以下设置不生效</string>
     <!-- @author bomo P3-A1 小窗数量与准入 -->
     <string name="zoom_limit_title">同时最多小窗数</string>
-    <string name="zoom_limit_summary">超出上限时由系统按自己的规则收掉多余的窗口；上限 ≥ 2 时新小窗会自动往下错开，不叠成一摞。选“跟随系统”则完全不改原厂上限，也不做错开。</string>
+    <string name="zoom_limit_summary">超出上限时由系统按自己的规则收掉多余的窗口；上限 ≥ 2 时新小窗会自动往下错开。本机屏高 %1$d dp，推荐 %2$d 个（此时错开 %3$d dp 最舒服）；选“跟随系统”则不改上限也不做错开。</string>
     <string name="zoom_limit_follow_system">跟随系统</string>
     <string name="zoom_limit_count">%1$d 个</string>
+    <string name="zoom_cascade_step_title">叠放错开幅度</string>
+    <string name="zoom_cascade_step_summary">每多开一扇，顶边下移 %1$d dp（%2$d px）；滑轨上的圆点是推荐值 %3$d dp，拖到附近会自动吸附。</string>
+    <string name="zoom_cascade_step_inactive">设为 2 个及以上、且不用“跟随系统”时才需要错开；此时这一项不可调。</string>
+    <string name="zoom_cascade_step_value">%1$d dp</string>
     <string name="zoom_allow_any_app_title">解除应用准入限制</string>
     <string name="zoom_allow_any_app_summary">让原厂标记为“不支持小窗”的应用也能进小窗。系统分享面板与选择器不受影响。</string>
     <string name="edge_drag_full_screen_title">拖小窗左右边缘变全屏</string>

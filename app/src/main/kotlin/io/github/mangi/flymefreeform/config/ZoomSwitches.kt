@@ -16,6 +16,8 @@ internal object ZoomSwitches {
     data class Values(
         /** 同时存在的普通小窗上限；0 = 跟随系统。 */
         val maxWindows: Int,
+        /** 叠放错开幅度（dp）；0 = 跟随推荐。 */
+        val cascadeStepDp: Int,
         /** 解除应用准入限制。 */
         val allowAnyApp: Boolean,
         /** 拖小窗左右边缘变全屏。 */
@@ -31,6 +33,13 @@ internal object ZoomSwitches {
                     preferences.getInt(
                         ModulePreferences.KEY_ZOOM_MAX_WINDOWS,
                         ModulePreferences.DEFAULT_ZOOM_MAX_WINDOWS,
+                    ),
+                ),
+            cascadeStepDp =
+                ModulePreferences.coerceCascadeStepDp(
+                    preferences.getInt(
+                        ModulePreferences.KEY_CASCADE_STEP_DP,
+                        ModulePreferences.DEFAULT_CASCADE_STEP_DP,
                     ),
                 ),
             allowAnyApp =

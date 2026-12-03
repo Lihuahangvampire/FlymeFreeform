@@ -2,6 +2,27 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0-p4.13
+
+**叠放错开幅度可调：按屏幕与数量分档、无级滑条带推荐点**（`docs/p4e-zoom-cascade.md` 追加「可调幅度」一节）
+
+p4.12 的错开量是硬的「可见高 12%」，两扇好看、六扇以上就不够用。现在改成
+「余量 ÷ (数量-1)」的量程，滑块在量程内无级调节，并给一个推荐点。
+
+- 新增 `config/CascadeStepRange.kt`：`of()` 用钩子侧真实几何、`estimate()` 给设置页用比例估算；
+  `MIN_STEP_DP=24`、`RECOMMEND_RATIO=12%`、`MAX_RATIO=25%`；`resolve()` 把 0 解释成推荐值、
+  越界夹取、距推荐 ≤ 量程 3% 吸附；`recommendedCount()` 给出「推荐同时开几个」。
+- 本机（792dp 屏、可见 517dp、余量 140dp）：2 扇 62dp/248px、3 扇 62dp、4 扇 46dp/184px、
+  5 扇 35dp、6 扇 28dp、更多贴 24dp 下限；推荐数量 3。
+- `ModulePreferences.KEY_CASCADE_STEP_DP`（默认 0 = 跟随推荐，上限 300dp）、`ZoomSwitches`、
+  `ModuleSettingsSnapshot`、`FrameworkConnectionRepository.setCascadeStepDp` 全链路打通。
+- UI：`CouiSlider` 支持 `keyPoints` 透传（COUI 原生圆点 + 磁吸，不再画步进珠子）；
+  「小窗」页数量 spinner 下方新增「叠放错开幅度」，数量 < 2 或跟随系统时置灰；
+  「同时最多小窗数」的说明里直接写推荐数量（本机推荐 3 个），不另起一行提示。
+- `FloatCascadeHook`：首窗记基准顶边，按真实几何算量程、`resolve` 后乘 density 回 px 传给
+  `CascadedTop(stepPx)`；日志尾部加 `_st<步长px>`。
+- 设置页单独拆到 `ui/ZoomLimitCard.kt`（`SettingsCards.kt` 890 行，比基线 938 更瘦）。
+- 单测 262 例 0 失败（新增 `CascadeStepRangeTest` 10 例）。
 ## 0.3.0-p4.12
 
 **叠放错开：换成真落点 `avoidOverlappingAreas`，scale 与坐标系都校准了**（`docs/p4e-zoom-cascade.md` 全文重写）
@@ -291,3 +312,4 @@ p4.10 虽然把窗口挪动了，但输入是错的：`calcLaunchBounds` 的第�
 
 上游 `Mangi-11/FlymeFreeform` 的历史见其仓库；本衍生版在 `dbbf0d5` 基础上
 完成 ColorOS 17 适配、扇形图标裁白与「全部」面板关闭按钮修复，详见 README。
+

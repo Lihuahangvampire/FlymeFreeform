@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                     onAutoDockEnabledChange = repository::setAutoDockEnabled,
                     onAutoDockPackagesChange = repository::setAutoDockPackages,
                     onZoomMaxWindowsChange = repository::setZoomMaxWindows,
+                    onCascadeStepDpChange = repository::setCascadeStepDp,
                     onZoomAllowAnyAppChange = repository::setZoomAllowAnyApp,
                     onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,
                 onParallelZoomChange = repository::setParallelZoomEnabled,

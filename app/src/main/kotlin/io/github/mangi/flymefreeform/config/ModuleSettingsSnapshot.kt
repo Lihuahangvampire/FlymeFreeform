@@ -67,6 +67,9 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 同时存在的普通小窗上限；0 = 跟随系统。迷你窗不计入额度。 */
     val zoomMaxWindows: Int = ModulePreferences.DEFAULT_ZOOM_MAX_WINDOWS,
 
+    /** @author bomo 叠放错开幅度（dp）；0 = 跟随推荐（按数量与屏幕自动算）。 */
+    val cascadeStepDp: Int = ModulePreferences.DEFAULT_CASCADE_STEP_DP,
+
     /** @author bomo 解除应用准入限制（原厂黑名单里的应用也能进小窗）。 */
     val zoomAllowAnyApp: Boolean = ModulePreferences.DEFAULT_ZOOM_ALLOW_ANY_APP,
 
@@ -386,10 +389,8 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_CATEGORY_ZOOM_ENABLED, categoryZoomEnabled)
             .putBoolean(ModulePreferences.KEY_CATEGORY_NOTIFY_ENABLED, categoryNotifyEnabled)
             .putBoolean(ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED, categorySystemEnabled)
-            .putInt(
-                ModulePreferences.KEY_ZOOM_MAX_WINDOWS,
-                ModulePreferences.coerceZoomMaxWindows(zoomMaxWindows),
-            )
+            .putInt(ModulePreferences.KEY_ZOOM_MAX_WINDOWS, ModulePreferences.coerceZoomMaxWindows(zoomMaxWindows))
+            .putInt(ModulePreferences.KEY_CASCADE_STEP_DP, ModulePreferences.coerceCascadeStepDp(cascadeStepDp))
             .putBoolean(ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP, zoomAllowAnyApp)
             .putBoolean(ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN, edgeDragFullScreen)
             .putBoolean(ModulePreferences.KEY_PARALLEL_ZOOM, parallelZoomEnabled)
@@ -402,10 +403,7 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_ZOOM_LANDSCAPE_SIDE,
                 ModulePreferences.coerceZoomLandscapeSide(zoomLandscapeSide),
             )
-            .putInt(
-                ModulePreferences.KEY_FLOAT_HANDLE_MAX,
-                ModulePreferences.coerceFloatHandleMax(floatHandleMax),
-            )
+            .putInt(ModulePreferences.KEY_FLOAT_HANDLE_MAX, ModulePreferences.coerceFloatHandleMax(floatHandleMax))
             .putBoolean(ModulePreferences.KEY_STATUS_SCROLL_ENABLED, statusScrollEnabled)
             .putInt(
                 ModulePreferences.KEY_STATUS_SCROLL_ROUNDS,
@@ -746,6 +744,7 @@ internal data class ModuleSettingsSnapshot(
             val categorySystemEnabled = gates.system
             val zoomSwitches = ZoomSwitches.read(preferences)
             val zoomMaxWindows = zoomSwitches.maxWindows
+            val cascadeStepDp = zoomSwitches.cascadeStepDp
             val zoomAllowAnyApp = zoomSwitches.allowAnyApp
             val edgeDragFullScreen = zoomSwitches.edgeDragFullScreen
             val parallelZoomEnabled = zoomSwitches.parallelZoom
@@ -852,6 +851,7 @@ internal data class ModuleSettingsSnapshot(
                 categoryNotifyEnabled = categoryNotifyEnabled,
                 categorySystemEnabled = categorySystemEnabled,
                 zoomMaxWindows = zoomMaxWindows,
+                cascadeStepDp = cascadeStepDp,
                 zoomAllowAnyApp = zoomAllowAnyApp,
                 edgeDragFullScreen = edgeDragFullScreen,
                 parallelZoomEnabled = parallelZoomEnabled,
