@@ -359,28 +359,14 @@ internal class ContactBarController(
         val config = barConfig()
         // 注意：通知里那条「浮窗回复」action 实测 send 之后毫无动静（既不弹小窗也不报错），
         // 它应该是由 SystemUI 的通知点击链路内部消费的，外部 send 唤不起，故不再尝试。
-        // 跨应用：目标应用的 PendingIntent 会按它自己的启动参数把会话拉成全屏，freeform 选项
-        // 会被忽略。所以跨应用时不用 PI，直接用自己的 launch intent + freeform 选项起小窗。
-        val crossApp = contact.pkg != lastPackage
+        // 不再区分跨应用：一律先 send 通知自己的 contentIntent —— 它带目标应用的会话路由参数，
+        // 只有它能落到具体会话。跨应用时改走 getLaunchIntentForPackage 会弹分身选择器、
+        // 而且只能进应用主页（真机已确认），所以那条路只留作兜底。
+        val target = store.openTarget(contact)
         val sent =
             runCatching {
-                if (config.openWindow && crossApp) return@runCatching false
-                val target = store.openTarget(contact) ?: return@runCatching false
-                if (config.openWindow) {
-                    val options =
-                        android.app.ActivityOptions.makeBasic().apply {
-                            try {
-                                javaClass.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
-                                    .invoke(this, WINDOWING_FREEFORM)
-                            } catch (_: Throwable) {
-                                // 拿不到就按系统默认方式打开
-                            }
-                        }
-                    @Suppress("DEPRECATION")
-                    target.send(context, 0, null, null, null, null, options.toBundle())
-                } else {
-                    target.send()
-                }
+                if (target == null) return@runCatching false
+                target.send()
                 true
             }.getOrDefault(false)
         log(
