@@ -365,18 +365,14 @@ internal class ContactBarController(
         // 跨应用时目标应用当前不是小窗，直接 send 会话 intent 会被拉成全屏（真机已确认）。
         // 折中做法：先把目标应用本身拉成小窗，等它起来后再 send 会话 intent —— 目标应用已经有
         // freeform 任务时，它内部打开的会话 Activity 留在同一个任务里，于是就是「小窗里的那个会话」。
-        val preopened = config.openWindow && contact.pkg != lastPackage && preopenFreeform(contact, store)
+        val preopened = false
         val target = store.openTarget(contact)
         val sent =
-            if (preopened) {
+            runCatching {
+                if (preopened || target == null) return@runCatching false
+                target.send()
                 true
-            } else {
-                runCatching {
-                    if (target == null) return@runCatching false
-                    target.send()
-                    true
-                }.getOrDefault(false)
-            }
+            }.getOrDefault(false)
         log(
             Log.INFO,
             "CONTACT_BAR_OPEN_" + (if (sent) "pi" else "app") + "_" + contact.chat +
