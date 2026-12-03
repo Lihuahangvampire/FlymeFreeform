@@ -14,14 +14,20 @@ import kotlin.math.roundToInt
  *
  * ## 规则
  * ```
- * step = 窗口可见高度的 12%（夹在 60~240 px）
- * 先往下试：最多 12 步，每步挪一个 step
- *     有「横向和本窗重叠」的小窗，其 top 与当前 top 差 < step/2 → 继续挪
- *     否则停下
- * 往下已到 topMax 还没躲开 → 改成往上试同样规则（ColorOS 17 的小窗本身就接近满高，
+ * step = 用户设定的错开幅度（p4.13 起可调，默认可见高度的 12%，夹在 60~240 px）
+ * 锚点 = 横向和本窗重叠的那些窗里最靠下的 top
+ * 从锚点往下放一整档（锚点 + step）
+ *     该位置与任何已占用的 top 相差不足一整档 → 继续往下，直到差够一整档
+ * 往下放到 topMax 还不行 → 改成从锚点往上同样规则（ColorOS 17 的小窗本身就接近满高，
  *     往往只剩上面那点余量可用）
  * 上下都没位置（顶到状态栏 / 底部放不下）→ 整体放弃，保持原样
  * ```
+ *
+ * ## 为什么锚点是邻居而不是系统给的 top（p4.14 真机教训）
+ * `avoidOverlappingAreas` 传进来的 `others` 里**只有一个窗**——就是系统要避让的那一个邻居，
+ * 而系统给本窗的 `top` 恰好是「邻居 top + 96px」（原厂自己的级联间距）。若拿 `top` 当起点
+ * 再补一整档，每扇窗都会多偏 96px，链式累积成 462→646→923→1019，最后一扇越界后又往上
+ * 找空位，直接叠回到第二扇身上。锚在邻居 top 上才是每扇都整整齐齐差一档。
  *
  * ## 边界
  * 纯计算、不碰 `android.graphics.Rect`（单测里没有 framework 实现），由调用方把矩形
@@ -76,12 +82,14 @@ internal object CascadePlacement {
                     right > other.left
             }
         if (overlapping.isEmpty()) return null
+        // 链式锚点：只跟邻居里最靠下的那个比，天然每扇都比上一扇低一整档。
+        val anchor = overlapping.maxOf { it.top }
         // 余量不足一个步长就按余量走（ColorOS 17 的小窗本身接近满高，往往只剩一两百像素）。
         val next =
-            stepFor(step, topMax - top)
-                ?.let { searchDirection(top, it, topMin, topMax, overlapping) }
-                ?: stepFor(step, top - topMin)
-                    ?.let { searchDirection(top, -it, topMin, topMax, overlapping) }
+            stepFor(step, topMax - anchor)
+                ?.let { searchDirection(anchor, it, topMin, topMax, overlapping) }
+                ?: stepFor(step, anchor - topMin)
+                    ?.let { searchDirection(anchor, -it, topMin, topMax, overlapping) }
                 ?: return null
         return next.takeIf { it != top }
     }
@@ -91,24 +99,31 @@ internal object CascadePlacement {
         if (room < STEP_MIN_PX) null else minOf(base, room)
 
     /**
-     * 沿一个方向逐级找第一个不冲突的 top；越界或试满 [MAX_TRIES] 就返回 null。
+     * 从锚点出发，沿一个方向找第一个和其它窗至少差一整档的 top；
+     * 越界或试满 [MAX_TRIES] 就返回 null。
      *
-     * 容差跟着**实际步长**走：余量只有 100 px 时，「错开 100」已经在视觉上分开了，
-     * 不该再拿 240 px 步长的半个容差（120）把它判成没分开。
+     * 容差 = 一个完整步长（不是半个）。原因：原厂自己就会把新窗往下让 96px，
+     * 若容差取 `step/2`，当目标步长 184px 时 `96 < 92` 不成立，会把「原厂那 96px」
+     * 误判成「已经错开了」，于是这扇窗一动不动 —— p4.13 真机四扇只差 96px 就是这个坑。
+     * 取整步长后，凡是「间距不足一档」的都算冲突，继续往下挪到整档。
+     *
+     * 第一个候选是 `anchor + step`（不是锚点本身）：锚点那扇窗一定占着，跳过去才走一步。
      */
     private fun searchDirection(
-        origin: Int,
+        anchor: Int,
         step: Int,
         topMin: Int,
         topMax: Int,
         overlapping: List<Span>,
     ): Int? {
-        val tolerance = max(1, abs(step) / 2)
-        var candidate = origin
+        val tolerance = max(1, abs(step))
+        var candidate = anchor + step
         var tries = 0
         while (tries < MAX_TRIES) {
-            if (overlapping.none { abs(it.top - candidate) < tolerance }) {
-                return candidate.takeIf { it != origin }
+            if (candidate in topMin..topMax &&
+                overlapping.none { abs(it.top - candidate) < tolerance }
+            ) {
+                return candidate.takeIf { it != anchor }
             }
             candidate += step
             if (candidate > topMax || candidate < topMin) return null

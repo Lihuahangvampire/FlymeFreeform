@@ -150,10 +150,14 @@ internal class FloatCascadeHook(
             runCatching { Resources.getSystem().displayMetrics.density }
                 .getOrDefault(1f)
                 .coerceAtLeast(0.5f)
-        // 首扇顶边没记到（模块晚于首窗注入）时退化成「以当前顶边为基准」，
-        // 量程会偏大一点，但随后会被 [CascadeStepRange.of] 的硬上限和余量夹住。
-        val base = firstTop.get().takeIf { it > 0 } ?: from
+        // 首扇顶边没记到（模块晚于首窗注入、或这次布局根本没经过空 list）时，
+        // 用「屏高 × 原厂首窗比例」估一个自然顶边——绝不能拿当前 top 当基准：
+        // 窗越开越靠下，余量会被算得越来越小，步长跟着塌成 96px 甚至放弃（p4.13 四扇的现场）。
+        val base =
+            firstTop.get().takeIf { it > 0 }
+                ?: (windowBounds.height() * CascadeStepRange.WINDOW_TOP_RATIO).roundToInt()
         val stepPx = resolveStepPx(settings.cascadeStepDp, visibleHeight, base, topMax, density, settings.zoomMaxWindows)
+        val otherTops = spans.take(6).joinToString("-") { it.top.toString() }
         val next =
             CascadePlacement.cascadedTop(
                 top = from,
@@ -165,7 +169,7 @@ internal class FloatCascadeHook(
                 topMax = topMax,
                 stepPx = stepPx,
             )
-        val diag = "_s" + scale + "_h" + visibleHeight + "_max" + topMax + "_b" + bottom + "_st" + stepPx
+        val diag = "_s" + scale + "_h" + visibleHeight + "_max" + topMax + "_b" + bottom + "_st" + stepPx + "_n" + settings.zoomMaxWindows + "_ot" + otherTops
         if (next == null) {
             report("ZOOM_CASCADE_SKIP_RANGE_t" + from + "_o" + spans.size + diag)
             return

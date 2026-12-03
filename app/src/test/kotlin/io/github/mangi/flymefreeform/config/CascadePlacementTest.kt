@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.config
 import io.github.mangi.flymefreeform.config.CascadePlacement.Span
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -174,7 +175,9 @@ internal class CascadePlacementTest {
     }
 
     @Test
-    fun `容差内的轻微错位也算冲突`() {
+    fun `间距不足一整档就继续往下补齐`() {
+        // 已有窗只比原点低半档（原厂就爱给 96px 这种间距）：仍算没分开，
+        // 一路挪到与它至少差一整档的位置（p4.13 四扇只差 96px 的修正）。
         val step = CascadePlacement.step(900)
         val almost = span(500 + step / 2 - 1)
         val top =
@@ -187,7 +190,26 @@ internal class CascadePlacementTest {
                 topMin = screenTop,
                 topMax = screenBottom - 900,
             )
+        assertEquals(500 + step / 2 - 1 + step, top)
+    }
+
+    @Test
+    fun `锚在邻居上而不是系统给的 top 上`() {
+        // p4.14 真机：系统把新窗放在「邻居 + 96」，若从这个 top 再加一整档，每扇多偏 96，
+        // 链式累积后第四扇越界、往回找空位，直接叠到第二扇身上。必须从邻居算。
+        val step = CascadePlacement.step(900)
+        val top =
+            CascadePlacement.cascadedTop(
+                top = 596,
+                visibleHeight = 900,
+                visibleWidth = 1000,
+                left = 100,
+                others = listOf(span(500)),
+                topMin = screenTop,
+                topMax = screenBottom - 900,
+            )
         assertEquals(500 + step, top)
+        assertNotEquals(596 + step, top)
     }
 
     @Test
