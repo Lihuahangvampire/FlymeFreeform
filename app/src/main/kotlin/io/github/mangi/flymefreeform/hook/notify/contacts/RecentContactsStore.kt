@@ -129,6 +129,15 @@ internal class RecentContactsStore(
                     it.pkg == contact.pkg && RecentContacts.normalizeChat(it.chat) != label
                 }
             }
+            // 同一条会话被解析成「张三」和「张三发来3条消息」这种长短不一的变体时，只留长的那个。
+            .filter { contact ->
+                val name = RecentContacts.normalizeChat(contact.chat)
+                ordered.none { other ->
+                    other !== contact && other.pkg == contact.pkg &&
+                        RecentContacts.normalizeChat(other.chat).length > name.length &&
+                        RecentContacts.normalizeChat(other.chat).startsWith(name)
+                }
+            }
             .take(limit)
     }
 
