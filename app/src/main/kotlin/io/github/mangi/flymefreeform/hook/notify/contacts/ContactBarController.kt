@@ -142,31 +142,41 @@ internal class ContactBarController(
         list.forEach { contact ->
             row.addView(avatar(contact, store, dp(AVATAR_DP), pkg))
         }
-        val layoutParams =
-            WindowManager.LayoutParams(
-                width,
-                height,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                android.graphics.PixelFormat.TRANSLUCENT,
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                title = "FlymeFreeformContactBar"
-            }
-        runCatching { manager.addView(row, layoutParams) }
-            .onSuccess {
+        // ColorOS 的柔性窗在 APPLICATION_OVERLAY 之上（看得见、点不着），所以按层从高到低试：
+        // 状态栏子面板 → 导航栏面板 → 普通应用悬浮窗（兜底）。
+        var added = false
+        for (type in WINDOW_TYPES) {
+            val layoutParams =
+                WindowManager.LayoutParams(
+                    width,
+                    height,
+                    type,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    android.graphics.PixelFormat.TRANSLUCENT,
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    title = "FlymeFreeformContactBar"
+                }
+            val ok =
+                runCatching { manager.addView(row, layoutParams) }
+                    .onFailure { log(Log.WARN, "CONTACT_BAR_ADD_FAILED_t" + type, it) }
+                    .isSuccess
+            if (ok) {
                 view = row
                 params = layoutParams
                 shownForTaskId = taskId
                 shownSignature = RecentContacts.signature(list)
+                added = true
+                log(Log.INFO, "CONTACT_BAR_TYPE_" + type, null)
+                break
             }
-            .onFailure {
-                log(Log.WARN, "CONTACT_BAR_ADD_FAILED", it)
-                view = null
-                params = null
-            }
+        }
+        if (!added) {
+            view = null
+            params = null
+        }
     }
 
     private fun avatar(contact: RecentContact, store: RecentContactsStore, size: Int, pkg: String): View =
@@ -232,5 +242,8 @@ internal class ContactBarController(
         const val BOTTOM_INSET_DP = 10
         val BAR_COLOR = Color.argb(0xE6, 0x2B, 0x2B, 0x2E)
         val FALLBACK_COLOR = Color.rgb(0x55, 0x55, 0x5A)
+
+        /** 状态栏子面板 2041 → 导航栏面板 2024 → 应用悬浮窗 2038。 */
+        val WINDOW_TYPES = intArrayOf(2041, 2024, 2038)
     }
 }

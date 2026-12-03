@@ -65,6 +65,7 @@ internal class RecentContactsStore(
     private var seenCount = 0
     private var uriSamples = 0
     private var targetSamples = 0
+    private var resolveSamples = 0
 
     fun install() {
         contacts = runCatching { RecentContacts.decode(storeFile.takeIf { it.isFile }?.readText()) }
@@ -136,7 +137,15 @@ internal class RecentContactsStore(
                 if (sbn.packageName != contact.pkg) return@firstOrNull false
                 val title = runCatching { payloadFactory.build(sbn).title }.getOrNull()
                 RecentContacts.sanitize(title, RecentContacts.MAX_NAME_LENGTH) == contact.chat
-            } ?: return null
+            }
+                // 会话名对不上（应用改写了标题、聚合通知换了措辞）时，退到「这个应用最新那条通知」，
+                // 聊天应用的 contentIntent 基本都是「打开最近会话」，命中率很高。
+                ?: active.filter { it.packageName == contact.pkg }.maxByOrNull { it.postTime }
+                ?: return null
+        if (resolveSamples < 6) {
+            resolveSamples++
+            log(Log.INFO, "CONTACT_BAR_RESOLVE_n$resolveSamples" + "_" + active.size + "_" + hit.packageName, null)
+        }
         return hit.notification?.contentIntent
     }
 
