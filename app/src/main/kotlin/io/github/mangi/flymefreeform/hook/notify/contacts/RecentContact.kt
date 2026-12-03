@@ -55,6 +55,15 @@ internal object RecentContacts {
 
     fun wanted(pkg: String?): Boolean = pkg != null && pkg in CHAT_PACKAGES
 
+    /**
+     * 会话名等于应用名时不算「某个会话」。
+     *
+     * 真机实测：微信里系统级聚合通知的 title 就是「微信」，QQ 偶尔也会用应用名兜底。
+     * 这种条目挂到头像条上就是一颗永远打不开具体会话的「应用图标」，直接不要。
+     */
+    fun isGenericName(name: String, appName: String): Boolean =
+        name.isEmpty() || name.equals(appName, ignoreCase = true)
+
     fun keyOf(pkg: String, user: Int, chat: String): String = "$pkg|$user|$chat"
 
     /**

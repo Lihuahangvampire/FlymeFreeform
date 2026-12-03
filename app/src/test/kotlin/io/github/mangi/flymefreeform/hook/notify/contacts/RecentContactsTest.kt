@@ -43,6 +43,13 @@ internal class RecentContactsTest {
     }
 
     @Test
+    fun `会话名等于应用名时不算会话`() {
+        assertTrue(RecentContacts.isGenericName("微信", "微信"))
+        assertTrue(RecentContacts.isGenericName("", "微信"))
+        assertFalse(RecentContacts.isGenericName("文件传输助手", "微信"))
+    }
+
+    @Test
     fun `会话 uri 放行 网页与朋友圈不放行`() {
         assertEquals(
             "mqq://im/chat?chat_type=0&uin=123",

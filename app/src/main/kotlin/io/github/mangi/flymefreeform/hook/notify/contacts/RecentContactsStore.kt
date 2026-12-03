@@ -45,8 +45,22 @@ internal class RecentContactsStore(
     @Volatile
     private var contacts: List<RecentContact> = emptyList()
 
+    /**
+     * 会话 → 通知自带的 PendingIntent。
+     *
+     * 这是「点头像直接进那个会话」的关键：真机上两个应用都不肯把 contentIntent 里的
+     * Intent 交出来（`PendingIntent#getIntent` 拿不到、`mIntent` 字段是 null，
+     * 因为那是别人创建的 immutable PI），但**直接 send 这个 PI 就等于点这条通知**，
+     * 落到的正是那个会话。所以 uri 只当补充，真正的跳转靠这里。
+     *
+     * 只存在内存里：SystemUI 一重启就没了，下一条通知会重新灌进来 —— 相比把 PI 序列化
+     * 到处传，这个代价可以接受。
+     */
+    private val pendingByKey = HashMap<String, PendingIntent>()
+
     private var seenCount = 0
     private var uriSamples = 0
+    private var targetSamples = 0
 
     fun install() {
         contacts = runCatching { RecentContacts.decode(storeFile.takeIf { it.isFile }?.readText()) }
@@ -73,6 +87,12 @@ internal class RecentContactsStore(
     fun avatarFile(contact: RecentContact): File? =
         File(avatarDir, RecentContacts.avatarName(contact)).takeIf { it.isFile }
 
+    /**
+     * 点一下头像要做的事：优先 send 那条通知自己的 PendingIntent（等于点通知，正好进那个会话）；
+     * 没有就返回 null，由 UI 退化成「启动应用」。
+     */
+    fun openTarget(contact: RecentContact): PendingIntent? = pendingByKey[contact.key]
+
     private fun collect(
         sbn: StatusBarNotification,
         pkg: String,
@@ -82,7 +102,11 @@ internal class RecentContactsStore(
         val payload = payloadFactory.build(sbn)
         val title = RecentContacts.sanitize(payload.title, RecentContacts.MAX_NAME_LENGTH)
         val text = RecentContacts.sanitize(payload.body, RecentContacts.MAX_TEXT_LENGTH)
-        if (title.isEmpty()) return
+        // 会话名就是应用名的那种（微信的聚合通知）挂上去也打不开具体会话，直接不入库。
+        if (RecentContacts.isGenericName(title, payload.appName)) {
+            log(Log.INFO, "CONTACT_BAR_SKIP_GENERIC_" + pkg, null)
+            return
+        }
         val uri = RecentContacts.chatUriOf(intentOf(notification.contentIntent)?.dataString).orEmpty()
         val chat = RecentContacts.sanitize(title, RecentContacts.MAX_CHAT_LENGTH)
         val contact =
@@ -97,11 +121,16 @@ internal class RecentContactsStore(
             )
         val next = RecentContacts.record(contacts, contact)
         contacts = next
+        notification.contentIntent?.let { pendingByKey[contact.key] = it }
+        if (targetSamples < 8) {
+            targetSamples++
+            log(Log.INFO, "CONTACT_BAR_TARGET_" + (if (pendingByKey[contact.key] != null) "ok" else "none") + "_n" + targetSamples, null)
+        }
         seenCount++
         if (seenCount <= 10) {
             log(Log.INFO, "CONTACT_BAR_SEEN_n$seenCount" + "_" + pkg, null)
         }
-        // uri 有没有拿对是「点头像能不能直接进会话」的关键，先打前 8 条样本便于真机校准。
+        // uri 有没有拿对是「点了能不能直接进会话」的另一半（PI 拿得到就不用它），先打样本。
         if (uriSamples < 8) {
             uriSamples++
             val state = if (uri.isEmpty()) "none" else "ok"
