@@ -99,16 +99,36 @@ internal class RecentContactsStore(
      * 这是条子真正的用处 —— 不区分 QQ/微信/TIM，把最近有消息的会话合成一排气泡，
      * 一次点进任意一个，省掉「回桌面 → 找应用 → 翻会话列表」那一串。
      */
-    fun liveAll(limit: Int): List<RecentContact> =
-        contacts
-            .sortedByDescending { it.timeMs }
-            // 同一个会话可能因为标题带未读数 / 群成员前缀被记成多条，展示层再按
-            // 「包名 + 归一化会话名」去重，只留最新那条，否则连发几条就冒出一堆同头像气泡。
-            .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
+    fun liveAll(limit: Int): List<RecentContact> {
+        val ordered =
+            contacts
+                .sortedByDescending { it.timeMs }
+                // 同一个会话可能因为标题带未读数 / 群成员前缀被记成多条，展示层再按
+                // 「包名 + 归一化会话名」去重，只留最新那条，否则连发几条就冒出一堆同头像气泡。
+                .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
+                .filter { contact -> resolveFromActive(contact) != null }
+        // 同一个应用里既有「具体会话」又有「应用名兜底」条目时，只留具体的：
+        // 否则微信来一条消息，会同时冒出「会话名」和「微信」两个气泡。
+        return ordered
             .filter { contact ->
-                resolveFromActive(contact) != null
+                val label = appLabel(contact.pkg)
+                if (label.isEmpty() || RecentContacts.normalizeChat(contact.chat) != label) {
+                    return@filter true
+                }
+                ordered.none {
+                    it.pkg == contact.pkg && RecentContacts.normalizeChat(it.chat) != label
+                }
             }
             .take(limit)
+    }
+
+    /** 应用显示名，用来识别「以应用名当会话名」的兜底条目。 */
+    private fun appLabel(pkg: String): String =
+        runCatching {
+            RecentContacts.normalizeChat(
+                context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString(),
+            )
+        }.getOrDefault("")
 
     fun onConnected(alive: List<StatusBarNotification>) {
         // 进程晚于通知到达时才连上：补扫一遍历史，联系人条开机后立刻就有内容。
