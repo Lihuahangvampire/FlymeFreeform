@@ -154,6 +154,7 @@ internal class RecentContactsStore(
         if (!RecentContacts.wanted(pkg)) return
         val notification = sbn.notification ?: return
         noteActions(pkg, notification)
+        noteExtras(pkg, notification)
         runCatching { collect(sbn, pkg, notification, sbn.userId) }
             .onFailure { log(Log.WARN, "CONTACT_BAR_COLLECT_FAILED", it) }
     }

@@ -173,7 +173,28 @@ internal class ContactBarHook(
             }
             return
         }
+        dumpMethods(target)
         hookAll(target)
+    }
+
+    /**
+     * 探针：把 FlexibleController 的公开方法列出来。
+     *
+     * 目的是找「按包名 + Intent 起一个小窗」的宿主入口 —— 有了它就能绕过 launch intent
+     * 的分身选择器，还能把会话直接开成小窗。
+     */
+    private fun dumpMethods(target: Class<*>) {
+        runCatching {
+            val names =
+                target.methods
+                    .filter { it.declaringClass == target }
+                    .take(60)
+                    .map { method -> method.name + "(" + method.parameterTypes.joinToString(",") { p -> p.simpleName ?: "?" } + ")" }
+            val text = names.joinToString(" ; ")
+            text.chunked(320).forEachIndexed { index, part ->
+                module.log(Log.INFO, TAG, "CONTACT_BAR_FCM_" + index + "_" + part, null)
+            }
+        }
     }
 
     private fun hookAll(target: Class<*>) {
