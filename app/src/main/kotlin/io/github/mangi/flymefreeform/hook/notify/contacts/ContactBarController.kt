@@ -148,13 +148,11 @@ internal class ContactBarController(
         val rebuild = view == null || shownTaskId() != taskId || shownSignature != signature
         val width = barWidth(list.size)
         val height = dp(BAR_HEIGHT_DP)
-        // 挂在小窗下沿的外侧：压在窗内会被当成小窗自己的 UI，也容易盖住应用的底部按钮。
-        // 下面实在没位置（小窗已经贴到底）才退回窗内下沿。
-        val below = bounds.bottom + dp(BOTTOM_GAP_DP)
-        val maxY = screenHeight() - height - dp(SCREEN_INSET_DP)
-        val y = if (below <= maxY) below else bounds.bottom - height - dp(BOTTOM_INSET_DP)
-        val x = (bounds.centerX() - width / 2)
+        // 用户明确要「消息条居中、别太靠底」：横向按屏幕居中，纵向离屏幕底留一段，
+        // 不再贴着聊天窗的下沿（真机上 QQ 小窗本身就在底部，贴窗会掉出屏幕）。
+        val x = ((screenWidth() - width) / 2)
             .coerceIn(dp(SCREEN_INSET_DP), screenWidth() - width - dp(SCREEN_INSET_DP))
+        val y = screenHeight() - height - dp(BOTTOM_MARGIN_DP)
         if (rebuild) {
             hideNow()
             build(taskId, pkg, list, store, width, height)
@@ -169,6 +167,21 @@ internal class ContactBarController(
             log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + x + "_y" + y, null)
         }
         scheduleRecheck()
+        scheduleAutoHide()
+    }
+
+    /** 条子是一过性提醒：没人点就自己收，别长期赖在屏幕上。 */
+    private fun scheduleAutoHide() {
+        handler.removeCallbacks(autoHide)
+        handler.postDelayed(autoHide, AUTO_HIDE_MS)
+    }
+
+    private val autoHide = object : Runnable {
+        override fun run() {
+            if (view == null) return
+            log(Log.INFO, "CONTACT_BAR_HIDE_timeout", null)
+            hideNow()
+        }
     }
 
     /**
@@ -187,14 +200,8 @@ internal class ContactBarController(
             if (view == null) return
             val live = geometry?.invoke()
             if (live == null) {
-                // 没有现成的任务探针：用「最前任务包名」兜一层 —— 桌面、别的应用、甚至聊天应用
-                // 自己被拉全屏，最前任务都不是这个小窗，条子就该收。
-                val top = topPackage()
-                if (top != null && top != lastPackage) {
-                    log(Log.INFO, "CONTACT_BAR_HIDE_top_" + top, null)
-                    hideNow()
-                    return
-                }
+                // 小窗可能已经关掉，但「最前任务不是它」并不等于用户不想点这条消息：
+                // QQ 收到通知时本来就在后台。所以这里不按最前任务判死，交给自动收起计时器。
                 handler.postDelayed(this, RECHECK_MS)
                 return
             }
@@ -220,11 +227,8 @@ internal class ContactBarController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(SIDE_PAD_DP), 0, dp(SIDE_PAD_DP), 0)
-            background =
-                GradientDrawable().apply {
-                    cornerRadius = height / 2f
-                    setColor(BAR_COLOR)
-                }
+            // 用户要求去掉胶囊背景：只留头像本身，别在屏幕上再糊一块深色底。
+            setBackgroundColor(Color.TRANSPARENT)
             // 条子自身不抢焦点，点空白处透给小窗
             isClickable = false
         }
@@ -333,6 +337,12 @@ internal class ContactBarController(
         const val SIDE_PAD_DP = 6
         const val BAR_HEIGHT_DP = 52
         const val BOTTOM_INSET_DP = 10
+
+        /** 条子离屏幕底的距离：太贴底会被手势条压住，也不好看。 */
+        const val BOTTOM_MARGIN_DP = 120
+
+        /** 没人点多久自己收（毫秒）。 */
+        const val AUTO_HIDE_MS = 8000L
 
         /** 条子挂在小窗下沿「外侧」时，与窗底的间距。 */
         const val BOTTOM_GAP_DP = 6
