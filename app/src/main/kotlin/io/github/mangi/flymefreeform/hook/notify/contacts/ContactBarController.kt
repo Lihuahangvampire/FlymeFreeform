@@ -362,13 +362,21 @@ internal class ContactBarController(
         // 不再区分跨应用：一律先 send 通知自己的 contentIntent —— 它带目标应用的会话路由参数，
         // 只有它能落到具体会话。跨应用时改走 getLaunchIntentForPackage 会弹分身选择器、
         // 而且只能进应用主页（真机已确认），所以那条路只留作兜底。
+        // 跨应用时目标应用当前不是小窗，直接 send 会话 intent 会被拉成全屏（真机已确认）。
+        // 折中做法：先把目标应用本身拉成小窗，等它起来后再 send 会话 intent —— 目标应用已经有
+        // freeform 任务时，它内部打开的会话 Activity 留在同一个任务里，于是就是「小窗里的那个会话」。
+        val preopened = config.openWindow && contact.pkg != lastPackage && preopenFreeform(contact, store)
         val target = store.openTarget(contact)
         val sent =
-            runCatching {
-                if (target == null) return@runCatching false
-                target.send()
+            if (preopened) {
                 true
-            }.getOrDefault(false)
+            } else {
+                runCatching {
+                    if (target == null) return@runCatching false
+                    target.send()
+                    true
+                }.getOrDefault(false)
+            }
         log(
             Log.INFO,
             "CONTACT_BAR_OPEN_" + (if (sent) "pi" else "app") + "_" + contact.chat +
@@ -401,6 +409,33 @@ internal class ContactBarController(
         // 真的离开小窗形态（进全屏会话、回桌面）由 recheck 收尾。
         handler.postDelayed({ refresh() }, OPEN_SETTLE_MS)
     }
+
+    /**
+     * 先把目标应用拉成小窗，随后再把会话 intent 发进去。
+     *
+     * 返回 true 表示“已经接管打开动作”，调用方就不要再立刻 send 了。
+     */
+    private fun preopenFreeform(contact: RecentContact, store: RecentContactsStore): Boolean =
+        runCatching {
+            val launch = context.packageManager.getLaunchIntentForPackage(contact.pkg) ?: return false
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val options =
+                android.app.ActivityOptions.makeBasic().apply {
+                    javaClass.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
+                        .invoke(this, WINDOWING_FREEFORM)
+                }
+            log(Log.INFO, "CONTACT_BAR_PREOPEN_" + contact.pkg, null)
+            context.startActivity(launch, options.toBundle())
+            // 应用起来需要一点时间；等它以小窗形态存在后再把会话塞进去，会话才会继承任务窗口模式。
+            handler.postDelayed(
+                {
+                    runCatching { store.openTarget(contact)?.send() }
+                        .onFailure { log(Log.WARN, "CONTACT_BAR_PREOPEN_SEND_FAILED", it) }
+                },
+                PREOPEN_DELAY_MS,
+            )
+            true
+        }.getOrDefault(false)
 
     private fun barWidth(count: Int): Int =
         dp(SIDE_PAD_DP) * 2 + count * dp(AVATAR_DP) + count * dp(AVATAR_GAP_DP)
@@ -454,6 +489,7 @@ internal class ContactBarController(
 
         /** 点完头像等目标页面起来再重算。 */
         const val OPEN_SETTLE_MS = 600L
+    const val PREOPEN_DELAY_MS = 900L
         val BAR_COLOR = Color.argb(0xE6, 0x2B, 0x2B, 0x2E)
         val FALLBACK_COLOR = Color.rgb(0x55, 0x55, 0x5A)
 
