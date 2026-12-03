@@ -2,6 +2,23 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0-p4.12
+
+**叠放错开：换成真落点 `avoidOverlappingAreas`，scale 与坐标系都校准了**（`docs/p4e-zoom-cascade.md` 全文重写）
+
+p4.10 虽然把窗口挪动了，但输入是错的：`calcLaunchBounds` 的第二个参数不是「已有小窗」，
+而是屏幕账 `displayBoundsList`；scale 也去 `args[3]` 取 Float，实际它是个 `FlexibleTaskInfo`。
+
+- 反编译 `oplus-services.jar` 逐方法核对后改钩 `avoidOverlappingAreas(Rect, ArrayList<Rect>, int, float, int)`：
+  第 2 个参数才是已有小窗矩形（实测第 1 窗 size=0、第 2 窗 size=1），第 4 个是 scale（0.80833334）；
+- 坐标系用截图逐行量过：可见上沿 = `rect.top`，可见高 = 高 × scale（第二窗 702 + 2560×0.8083 = 2771 对得上），
+  所以错开只改 `top`，宽高不动；
+- `topMax` 从被低估的 432 回到 923，只在真的没余量时才放弃；
+- 真机：`ZOOM_CASCADE_applied_from462_next702_o1_s0.80833334_h2069_max923_b2992`，
+  两窗可见上沿 366 / 702（原厂只差 96），下沿 2771 未碰底栏。
+
+> p4.10、p4.11 是纯诊断版本，未单独发布，这里合并记录。
+
 ## 0.3.0-p4.9
 
 **叠放错开：按实际余量走，下面放不下就往上错**（`docs/p4e-zoom-cascade.md`）

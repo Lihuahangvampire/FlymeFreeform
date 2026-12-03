@@ -2,73 +2,77 @@
 
 ## 问题
 
-把「同时最多小窗数」调到 3 个以上之后，新开的小窗顶边经常和已有小窗落在同一个高度上，
-看上去就是「全叠在一处」，只能靠手拖。ColorOS 自己的布局策略只做**横向**让位
-（`calcLaunchBounds` 里按已有小窗的左右位置挪），纵向没人管。
+把「同时最多小窗数」调到 3 个以上之后，新开的小窗和已有小窗几乎落在同一个高度上，
+看上去就是「全叠在一处」，只能手拖。ColorOS 只错开一点点（实测相邻两窗只差 96px），
+而且它错开是为了横向让位，纵向没有可配置的步长。
 
-## 做法
+## 落点：`avoidOverlappingAreas(Rect, ArrayList<Rect>, int, float, int)`
 
-挂 `com.android.server.wm.OplusFlexibleTaskLayoutPolicy` 里**真正被调用**的那批落点方法
-（`calcLaunchBounds` / `layoutLaunchBounds` / `layoutLaunchBoundsWhenDisplayChanged`，
-和横屏落点是同一批），**系统算完之后**只改那个 Rect 的 `top`：
+反编译 `/system/framework/oplus-services.jar` 的 `com.android.server.wm.OplusFlexibleTaskLayoutPolicy`
+逐个排除后的结论：
+
+| 方法 | 真机实测 | 结论 |
+| --- | --- | --- |
+| `calcLaunchBounds(Rect, ArrayList, boolean, FlexibleTaskInfo, int)` | 每次开窗都进 | 第二个参数是 **`displayBoundsList`**（元素是 `Rect`，屏幕可用账），`FlexibleTaskInfo` 才是这一扇窗的信息 |
+| `calcRectAfterAvoidance(...)` | 只在拖拽分享、动画里被调 | 开窗路径不走 |
+| `avoidOverlappingAreas(Rect, ArrayList, int, float, int)` | 开窗时进，第 2 个窗时 list size=1 | **可用**：list 就是已有小窗的落点矩形，第 4 个参数是本次布局的 scale |
+
+判据是探针日志的 size 变化：第 1 个窗 `l0[]`、第 2 个窗 `l1[Rect]` —— 屏幕账不会随开窗数变化，
+所以这个 list 只可能是「已有小窗」。
+
+```
+ZOOM_PROBE_avoidOverlappingAreas_pc5_tRect/ArrayList/Integer/Float/Integer_l1[Rect]_f0.80833334_r234,462,1674,3022
+```
+
+## 坐标：左上角锚点，可见高 = 高 × scale
+
+真机量过（截图逐行取跳变）：
+
+- launch 矩形 `[234,462][1674,3022]`、scale `0.80833334`；
+- 截图里窗口可见上沿 **正好 462**、下沿 **2771 = 702 + 2560×0.8083**（错开后）。
+
+也就是说 **`rect.top` 本身就是可见上沿**，只有宽和高要乘 scale。所以错开一步只需要改 `rect.top`：
+宽、高、缩放、圆角、动画一个都不碰。
+
+## 算法
 
 ```
 step = 可见高度 × 12%（夹在 60~240 px）
-从系统给的 top 开始，最多往下试 12 次：
-    有「横向与本窗重叠」的小窗，其 top 与当前 top 差 < step/2 → 再往下挪一格
+可见坐标下的已有小窗 = (left, top, left + w×scale, top + h×scale)
+从系统给的 top 开始往下试，最多 12 次：
+    横向与本窗重叠、且 top 差 < step/2 → 再往下挪一格
     否则停
-挪出可用范围 → 整体放弃，保持原样
+往下放不下（越过 topMax）→ 改成往上试，规则一样
+上下一格都放不下（余量 < 60px）→ 保持原样，宁可叠着也不挪进状态栏/导航栏
 ```
 
-- **只挪 y**：宽高、缩放、动画都不碰，和横屏落点（`ZoomLandscapeSideHook` 只改 x）是同一处、同一套路；
-- **可用范围不靠猜**：从策略对象自己的 `mWindowBounds` / `mStatusBarFrame` / `mNaviBarFrame` 读，
-  底部导航栏占满一行时还会把下限抬到导航栏之上；
-- **只跟横向重叠的窗比**：左右分开摆的两个窗在同一高度完全正常，不该被推开。
+- 可用范围不靠猜：`mWindowBounds` / `mStatusBarFrame` / `mNaviBarFrame` 都从策略对象自己读；
+  底部导航栏占满一行时，下限抬到导航栏之上；
+- `topMax = bottom - 可见高度` —— p4.10 的错就在这儿：scale 读成 1.0，`visibleHeight` 按 2560 算，
+  `topMax` 被压到 432，明明还有 600 多像素余量却判定「放不下」。现在 scale 取第 4 个参数
+  （实测 `0.80833334`），`topMax` 回到 923；
+- 只跟「横向重叠」的窗比：左右分开摆的两个窗同高完全正常，不该被推开。
 
-## 为什么不再挂 `avoidOverlappingAreas`
+## 真机验收（PKJ110 / 17.0.1）
 
-最初挂的是 `avoidOverlappingAreas(Rect, List, int, float, int)`。真机（17.0.1）验证：
-
-- 钩子装上了（`ZOOM_CASCADE_INSTALLED`），但**一次入口日志都没有** —— 这个方法在本 ROM 的
-  小窗开窗路径里根本没被调用；
-- 同时 `calcLaunchBounds(Rect, ArrayList<FlexibleTaskInfo>, Boolean, FlexibleTaskInfo, Integer)`
-  每次开小窗都会被调进来（`ZOOM_SIDE_ARGS_calcLaunchBounds_pc5_Rect-ArrayList-Boolean-FlexibleTaskInfo-Integer`）。
-
-所以改成挂这批落点方法。第二个参数就是「已有小窗」列表（`FlexibleTaskInfo` 包装类），
-矩形按 `getBounds` / `getLastBounds` / `getWindowBounds` / `mBounds` 依次反射取；
-取不到就跳过该项，不猜。
-
-## 为什么没有单独开关
-
-错开只对「同时存在多个小窗」有意义。上限是 1（一次一个小窗）或 0（跟随系统、原厂几格就几格）时，
-它本来就不该介入。所以生效条件是：
+开两个小窗后的日志与结果：
 
 ```
-小窗大类总闸开  &&  同时最多小窗数 ≥ 2
+ZOOM_CASCADE_applied_from462_next702_o1_s0.80833334_h2069_max923_b2992
+任务 bounds： [138,366][1578,2926] 与 [234,702][1674,3262]
 ```
 
-想关掉错开，把上限调回 1 即可 —— 少一个开关，也少一处「开关关了但行为还在」的可能。
+- 第 1 窗可见上沿 366、第 2 窗 702，错开 336px（原厂只有 96px）；
+- 第 2 窗可见下沿 2771 < 2992，完整落在可用区域内（launch 底 3262 超出屏幕不影响显示，
+  因为缩放是左上角锚点、只取可见部分）；
+- 首窗无其它小窗时不进入逻辑（`ZOOM_CASCADE_NO_OTHERS`），落点与原来一致。
 
-## 安全阀
+## 怎么验
 
-| 情况 | 行为 |
-|---|---|
-| 类或方法找不到（换 ROM） | 打 `ZOOM_CASCADE_NO_METHOD` 后不装，等于原厂 |
-| 一个小窗信息都读不到矩形 | `ZOOM_CASCADE_NO_SPANS_<方法>`，不动矩形 |
-| 读不到 `mWindowBounds` | 直接返回，不动矩形 |
-| 算出越界 / 上下限倒挂 / 尺寸为 0 | 返回 null，不动矩形 |
-| 钩子内部抛异常 | `ExceptionMode.PROTECTIVE`，异常不越过钩子边界 |
+1. 小窗页把「同时最多小窗数」调到 3 个以上（选「跟随系统」不生效）；
+2. 开第一个小窗 → 看 `ZOOM_CASCADE_NO_OTHERS`，位置应与原厂一致；
+3. 开第二个小窗 → 看 `ZOOM_CASCADE_applied_from<旧top>_next<新top>_o1_s<scale>_h<可见高>_max<上限>`，
+   截图确认两窗可见上沿相差接近 240px 以上且都没被底栏压住。
 
-日志（每种结果只报一次）：`ZOOM_CASCADE_INSTALLED_n<方法数>`、
-`ZOOM_CASCADE_applied_n<个数>_<新top>`、`ZOOM_CASCADE_NO_CONFLICT_t<top>_o<个数>`、
-`ZOOM_CASCADE_SKIP_RANGE_t<top>_o<个数>`、`ZOOM_CASCADE_GATE_inactive`。
-
-## 真机怎么验
-
-1. 小窗数上限设 4，连续开 4 个不同应用的小窗；
-2. 头两个应该还是一上一下错开至少 `step`，而不是四条顶边齐平；
-3. 上限调回「跟随系统」，同样的操作应该回到「叠在一处」的原厂样子（证明开关真的在起作用）。
-
-> 注意：用 `adb shell input` 注入的滑动**到不了**扇形图标 —— 角区手势一旦 `pilfer()`
-> 接管指针，注入的事件流就被截断成「按下即抬起」，扇形刚呼出就收。所以这一步必须用手指做，
-> 自动化只能验到「钩子挂上、参数对得上」。
+注意：扇形选图标那一步必须用手指，`adb shell input` 注入的滑动会被 `pilfer()` 截断成
+「按下即抬起」，`sendevent` 直接打 `/dev/input/event8` 也不触发系统手势。

@@ -11,22 +11,29 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * @author bomo 小窗叠放自动错开（P4-E）：跟着 [ZoomLandscapeSideHook] 挂同一批落点方法。
+ * @author bomo 小窗叠放自动错开（P4-E）。
  *
- * ## 为什么不再挂 `avoidOverlappingAreas`
+ * ## 落点：`avoidOverlappingAreas(Rect, ArrayList<Rect>, int, float, int)`
  *
- * 最初挂的是 `OplusFlexibleTaskLayoutPolicy#avoidOverlappingAreas(Rect, List, int, float, int)`，
- * 真机上该方法**一次都没被调用**（钩子装上了，但没有任何入口日志）：17.0.1 的落点是走
- * `calcLaunchBounds(Rect, ArrayList<FlexibleTaskInfo>, Boolean, FlexibleTaskInfo, Integer)`。
- * 现在改成挂 [PLACEMENT_METHODS] 这批真实被调用的方法，逻辑不变。
+ * 反编译 `oplus-services.jar` 逐个排除后确定的唯一可用落点：
+ * - `calcLaunchBounds` 拿到的是 `displayBoundsList`（元素是屏幕区域，不是已有小窗）——p4.10 就是在这里
+ *   把屏幕当成了"别的窗口"，才把新窗往错误方向推；
+ * - `calcRectAfterAvoidance` 只服务拖拽分享与动画；
+ * - `avoidOverlappingAreas` 真机日志实测在开窗时被调用，且它的 `ArrayList` **就是已有小窗的落点矩形**
+ *   （第 1 个窗时代 size=0，第 2 个窗时 size=1，元素类名 `Rect`），第 4 个参数是这次布局的
+ *   `scale`（实测 0.80833334，和 `dumpsys` 里的一致）。
  *
- * ## 三个刻意的取舍
+ * ## 坐标：左上角锚点，可见高 = 高 × scale
  *
- * 1. **不改宽高**：错开只挪纵向位置，窗口大小与缩放保持系统算的；
- * 2. **不猜屏幕**：可用范围从策略对象自己的 `mWindowBounds` / `mStatusBarFrame` /
- *    `mNaviBarFrame` 读，读不到就不动（等于原厂行为）；
- * 3. **算不出来就放弃**：[CascadePlacement.cascadedTop] 返回 null 一律不碰矩形 ——
- *    宁可叠着，也不要把窗口挪到状态栏里或者屏幕外面。
+ * 真机量过：launch 矩形 `[234,462][1674,3022]`、scale 0.8083，截图里窗口可见上沿正好 462、
+ * 下沿 2531 = 462 + 2560×0.8083。也就是说 **`rect.top` 直接就是可见上沿**，只有宽高要乘 scale。
+ * 所以错开一步只需要把 `rect.top` 加一个值，宽高一点都不能碰。
+ *
+ * ## 三步走的算法
+ *
+ * 1. 把已有小窗矩形换算到"可见坐标系"（宽高 × scale，左上角不动）；
+ * 2. 交给 [CascadePlacement.cascadedTop]：步长按实际余量收缩、放不下改试往上，算不出来返回 null；
+ * 3. 只有算出来且与当前不同才 `offsetTo`，否则一个像素都不动（宁可叠着也不挪进状态栏）。
  */
 internal class FloatCascadeHook(
     private val module: XposedModule,
@@ -43,9 +50,10 @@ internal class FloatCascadeHook(
         }
         val targets =
             policy.declaredMethods.filter { method ->
-                method.name in PLACEMENT_METHODS &&
+                method.name == PLACEMENT_METHOD &&
                     method.parameterTypes.any { it == Rect::class.java } &&
-                    method.parameterTypes.any { List::class.java.isAssignableFrom(it) }
+                    method.parameterTypes.any { List::class.java.isAssignableFrom(it) } &&
+                    method.parameterTypes.any { it == Float::class.javaPrimitiveType }
             }
         if (targets.isEmpty()) {
             module.log(Log.WARN, TAG, "ZOOM_CASCADE_NO_METHOD", null)
@@ -59,9 +67,9 @@ internal class FloatCascadeHook(
                     .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .setId("flymefreeform.zoom_cascade." + method.name + "." + method.parameterCount)
                     .intercept { chain ->
-                        // 先让系统把矩形算完，再改 —— 提前改会被后续计算覆盖。
+                        // 先让系统算完自己的落点，再在它上面加错开 —— 提前改会被后续步骤覆盖。
                         val result = chain.proceed()
-                        runCatching { apply(chain.thisObject, chain.args, method.name) }
+                        runCatching { apply(chain.thisObject, chain.args) }
                             .onFailure { module.log(Log.WARN, TAG, "ZOOM_CASCADE_FAILED", it) }
                         result
                     }
@@ -70,28 +78,27 @@ internal class FloatCascadeHook(
         module.log(Log.INFO, TAG, "ZOOM_CASCADE_INSTALLED_n" + targets.size, null)
     }
 
-    private fun apply(policy: Any?, args: List<Any?>?, methodName: String) {
+    private fun apply(policy: Any?, args: List<Any?>?) {
         val settings = configuration.snapshot
         if (!CascadePlacement.isActive(settings.categoryZoomEnabled, settings.zoomMaxWindows)) {
             report("ZOOM_CASCADE_GATE_inactive")
             return
         }
         val self = policy ?: return
-        // 入口留痕：不然后面每处早退都是静默的，真机上分不清「没被调用」还是「被判掉了」。
-        val rect = args.orEmpty().filterIsInstance<Rect>().firstOrNull { !it.isEmpty }
+        val all = args.orEmpty()
+        val rect = all.filterIsInstance<Rect>().firstOrNull { !it.isEmpty }
         if (rect == null) {
-            report("ZOOM_CASCADE_NO_RECT_" + methodName)
+            report("ZOOM_CASCADE_NO_RECT")
             return
         }
-        val windows = args.orEmpty().firstOrNull { it is List<*> } as? List<*>
-        if (windows.isNullOrEmpty()) {
-            report("ZOOM_CASCADE_NO_OTHERS_" + methodName)
+        val others = all.firstOrNull { it is List<*> } as? List<*>
+        if (others.isNullOrEmpty()) {
+            // 只有这一扇窗，没什么可错开的；原厂第一次给的落点就挺好。
+            report("ZOOM_CASCADE_NO_OTHERS")
             return
         }
-        val scales = windows.mapNotNull { item -> taskScale(item) }
         val scale =
-            (args.orEmpty().getOrNull(3) as? Float)?.takeIf { it.isFinite() && it > 0f }
-                ?: scales.firstOrNull()
+            all.filterIsInstance<Float>().firstOrNull { it.isFinite() && it > 0.05f && it <= 1.05f }
                 ?: 1f
         val windowBounds = OemReflect.readField(self, "mWindowBounds") as? Rect
         if (windowBounds == null || windowBounds.isEmpty) {
@@ -103,6 +110,10 @@ internal class FloatCascadeHook(
 
         val visibleHeight = (rect.height() * scale).toInt()
         val visibleWidth = (rect.width() * scale).toInt()
+        if (visibleHeight <= 0 || visibleWidth <= 0) {
+            report("ZOOM_CASCADE_BAD_SIZE")
+            return
+        }
         val topMin = maxOf(windowBounds.top, statusBar.bottom)
         var bottom = windowBounds.bottom
         // 底部导航栏占满一整行时，最低位置要抬到导航栏之上。
@@ -111,17 +122,24 @@ internal class FloatCascadeHook(
         }
         val topMax = bottom - visibleHeight
         val spans =
-            windows.mapNotNull { item ->
-                val other = boundsOf(item) ?: return@mapNotNull null
-                CascadePlacement.Span(other.left, other.top, other.right, other.bottom)
+            others.mapNotNull { item ->
+                val other = item as? Rect ?: return@mapNotNull null
+                if (other.isEmpty) return@mapNotNull null
+                CascadePlacement.Span(
+                    other.left,
+                    other.top,
+                    other.left + (other.width() * scale).toInt(),
+                    other.top + (other.height() * scale).toInt(),
+                )
             }
         if (spans.isEmpty()) {
-            report("ZOOM_CASCADE_NO_SPANS_" + methodName)
+            report("ZOOM_CASCADE_NO_SPANS")
             return
         }
+        val from = rect.top
         val next =
             CascadePlacement.cascadedTop(
-                top = rect.top,
+                top = from,
                 visibleHeight = visibleHeight,
                 visibleWidth = visibleWidth,
                 left = rect.left,
@@ -129,45 +147,17 @@ internal class FloatCascadeHook(
                 topMin = topMin,
                 topMax = topMax,
             )
+        val diag = "_s" + scale + "_h" + visibleHeight + "_max" + topMax + "_b" + bottom
         if (next == null) {
-            report("ZOOM_CASCADE_SKIP_RANGE_t" + rect.top + "_o" + spans.size)
+            report("ZOOM_CASCADE_SKIP_RANGE_t" + from + "_o" + spans.size + diag)
             return
         }
-        if (next == rect.top) {
-            report("ZOOM_CASCADE_NO_CONFLICT_t" + rect.top + "_o" + spans.size)
+        if (next == from) {
+            report("ZOOM_CASCADE_NO_CONFLICT_t" + from + "_o" + spans.size + diag)
             return
         }
         rect.offsetTo(rect.left, next)
-        report("ZOOM_CASCADE_applied_n" + spans.size + "_" + next)
-    }
-
-    /**
-     * 已有小窗的矩形：`FlexibleTaskInfo` 这个包装类在不同 build 上字段名不一样，
-     * 依次试常见取值口，都拿不到就跳过这一项（不猜、不补）。
-     */
-    private fun boundsOf(item: Any?): Rect? {
-        if (item == null) return null
-        if (item is Rect) return item.takeUnless { it.isEmpty }?.let { Rect(it) }
-        BOUNDS_CALLS.forEach { name ->
-            val value = OemReflect.callNoArg(item, name) as? Rect
-            if (value != null && !value.isEmpty) return Rect(value)
-        }
-        BOUNDS_FIELDS.forEach { name ->
-            val value = OemReflect.readField(item, name) as? Rect
-            if (value != null && !value.isEmpty) return Rect(value)
-        }
-        return null
-    }
-
-    /** 窗口缩放：`FlexibleTaskInfo` 自己带 getScale 时用它，读不到按 1 处理。 */
-    private fun taskScale(item: Any?): Float? {
-        if (item == null) return null
-        val direct = OemReflect.callNoArg(item, "getScale") as? Float
-        if (direct != null && direct > 0.05f && direct <= 1.05f) return direct
-        val wrapper = OemReflect.callNoArg(item, "getWrapper")
-        val ext = wrapper?.let { OemReflect.callNoArg(it, "getExtImpl") }
-        val scale = ext?.let { OemReflect.callNoArg(it, "getScale") } as? Float
-        return scale?.takeIf { it > 0.05f && it <= 1.05f }
+        report("ZOOM_CASCADE_applied_from" + from + "_next" + next + "_o" + spans.size + diag)
     }
 
     /** 同一种结果只报一次：布局每次重算都会进来，不去重会刷爆日志。 */
@@ -181,12 +171,7 @@ internal class FloatCascadeHook(
         const val TAG = "FlymeFreeform"
         const val LAYOUT_POLICY_CLASS = "com.android.server.wm.OplusFlexibleTaskLayoutPolicy"
 
-        val PLACEMENT_METHODS =
-            setOf("calcLaunchBounds", "layoutLaunchBounds", "layoutLaunchBoundsWhenDisplayChanged")
-
-        val BOUNDS_CALLS =
-            listOf("getBounds", "getLastBounds", "getWindowBounds", "getTaskBounds", "getDisplayBounds")
-
-        val BOUNDS_FIELDS = listOf("mBounds", "mLastBounds", "mWindowBounds")
+        /** 真机实测的开窗落点：`(Rect, ArrayList<Rect>, int, float, int)`。 */
+        const val PLACEMENT_METHOD = "avoidOverlappingAreas"
     }
 }
