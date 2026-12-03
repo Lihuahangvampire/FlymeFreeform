@@ -6,6 +6,7 @@ import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.hook.back.SideSwipeHook
+import io.github.mangi.flymefreeform.hook.keyguard.KeyguardSlideHook
 import io.github.mangi.flymefreeform.hook.notify.HeadsUpSilenceHook
 import io.github.mangi.flymefreeform.hook.notify.NotifyTickerInstaller
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleMuteHook
@@ -68,6 +69,9 @@ internal class SystemUiHookInstaller(
             // @author bomo 横条沉浸：只碰家条 View 的 onDraw / handleValidTouchEvent，
             // 与角区链路无关，独立安装在 SystemUI 进程里。
             NavigationHandleImmersiveHook(module, configuration).install(classLoader)
+            // @author bomo 锁屏数字键盘滑动输入：密码盘（PasswordDialKeyView）在 SystemUI 进程，
+            // 只挂它自己的 dispatchTouchEvent，不依赖私有方法名。
+            KeyguardSlideHook(module, configuration).install(classLoader)
         } catch (exception: ReflectiveOperationException) {
             module.log(Log.WARN, TAG, "SYSTEMUI_APPLICATION_TARGET_UNAVAILABLE", exception)
         } catch (exception: LinkageError) {

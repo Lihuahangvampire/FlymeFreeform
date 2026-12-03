@@ -351,12 +351,13 @@ internal class FrameworkConnectionRepository(
         }
 
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
-    fun setNavHandleImmersive(enabled: Boolean) =
-        updateSettings { it.copy(navHandleImmersive = enabled) }
+    fun setNavHandleImmersive(enabled: Boolean) = updateSettings { it.copy(navHandleImmersive = enabled) }
 
     /** @author bomo 系统域：重启后清空最近任务。 */
-    fun setRecentsClearOnBoot(enabled: Boolean) =
-        updateSettings { it.copy(recentsClearOnBoot = enabled) }
+    fun setRecentsClearOnBoot(enabled: Boolean) = updateSettings { it.copy(recentsClearOnBoot = enabled) }
+
+    /** @author bomo 系统域：锁屏数字键盘滑动输入。 */
+    fun setKeyguardSlide(enabled: Boolean) = updateSettings { it.copy(keyguardSlide = enabled) }
 
     /** @author bomo 系统域：内容拖拽白名单开关。 */
     fun setDragUnlockEnabled(enabled: Boolean) =
@@ -367,8 +368,7 @@ internal class FrameworkConnectionRepository(
         updateSettings { it.copy(dragUnlockPackages = packages.distinct()) }
 
     /** @author bomo 系统域：多任务隐藏迷你窗卡片。 */
-    fun setRecentsHideMini(enabled: Boolean) =
-        updateSettings { it.copy(recentsHideMini = enabled) }
+    fun setRecentsHideMini(enabled: Boolean) = updateSettings { it.copy(recentsHideMini = enabled) }
 
     /** @author bomo 系统域：侧滑扩展总开关（边缘内滑后继续上/下拉）。 */
     fun setSideSwipeEnabled(enabled: Boolean) =

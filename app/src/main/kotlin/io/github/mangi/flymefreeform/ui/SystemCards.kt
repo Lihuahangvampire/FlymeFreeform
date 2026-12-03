@@ -17,6 +17,7 @@ import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -217,6 +218,31 @@ internal fun SystemGameSilenceCard(
                 checked = state.settings.gameSilenceAicy,
                 onCheckedChange = onGameSilenceAicyChange,
                 enabled = enabled,
+            )
+        }
+    }
+}
+
+/**
+ * @author bomo 系统域：锁屏（P4）。
+ *
+ * 目前只有「数字键盘滑动输入」一项：锁屏密码盘按下即输入、滑过就接着输入。
+ * 后续锁屏相关的其它能力也落在这张卡里，所以卡名用「锁屏」而不是功能名。
+ */
+@Composable
+internal fun SystemKeyguardCard(
+    state: FrameworkConnectionState,
+    onKeyguardSlideChange: (Boolean) -> Unit,
+) {
+    CouiRowGroup {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Pin,
+                title = stringResource(R.string.keyguard_slide_title),
+                summary = stringResource(R.string.keyguard_slide_summary),
+                checked = state.settings.keyguardSlide,
+                onCheckedChange = onKeyguardSlideChange,
+                enabled = state.canChangeSettings,
             )
         }
     }

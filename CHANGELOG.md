@@ -2,6 +2,28 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0-p4.16
+
+**锁屏数字键盘滑动输入：按住不松，滑过别的数字继续输入**（`docs/p4h-keyguard-slide.md`）
+
+移植 oupao `KeyguardSlide.kt` 的思路，只做 ColorOS 17。参考实现挂的
+`COUINumericKeyboard#onTouchEvent` 在 C17 上**一次都收不到触摸**；真机解包 SystemUI 后确认
+入口是 `com.coui.appcompat.passworddial.key.PasswordDialKeyView#dispatchTouchEvent`，
+每格键自己挂着 ROM 的 `OnClickListener`，`performClick()` 即输入，光效/震动也在这层。
+
+- 新增 `hook/keyguard/DialHitTest.kt`：判断落点是否在「键中心直径 2/3 的圆」内、抖动阈值、
+  几何合法性检查，全是纯函数（6 个单测）。
+- 新增 `hook/keyguard/KeyguardSlideHook.kt`：DOWN 落在数字键就接管并补一次点击，MOVE 只有滑进
+  **别的**数字键中心圈才再输入一次，UP/CANCEL 收光效；`ThreadLocal` 防合成事件递归；
+  非数字键、触摸探索期、开关关闭时完全不接管。
+- 新增 `config/SystemSwitches.kt`，把 `navHandleImmersive` / `recentsClearOnBoot` / `keyguardSlide`
+  三项同构读法收在一处，好让 `ModuleSettingsSnapshot` 继续守住只许变小的基线。
+- `KEY_KEYGUARD_SLIDE = keyguard_slide_v1`，**默认关**（锁屏是高风险区域，点名才开）；
+  设置页「系统」新增「锁屏键盘滑动输入」卡片，接 `setKeyguardSlide` 全链路。
+- 单测 269 例 0 失败；行数门禁 163 文件 34739 行、无告警。
+- 真机（1440×3168）：`4 → 6` 一次滑动圆点从 0 变多，日志连续 `KEYGUARD_SLIDE_INPUT_*_oktrue`；
+  随后用普通点击输入正确 PIN 一次解锁成功，`deviceLocked=0`，证明接管没有破坏原厂点击。
+
 ## 0.3.0-p4.15
 
 **叠放错开：锚点改到邻居 top，四扇终于落在 366/550/734/918**（`docs/p4e-zoom-cascade.md` 追加「锚点」修订）

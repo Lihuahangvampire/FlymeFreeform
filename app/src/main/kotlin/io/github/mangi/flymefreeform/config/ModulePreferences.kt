@@ -445,6 +445,18 @@ internal object ModulePreferences {
     const val KEY_PAY_ALIPAY_SCAN = "pay_alipay_scan_v1"
     const val DEFAULT_PAY_ACTION_ENABLED = true
 
+    /**
+     * @author bomo 锁屏数字键盘滑动输入（系统域）。
+     *
+     * 默认关：它会改变锁屏密码键盘的手感（按下即输入、滑过就接着输入），属于
+     * 「想用的人自己去开」的功能；开关关掉时键盘行为与原厂完全一致。
+     */
+    const val KEY_KEYGUARD_SLIDE = "keyguard_slide_v1"
+    const val DEFAULT_KEYGUARD_SLIDE = false
+
+    /** 换格命中区：按键中心直径占键宽的比例（2/3）。 */
+    const val KEYGUARD_HIT_DIAMETER_SCALE = 2f / 3f
+
     fun coerceSideSwipeMode(mode: Int): Int =
         if (mode == SIDE_SWIPE_MODE_PANEL_UP) SIDE_SWIPE_MODE_PANEL_UP else SIDE_SWIPE_MODE_FORM_UP
 

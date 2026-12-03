@@ -82,6 +82,8 @@ internal fun FlymeFreeformNavHost(
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
     onGameSilenceAicyChange: (Boolean) -> Unit,
+    /** @author bomo 系统域：锁屏数字键盘滑动输入。 */
+    onKeyguardSlideChange: (Boolean) -> Unit,
     onSoftRebootEnabledChange: (Boolean) -> Unit,
     onSoftRebootRequest: () -> Unit,
     onPayEnabledChange: (Boolean) -> Unit,
@@ -185,6 +187,7 @@ internal fun FlymeFreeformNavHost(
                         onGameSilenceBubbleChange = onGameSilenceBubbleChange,
                         onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
                         onGameSilenceAicyChange = onGameSilenceAicyChange,
+                        onKeyguardSlideChange = onKeyguardSlideChange,
                         onSoftRebootEnabledChange = onSoftRebootEnabledChange,
                         onSoftRebootRequest = onSoftRebootRequest,
                         onPayEnabledChange = onPayEnabledChange,

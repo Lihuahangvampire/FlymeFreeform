@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
                     onGameSilenceBubbleChange = repository::setGameSilenceBubble,
                     onGameSilenceSuggestionChange = repository::setGameSilenceSuggestion,
                     onGameSilenceAicyChange = repository::setGameSilenceAicy,
+                    onKeyguardSlideChange = repository::setKeyguardSlide,
                     onSoftRebootEnabledChange = repository::setSoftRebootEnabled,
                     onSoftRebootRequest = repository::requestSoftReboot,
                     onPayEnabledChange = repository::setPayEnabled,

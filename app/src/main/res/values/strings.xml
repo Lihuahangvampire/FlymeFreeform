@@ -245,6 +245,8 @@
     <string name="suggestion_clipboard_summary">复制电话 / 链接 / 快递单号 / 地址 / 坐标时给对应动作</string>
     <string name="recents_clear_boot_title">重启后清空最近任务</string>
     <string name="recents_clear_boot_summary">开机解锁后把多任务列表清空一次。只从列表移除，不杀进程；正在前台或小窗里的应用不受影响</string>
+    <string name="keyguard_slide_title">锁屏键盘滑动输入</string>
+    <string name="keyguard_slide_summary">锁屏密码盘手指按下就输入，不松手滑过其他数字会继续输入，滑到键中间才算。不用一个个点。关掉后与系统原厂手感一致。</string>
     <string name="backup_export_title">导出配置</string>
     <string name="backup_export_summary">把当前全部设置写成一个文本文件，自己选保存位置</string>
     <string name="backup_import_title">导入配置</string>

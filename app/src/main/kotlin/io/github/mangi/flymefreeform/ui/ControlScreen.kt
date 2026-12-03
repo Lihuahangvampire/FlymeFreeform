@@ -169,6 +169,7 @@ internal fun ControlScreen(
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
     onGameSilenceAicyChange: (Boolean) -> Unit,
+    onKeyguardSlideChange: (Boolean) -> Unit,
     onSoftRebootEnabledChange: (Boolean) -> Unit,
     onSoftRebootRequest: () -> Unit,
     onPayEnabledChange: (Boolean) -> Unit,
@@ -383,61 +384,42 @@ internal fun ControlScreen(
                             )
                         }
                         item(key = "system_chrome") {
-                            SystemChromeCard(
-                                state = cardState,
-                                onNavHandleImmersiveChange = onNavHandleImmersiveChange,
-                            )
+                            SystemChromeCard(cardState, onNavHandleImmersiveChange)
                         }
                         item(key = "system_drag") {
-                            SystemDragCard(
-                                state = cardState,
-                                onDragUnlockEnabledChange = onDragUnlockEnabledChange,
-                                onNavigateToDragUnlockApps = onNavigateToDragUnlockApps,
-                            )
+                            SystemDragCard(cardState, onDragUnlockEnabledChange, onNavigateToDragUnlockApps)
                         }
                         item(key = "system_recents") {
-                            SystemRecentsCard(
-                                state = cardState,
-                                onRecentsClearOnBootChange = onRecentsClearOnBootChange,
-                                onRecentsHideMiniChange = onRecentsHideMiniChange,
-                            )
+                            SystemRecentsCard(cardState, onRecentsClearOnBootChange, onRecentsHideMiniChange)
                         }
                         item(key = "system_side_swipe") {
                             SystemSideSwipeCard(
-                                state = cardState,
-                                onSideSwipeEnabledChange = onSideSwipeEnabledChange,
-                                onSideSwipeModeChange = onSideSwipeModeChange,
-                                onSideSwipeDistanceChange = onSideSwipeDistanceDpChange,
+                                cardState,
+                                onSideSwipeEnabledChange,
+                                onSideSwipeModeChange,
+                                onSideSwipeDistanceDpChange,
                             )
                         }
                         item(key = "system_game_silence") {
                             SystemGameSilenceCard(
-                                state = cardState,
-                                onGameSilenceExtrasChange = onGameSilenceExtrasChange,
-                                onGameSilenceBubbleChange = onGameSilenceBubbleChange,
-                                onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
-                                onGameSilenceAicyChange = onGameSilenceAicyChange,
+                                cardState,
+                                onGameSilenceExtrasChange,
+                                onGameSilenceBubbleChange,
+                                onGameSilenceSuggestionChange,
+                                onGameSilenceAicyChange,
                             )
+                        }
+                        item(key = "system_keyguard") {
+                            SystemKeyguardCard(cardState, onKeyguardSlideChange)
                         }
                         item(key = "system_pay") {
-                            SystemPayCard(
-                                state = cardState,
-                                onPayEnabledChange = onPayEnabledChange,
-                                onPayActionChange = onPayActionChange,
-                            )
+                            SystemPayCard(cardState, onPayEnabledChange, onPayActionChange)
                         }
                         item(key = "system_soft_reboot") {
-                            SystemSoftRebootCard(
-                                state = cardState,
-                                onSoftRebootEnabledChange = onSoftRebootEnabledChange,
-                                onSoftRebootRequest = onSoftRebootRequest,
-                            )
+                            SystemSoftRebootCard(cardState, onSoftRebootEnabledChange, onSoftRebootRequest)
                         }
                         item(key = "system_pending") {
-                            CouiNoteCard(
-                                title = stringResource(R.string.coui_page_pending_title),
-                                summary = stringResource(R.string.coui_page_pending_summary),
-                            )
+                            CouiNoteCard(stringResource(R.string.coui_page_pending_title), stringResource(R.string.coui_page_pending_summary))
                         }
                     }
 
