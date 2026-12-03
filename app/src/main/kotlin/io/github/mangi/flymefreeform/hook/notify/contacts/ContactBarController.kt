@@ -181,10 +181,31 @@ internal class ContactBarController(
     }
 
     private val autoHideMs: Long
-        get() =
-            runCatching {
-                java.io.File(context.filesDir, AUTO_HIDE_FILE).readText().trim().toLong()
-            }.getOrDefault(0L)
+        get() = barConfig().autoHideMs
+
+    /**
+     * 读配置：一行一个 key=value。
+     *
+     * 默认值按用户这轮的取舍定：圆头像、点后保留、小窗方式打开、不自动收。
+     * 键名：shape=circle|rounded|original / corner=<dp> / open=window|full / keep=1|0 / autohide=<ms>
+     */
+    internal fun barConfig(): BarConfig {
+        val raw = runCatching { java.io.File(context.filesDir, CONFIG_FILE).readText() }.getOrDefault("")
+        val map =
+            raw.lines()
+                .mapNotNull { line ->
+                    val index = line.indexOf('=')
+                    if (index <= 0) null else line.substring(0, index).trim() to line.substring(index + 1).trim()
+                }
+                .toMap()
+        return BarConfig(
+            shape = map["shape"] ?: SHAPE_CIRCLE,
+            cornerDp = map["corner"]?.toIntOrNull() ?: 8,
+            openWindow = (map["open"] ?: "window") == "window",
+            keepAfterOpen = (map["keep"] ?: "1") != "0",
+            autoHideMs = map["autohide"]?.toLongOrNull() ?: 0L,
+        )
+    }
 
     private val autoHide = object : Runnable {
         override fun run() {
@@ -298,22 +319,62 @@ internal class ContactBarController(
             } else {
                 setBackgroundColor(FALLBACK_COLOR)
             }
+            // 形状可配：圆 / 圆角矩形（圆角自定义）/ 原图。头像落盘存的是方图，这里只做裁剪。
+            val config = barConfig()
+            clipToOutline = true
+            outlineProvider =
+                object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(target: View, outline: android.graphics.Outline) {
+                        val radius =
+                            when (config.shape) {
+                                SHAPE_CIRCLE -> size / 2f
+                                SHAPE_ORIGINAL -> 0f
+                                else -> dp(config.cornerDp).toFloat()
+                            }
+                        outline.setRoundRect(0, 0, size, size, radius)
+                    }
+                }
             contentDescription = contact.chat
             isClickable = true
             setOnClickListener { open(contact, store, pkg) }
         }
 
-    /** 点头像：优先 send 那条通知自己的 PendingIntent（等于点通知，直达会话），否则拉起应用。 */
+    /**
+     * 点头像：优先 send 那条通知自己的 PendingIntent（等于点通知，直达会话），否则拉起应用。
+     *
+     * 打开方式可配（`open=window|full`，默认 window）：window 用 ActivityOptions 指定
+     * freeform 窗口模式，尽量让目标会话直接开成小窗；full 就是普通全屏打开。
+     */
     private fun open(contact: RecentContact, store: RecentContactsStore, pkg: String) {
+        val config = barConfig()
         val sent =
             runCatching {
                 val target = store.openTarget(contact) ?: return@runCatching false
-                target.send()
+                if (config.openWindow) {
+                    val options =
+                        android.app.ActivityOptions.makeBasic().apply {
+                            try {
+                                javaClass.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType)
+                                    .invoke(this, WINDOWING_FREEFORM)
+                            } catch (_: Throwable) {
+                                // 拿不到就按系统默认方式打开
+                            }
+                        }
+                    @Suppress("DEPRECATION")
+                    target.send(context, 0, null, null, null, null, options.toBundle())
+                } else {
+                    target.send()
+                }
                 true
             }.getOrDefault(false)
-        log(Log.INFO, "CONTACT_BAR_OPEN_" + (if (sent) "pi" else "app") + "_" + contact.chat, null)
-        // 点开过的会话立刻从条子上摘掉：那条通知已经被消费，留着只会让人重复点同一个会话。
-        store.markOpened(contact)
+        log(
+            Log.INFO,
+            "CONTACT_BAR_OPEN_" + (if (sent) "pi" else "app") + "_" + contact.chat +
+                "_" + (if (config.openWindow) "win" else "full"),
+            null,
+        )
+        // 默认不摘：用户要来回切会话，点过的气泡留着更方便。keep=0 时才按老行为移除。
+        if (!config.keepAfterOpen) store.markOpened(contact)
         if (!sent) {
             runCatching {
                 val launch =
@@ -329,7 +390,7 @@ internal class ContactBarController(
     }
 
     private fun barWidth(count: Int): Int =
-        dp(SIDE_PAD_DP) * 2 + count * dp(AVATAR_DP) + (count - 1).coerceAtLeast(0) * dp(AVATAR_GAP_DP)
+        dp(SIDE_PAD_DP) * 2 + count * dp(AVATAR_DP) + count * dp(AVATAR_GAP_DP)
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
@@ -355,6 +416,16 @@ internal class ContactBarController(
 
         /** 没人点多久自己收（毫秒）。 */
         const val AUTO_HIDE_FILE = "contact_bar_autohide_ms"
+
+        /** 外观 / 行为配置：一行一个 key=value，设置页写这个文件即可。 */
+        const val CONFIG_FILE = "contact_bar_config.txt"
+
+        const val SHAPE_CIRCLE = "circle"
+        const val SHAPE_ROUNDED = "rounded"
+        const val SHAPE_ORIGINAL = "original"
+
+        /** WINDOWING_MODE_FREEFORM：点会话时尽量开成小窗。 */
+        const val WINDOWING_FREEFORM = 5
 
         /** 聚合条不绑定任务，统一用这个哨兵 taskId。 */
         const val AGGREGATED_TASK_ID = -2
@@ -383,4 +454,13 @@ internal data class ContactBarLiveTask(
     val taskId: Int,
     val pkg: String,
     val bounds: Rect,
+)
+
+/** 联系人条的运行时配置（外观 + 打开方式 + 生命周期）。 */
+internal data class BarConfig(
+    val shape: String,
+    val cornerDp: Int,
+    val openWindow: Boolean,
+    val keepAfterOpen: Boolean,
+    val autoHideMs: Long,
 )

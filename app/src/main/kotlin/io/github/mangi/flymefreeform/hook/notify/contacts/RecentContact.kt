@@ -35,8 +35,40 @@ internal data class RecentContact(
 
 internal object RecentContacts {
 
-    /** 只认这三个：联系人条是「聊天会话的快捷入口」，不是通用最近应用。 */
-    val CHAT_PACKAGES = setOf("com.tencent.mobileqq", "com.tencent.mm", "com.tencent.tim")
+    /**
+     * 认这些聊天应用：国内主流 + 国外主流。
+     *
+     * 判据只看包名 —— 会话能不能点得开由 PendingIntent 决定，跟应用是谁无关。
+     */
+    val CHAT_PACKAGES = setOf(
+        // 国内
+        "com.tencent.mobileqq", // QQ
+        "com.tencent.mm", // 微信
+        "com.tencent.tim", // TIM
+        "com.tencent.wework", // 企业微信
+        "com.alibaba.android.rimet", // 钉钉
+        "com.ss.android.lark", // 飞书
+        "com.immomo.momo", // 陌陌
+        "com.sina.weibo", // 微博私信
+        // 国外
+        "org.telegram.messenger",
+        "org.telegram.messenger.web",
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "jp.naver.line.android", // LINE
+        "com.facebook.orca", // Messenger
+        "com.facebook.katana", // Facebook
+        "com.instagram.android",
+        "org.thoughtcrime.securesms", // Signal
+        "com.discord",
+        "com.slack",
+        "com.microsoft.teams",
+        "com.kakao.talk",
+        "com.viber.voip",
+        "com.skype.raider",
+        "com.google.android.apps.messaging", // Google 信息
+        "com.android.mms",
+    )
 
     /** 一条最多挂几个头像：再多小窗底边就放不下，且滑不到。 */
     const val MAX_CONTACTS = 6

@@ -253,6 +253,16 @@ internal class RecentContactsStore(
             log(Log.INFO, "CONTACT_BAR_GENERIC_" + pkg + "_" + title, null)
         }
         val uri = RecentContacts.chatUriOf(intentOf(notification.contentIntent)?.dataString).orEmpty()
+        // 已经能认出这个应用的具体会话时，就别再挂一个「应用图标」兜底气泡 ——
+        // 真机上 QQ 两条会话旁边多出一个 QQ 图标气泡就是这么来的。
+        if (generic) {
+            val appChat = RecentContacts.sanitize(payload.appName, RecentContacts.MAX_CHAT_LENGTH)
+            val hasSpecific = contacts.any { it.pkg == pkg && RecentContacts.normalizeChat(it.chat) != appChat }
+            if (hasSpecific) {
+                log(Log.INFO, "CONTACT_BAR_GENERIC_SKIP_" + pkg, null)
+                return
+            }
+        }
         val chat =
             if (generic) {
                 RecentContacts.sanitize(payload.appName.ifEmpty { title }, RecentContacts.MAX_CHAT_LENGTH)
