@@ -68,6 +68,7 @@ internal class RecentContactsStore(
 
     private var seenCount = 0
     private var postSamples = 0
+    private var actionNotes = 0
     private var uriSamples = 0
     private var targetSamples = 0
     private var resolveSamples = 0
@@ -148,8 +149,36 @@ internal class RecentContactsStore(
         }
         if (!RecentContacts.wanted(pkg)) return
         val notification = sbn.notification ?: return
+        noteActions(pkg, notification)
         runCatching { collect(sbn, pkg, notification, sbn.userId) }
             .onFailure { log(Log.WARN, "CONTACT_BAR_COLLECT_FAILED", it) }
+    }
+
+    /**
+     * 探针：把通知里的 action 结构打出来（一次性，抓样本用）。
+     *
+     * 目标是找到 ColorOS 的「浮窗回复」action —— 它带 RemoteInput，send 之后由系统直接把
+     * 对应会话拉成小窗，既不弹分身选择器，也能落到具体会话。
+     */
+    private fun noteActions(pkg: String, notification: Notification) {
+        if (actionNotes >= 20) return
+        actionNotes++
+        val actions = notification.actions ?: emptyArray()
+        val summary =
+            actions.mapIndexed { index, action ->
+                val hasRemote =
+                    runCatching {
+                        action.remoteInputs?.isNotEmpty() == true
+                    }.getOrDefault(false)
+                val target =
+                    runCatching { action.actionIntent?.creatorPackage ?: "" }.getOrDefault("")
+                index.toString() + ":" + (action.title?.toString() ?: "") + "/ri" + hasRemote + "/" + target
+            }.joinToString(" | ")
+        log(
+            Log.INFO,
+            "CONTACT_BAR_ACTIONS_" + pkg + "_n" + actions.size + "_" + summary,
+            null,
+        )
     }
 
     /** 头像文件；没有就是 null（UI 退化成纯色底 + 名字首字）。 */
