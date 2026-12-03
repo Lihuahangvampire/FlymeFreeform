@@ -45,6 +45,8 @@ internal class ContactBarHook(
         runCatching { RecentContactsStore.instance?.onChanged = { controller.refresh() } }
         // 重算时先问一次「现在最前面是谁、是不是小窗」，别拿旧矩形硬撑。
         runCatching { controller.geometry = { resolveLive() } }
+        // 装完自己先算一次：只看通知的话，小窗先开、消息后到中间那段就一直是空的。
+        handler.postDelayed({ runCatching { controller.refresh() } }, FIRST_REFRESH_MS)
         tryLoad(classLoader)
     }
 
@@ -60,13 +62,37 @@ internal class ContactBarHook(
             val service = Class.forName("android.app.ActivityTaskManager")
                 .getMethod("getService")
                 .invoke(null) ?: return@runCatching null
-            val method = service.javaClass.methods.firstOrNull {
-                it.name == "getTasks" && it.parameterTypes.size == 2
-            } ?: return@runCatching null
-            @Suppress("UNCHECKED_CAST")
-            val tasks = method.invoke(service, MAX_TASKS, false) as? List<TaskInfo>
-                ?: return@runCatching null
-            tasks.firstOrNull(::isVisible)
+            // getTasks 的签名各版本不一样（(int) / (int,boolean) / (int,boolean,int)），
+            // 逐个按参数类型造实参试一遍，哪个能调出非空列表就用哪个。
+            val list = service.javaClass.methods
+                .filter { it.name == "getTasks" }
+                .asSequence()
+                .mapNotNull { method ->
+                    runCatching {
+                        val args =
+                            Array<Any?>(method.parameterTypes.size) { index ->
+                                when (method.parameterTypes[index]) {
+                                    java.lang.Boolean.TYPE -> false
+                                    java.lang.Integer.TYPE -> if (index == 0) MAX_TASKS else 0
+                                    else -> null
+                                }
+                            }
+                        @Suppress("UNCHECKED_CAST")
+                        method.invoke(service, *args) as? List<TaskInfo>
+                    }.getOrNull()?.takeIf { it.isNotEmpty() }
+                }
+                .firstOrNull() ?: return@runCatching null
+            list.firstOrNull(::isVisible)
+        }.onFailure { error ->
+            if (liveNotes < 10) {
+                liveNotes++
+                module.log(
+                    Log.WARN,
+                    TAG,
+                    "CONTACT_BAR_LIVE_FAIL_" + error.javaClass.simpleName + "_" + error.message,
+                    null,
+                )
+            }
         }.getOrNull() ?: run {
             if (liveNotes < 4) {
                 liveNotes++
@@ -108,16 +134,15 @@ internal class ContactBarHook(
         runCatching { info.javaClass.getField("isVisible").getBoolean(info) }.getOrDefault(true)
 
     /**
-     * 小窗判据：先看 windowingMode —— 全屏(pinned/split)一律不是小窗，直接否掉。
-     *
-     * 这里绝不能靠矩形大小兜底：一个任务以前当过小窗，`lastNonFullscreenBounds` 里就一直留着
-     * 那个小矩形，全屏之后照样「看起来很小」，条子就会跑到全屏聊天页上。所以矩形兜底只在
-     * windowingMode 读不到（0）时才用。
+     * 小窗判据：ColorOS 的柔性窗在 TaskInfo 里常常仍报 FULLSCREEN(1)，
+     * 只认 windowingMode 会把真正的小窗漏掉，所以「矩形明显小于屏幕」也认作小窗；
+     * 但分屏(3)/固定(4)排除。矩形来源必须是当前 configuration（全屏任务给的是满屏），
+     * 不能是 lastNonFullscreenBounds —— 那是历史小窗留下的残影。
      */
     private fun isFloating(info: TaskInfo, bounds: Rect): Boolean {
         val mode = runCatching { info.javaClass.getField("windowingMode").getInt(info) }.getOrDefault(0)
+        if (mode == WINDOWING_SPLIT || mode == WINDOWING_PINNED) return false
         if (mode == WINDOWING_FREEFORM || mode == WINDOWING_MULTI) return true
-        if (mode != 0) return false
         return bounds.width() < controller.screenWidth() - FLOAT_MARGIN ||
             bounds.height() < controller.screenHeight() - FLOAT_MARGIN
     }
@@ -221,11 +246,24 @@ internal class ContactBarHook(
     private fun boundsOf(info: TaskInfo): Rect? {
         runCatching {
             val configuration = info.javaClass.getField("configuration").get(info) ?: return@runCatching
+            // getWindowConfiguration() 在部分 TaskInfo 上并不存在（真机 NoSuchMethodException），
+            // 所以方法取不到就直接读同名的 windowConfiguration 字段。
             val windowConfiguration =
-                configuration.javaClass.getMethod("getWindowConfiguration").invoke(configuration)
+                runCatching {
+                    configuration.javaClass.getMethod("getWindowConfiguration").invoke(configuration)
+                }.getOrNull()
+                    ?: runCatching {
+                        configuration.javaClass.getField("windowConfiguration").get(configuration)
+                    }.getOrNull()
                     ?: return@runCatching
-            val rect = windowConfiguration.javaClass.getMethod("getBounds").invoke(windowConfiguration) as? Rect
-                ?: return@runCatching
+            val rect =
+                runCatching {
+                    windowConfiguration.javaClass.getMethod("getBounds").invoke(windowConfiguration) as? Rect
+                }.getOrNull()
+                    ?: runCatching {
+                        windowConfiguration.javaClass.getField("bounds").get(windowConfiguration) as? Rect
+                    }.getOrNull()
+                    ?: return@runCatching
             if (rect.width() > 0 && rect.height() > 0) {
                 note("cfg", rect)
                 return Rect(rect)
@@ -261,6 +299,9 @@ internal class ContactBarHook(
         /** shell 起来前会一直 loadClass 失败；30 秒内每秒试一次足够。 */
         const val MAX_ATTEMPTS = 30
         const val RETRY_MS = 1000L
+
+        /** 装好之后先自己算一次条子的延时。 */
+        const val FIRST_REFRESH_MS = 2000L
         val TASK_METHODS = listOf("onTaskAppeared", "onTaskInfoChanged", "onTaskVanished")
 
         /** 问 ActivityTaskManager 现存任务时取多少条：够翻到聊天小窗即可。 */
@@ -269,6 +310,10 @@ internal class ContactBarHook(
         /** WINDOWING_MODE_FREEFORM / WINDOWING_MODE_MULTI_WINDOW。 */
         const val WINDOWING_FREEFORM = 5
         const val WINDOWING_MULTI = 6
+
+        /** WINDOWING_MODE_SPLIT_SCREEN / WINDOWING_MODE_PINNED：明确不是小窗。 */
+        const val WINDOWING_SPLIT = 3
+        const val WINDOWING_PINNED = 4
 
         /** 矩形比屏幕小这么多像素就算小窗（兜住 windowingMode 读不到的机型）。 */
         const val FLOAT_MARGIN = 8

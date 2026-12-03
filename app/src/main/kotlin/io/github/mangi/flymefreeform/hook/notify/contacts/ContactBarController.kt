@@ -100,11 +100,8 @@ internal class ContactBarController(
             onTask(live.taskId, live.pkg, live.bounds)
             return
         }
-        if (geometry != null) {
-            // 问得到了但没有小窗在最前：条子没有立足之地，收掉。
-            hide()
-            return
-        }
+        // 问不到（ActivityTaskManager 拿不到任务列表）就退回 FlexibleController 给的位置，
+        // 别因为「探测失败」把已经挂好的条子收掉。
         val bounds = lastBounds ?: return
         if (lastTaskId < 0) return
         onTask(lastTaskId, lastPackage, bounds)
@@ -175,8 +172,9 @@ internal class ContactBarController(
             if (view == null) return
             val live = geometry?.invoke()
             if (live == null) {
-                log(Log.INFO, "CONTACT_BAR_HIDE_not_live", null)
-                hideNow()
+                // 探测拿不到任务列表（真机上 ActivityTaskManager 那条路并不可靠）：
+                // 不据此判死，等 FlexibleController 的回调来收。
+                handler.postDelayed(this, RECHECK_MS)
                 return
             }
             if (live.taskId != lastTaskId || live.pkg != lastPackage || live.bounds != lastBounds) {

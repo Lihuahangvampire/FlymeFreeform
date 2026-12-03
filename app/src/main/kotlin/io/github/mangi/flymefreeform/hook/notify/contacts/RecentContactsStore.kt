@@ -67,6 +67,7 @@ internal class RecentContactsStore(
     var onChanged: (() -> Unit)? = null
 
     private var seenCount = 0
+    private var postSamples = 0
     private var uriSamples = 0
     private var targetSamples = 0
     private var resolveSamples = 0
@@ -99,6 +100,10 @@ internal class RecentContactsStore(
 
     fun onPosted(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
+        if (postSamples < 10) {
+            postSamples++
+            log(Log.INFO, "CONTACT_BAR_POST_" + pkg + "_wanted" + RecentContacts.wanted(pkg), null)
+        }
         if (!RecentContacts.wanted(pkg)) return
         val notification = sbn.notification ?: return
         runCatching { collect(sbn, pkg, notification, sbn.userId) }
