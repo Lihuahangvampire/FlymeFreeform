@@ -58,6 +58,9 @@ internal class RecentContactsStore(
      */
     private val pendingByKey = HashMap<String, PendingIntent>()
 
+    /** 通知里那条「浮窗回复」action 的 PendingIntent（由 SystemUI 自己创建）。 */
+    private val replyByKey = HashMap<String, PendingIntent>()
+
     /** SystemUI 的通知监听实例；只在内存里，用来在点击时回到「现有通知」里找 PI。 */
     @Volatile
     private var listener: Any? = null
@@ -160,6 +163,30 @@ internal class RecentContactsStore(
      * 目标是找到 ColorOS 的「浮窗回复」action —— 它带 RemoteInput，send 之后由系统直接把
      * 对应会话拉成小窗，既不弹分身选择器，也能落到具体会话。
      */
+    /**
+     * 记住这条通知的「浮窗回复」action。
+     *
+     * ColorOS 把「浮窗回复」做成一个由 SystemUI 创建的 PendingIntent（标题「浮窗回复」、
+     * creatorPackage=com.android.systemui）。send 它等价于点通知上的浮窗回复：系统自己拉起
+     * 目标会话的小窗，既不会弹分身选择器，也不会退化成全屏主页。
+     */
+    private fun rememberReplyAction(pkg: String, userId: Int, notification: Notification) {
+        val action =
+            notification.actions?.firstOrNull { item ->
+                val title = item.title?.toString().orEmpty()
+                title.contains("浮窗") || title.contains("回复") ||
+                    runCatching { item.actionIntent?.creatorPackage }.getOrNull() == "com.android.systemui"
+            }?.actionIntent ?: return
+        val chat = notification.extras?.getCharSequence("android.conversationTitle")?.toString()
+            ?: notification.extras?.getCharSequence("android.title")?.toString().orEmpty()
+        replyByKey[RecentContacts.keyOf(pkg, userId, RecentContacts.normalizeChat(chat))] = action
+        if (replyByKey.size > 64) replyByKey.keys.take(replyByKey.size - 64).forEach { replyByKey.remove(it) }
+    }
+
+    /** 某条会话的「浮窗回复」action；没有就是 null。 */
+    fun replyAction(contact: RecentContact): PendingIntent? =
+        replyByKey[RecentContacts.keyOf(contact.pkg, contact.user, contact.chat)]
+
     private fun noteActions(pkg: String, notification: Notification) {
         if (actionNotes >= 20) return
         actionNotes++

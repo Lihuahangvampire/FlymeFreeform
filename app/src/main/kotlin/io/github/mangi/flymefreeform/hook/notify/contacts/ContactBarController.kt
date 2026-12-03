@@ -347,6 +347,18 @@ internal class ContactBarController(
      */
     private fun open(contact: RecentContact, store: RecentContactsStore, pkg: String) {
         val config = barConfig()
+        // 首选通知里的「浮窗回复」action：它由 SystemUI 自己创建，等价于点通知上的浮窗回复，
+        // 系统会直接拉起那个会话的小窗 —— 不弹分身选择器、不退化成全屏主页、跨应用也成立。
+        val replySent =
+            runCatching {
+                store.replyAction(contact)?.send()
+                true
+            }.getOrDefault(false)
+        if (replySent) {
+            log(Log.INFO, "CONTACT_BAR_OPEN_action_" + contact.chat, null)
+            if (!config.keepAfterOpen) store.markOpened(contact)
+            return
+        }
         // 跨应用：目标应用的 PendingIntent 会按它自己的启动参数把会话拉成全屏，freeform 选项
         // 会被忽略。所以跨应用时不用 PI，直接用自己的 launch intent + freeform 选项起小窗。
         val crossApp = contact.pkg != lastPackage
