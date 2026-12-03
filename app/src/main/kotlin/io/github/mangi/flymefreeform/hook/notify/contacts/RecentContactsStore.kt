@@ -352,7 +352,9 @@ internal class RecentContactsStore(
         // 真机 extras 里既没有 conversationTitle 也没有 MessagingStyle，这是唯一能拿到会话名的线索。
         val fromText =
             runCatching {
-                Regex("^(.{1,24}?)发来\\s*\\d+\\s*条消息").find(payload.body.orEmpty())?.groupValues?.get(1)
+                val body = payload.body.orEmpty()
+                Regex("^(.{1,24}?)发来\\s*\\d+\\s*条消息").find(body)?.groupValues?.get(1)
+                    ?: Regex("^(.{1,24}?)[:：]").find(body)?.groupValues?.get(1)
             }.getOrNull()
                 ?.let { RecentContacts.sanitize(it, RecentContacts.MAX_NAME_LENGTH) }
                 .orEmpty()
