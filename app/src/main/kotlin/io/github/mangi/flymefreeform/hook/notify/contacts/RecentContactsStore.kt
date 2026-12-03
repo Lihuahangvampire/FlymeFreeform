@@ -104,6 +104,15 @@ internal class RecentContactsStore(
      * 这是条子真正的用处 —— 不区分 QQ/微信/TIM，把最近有消息的会话合成一排气泡，
      * 一次点进任意一个，省掉「回桌面 → 找应用 → 翻会话列表」那一串。
      */
+    /** 条子收起来（退出小窗形态）时清空：下一轮小窗只认这一轮收到的通知。 */
+    fun clearAll() {
+        contacts = emptyList()
+        pendingByKey.clear()
+        replyByKey.clear()
+        runCatching { storeFile.delete() }
+        runCatching { onChanged?.invoke() }
+    }
+
     fun liveAll(limit: Int): List<RecentContact> {
         val ordered =
             contacts

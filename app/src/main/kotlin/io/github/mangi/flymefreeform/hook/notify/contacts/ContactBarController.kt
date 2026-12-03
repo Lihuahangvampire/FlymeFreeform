@@ -141,6 +141,8 @@ internal class ContactBarController(
         params = null
         shownForTaskId = -1
         shownSignature = ""
+        // 小窗形态结束：这一轮攒下的会话全部作废，下一轮重新从当下的通知里取。
+        runCatching { RecentContactsStore.instance?.clearAll() }
     }
 
     private fun render(
@@ -315,6 +317,27 @@ internal class ContactBarController(
         }
     }
 
+    /** 没有头像时按会话名画一张「首字 + 由名字决定的底色」。 */
+    private fun initialBitmap(name: String, size: Int): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val palette = intArrayOf(0xFF5B8DEF.toInt(), 0xFF34C759.toInt(), 0xFFFF9500.toInt(), 0xFFAF52DE.toInt(), 0xFFFF3B30.toInt())
+        val color = palette[(name.hashCode() and 0x7FFFFFFF) % palette.size]
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+        }
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+        val text = name.trim().take(1).ifEmpty { "?" }
+        val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = android.graphics.Color.WHITE
+            textSize = size * 0.52f
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val baseline = size / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(text, size / 2f, baseline, textPaint)
+        return bitmap
+    }
+
     private fun avatar(contact: RecentContact, store: RecentContactsStore, size: Int, pkg: String): View =
         ImageView(context).apply {
             layoutParams =
@@ -327,7 +350,9 @@ internal class ContactBarController(
             if (bitmap != null) {
                 setImageBitmap(bitmap)
             } else {
-                setBackgroundColor(FALLBACK_COLOR)
+                // 没有头像（微信聚合通知常常不给图）：用会话名首字画一张，靠名字区分是谁，
+                // 避免所有人共用一个灰色方块、也避免退化成应用图标分不清会话。
+                setImageBitmap(initialBitmap(contact.chat, size))
             }
             // 形状可配：圆 / 圆角矩形（圆角自定义）/ 原图。头像落盘存的是方图，这里只做裁剪。
             val config = barConfig()
