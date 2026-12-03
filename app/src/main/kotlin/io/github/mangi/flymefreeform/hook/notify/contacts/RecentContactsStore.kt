@@ -246,13 +246,19 @@ internal class RecentContactsStore(
                 RecentContacts.sanitize(payload.title, RecentContacts.MAX_NAME_LENGTH)
             }
         val text = RecentContacts.sanitize(payload.body, RecentContacts.MAX_TEXT_LENGTH)
-        // 会话名就是应用名的那种（微信的聚合通知）挂上去也打不开具体会话，直接不入库。
-        if (RecentContacts.isGenericName(title, payload.appName)) {
-            log(Log.INFO, "CONTACT_BAR_SKIP_GENERIC_" + pkg, null)
-            return
+        // 会话名就是应用名的那种（微信聚合通知、没开会话名的单聊）：定位不到具体会话，
+        // 但用户明确要求「至少让它弹出来」—— 用应用名当会话名先入库，点了退化成打开应用。
+        val generic = RecentContacts.isGenericName(title, payload.appName)
+        if (generic) {
+            log(Log.INFO, "CONTACT_BAR_GENERIC_" + pkg + "_" + title, null)
         }
         val uri = RecentContacts.chatUriOf(intentOf(notification.contentIntent)?.dataString).orEmpty()
-        val chat = RecentContacts.sanitize(title, RecentContacts.MAX_CHAT_LENGTH)
+        val chat =
+            if (generic) {
+                RecentContacts.sanitize(payload.appName.ifEmpty { title }, RecentContacts.MAX_CHAT_LENGTH)
+            } else {
+                RecentContacts.sanitize(title, RecentContacts.MAX_CHAT_LENGTH)
+            }
         val contact =
             RecentContact(
                 timeMs = System.currentTimeMillis(),
