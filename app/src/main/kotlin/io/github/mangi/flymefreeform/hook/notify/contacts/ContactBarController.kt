@@ -46,6 +46,11 @@ internal class ContactBarController(
     private var lastBounds: Rect? = null
     private var samples = 0
 
+    /** 屏幕尺寸：判断「这个矩形到底是不是小窗」用（全屏任务不给条子留位置）。 */
+    internal fun screenWidth(): Int = context.resources.displayMetrics.widthPixels
+
+    internal fun screenHeight(): Int = context.resources.displayMetrics.heightPixels
+
     /**
      * 某个小窗任务的状态变了：是聊天应用就摆到它下沿，不是就把条子收掉。
      *
@@ -78,8 +83,28 @@ internal class ContactBarController(
         handler.post { if (shownForTaskId == taskId) hideNow() }
     }
 
-    /** 数据层来了新会话：按上一次的小窗位置重算一遍，不用等小窗再动一次。 */
+    /**
+     * 现在是哪个任务在最前面、它是不是小窗。
+     *
+     * 光靠 FlexibleController 的回调不够：回调只在任务变化时来一次，小窗关掉、进全屏会话、
+     * 回桌面这些时机都可能漏掉，条子就会挂在旧位置冒充「桌面上的物件」。所以每次重算都
+     * 现去问一次 ActivityTaskManager —— 最前面那个任务不是小窗就直接收掉。
+     */
+    @Volatile
+    var geometry: (() -> ContactBarLiveTask?)? = null
+
+    /** 数据层来了新会话：先问一次当前最前面的任务，问不到才退回上一次的小窗位置。 */
     fun refresh() {
+        val live = geometry?.invoke()
+        if (live != null) {
+            onTask(live.taskId, live.pkg, live.bounds)
+            return
+        }
+        if (geometry != null) {
+            // 问得到了但没有小窗在最前：条子没有立足之地，收掉。
+            hide()
+            return
+        }
         val bounds = lastBounds ?: return
         if (lastTaskId < 0) return
         onTask(lastTaskId, lastPackage, bounds)
@@ -220,6 +245,8 @@ internal class ContactBarController(
                 true
             }.getOrDefault(false)
         log(Log.INFO, "CONTACT_BAR_OPEN_" + (if (sent) "pi" else "app") + "_" + contact.chat, null)
+        // 点开过的会话立刻从条子上摘掉：那条通知已经被消费，留着只会让人重复点同一个会话。
+        store.markOpened(contact)
         if (!sent) {
             runCatching {
                 val launch =
@@ -260,3 +287,10 @@ internal class ContactBarController(
         val WINDOW_TYPES = intArrayOf(2041, 2024, 2038)
     }
 }
+
+/** 当前最前面那个任务的身份 + 矩形；只有它是小窗时才会被返回。 */
+internal data class ContactBarLiveTask(
+    val taskId: Int,
+    val pkg: String,
+    val bounds: Rect,
+)

@@ -127,6 +127,23 @@ internal class RecentContactsStore(
         return resolved
     }
 
+    /**
+     * 这个会话已经点开看过了，从条子上摘掉。
+     *
+     * 点开 = 那条通知已经被消费，留着只会让用户重复点进同一个会话；
+     * 下一次这个会话再来新消息会重新 record 进来。
+     */
+    fun markOpened(contact: RecentContact) {
+        pendingByKey.remove(contact.key)
+        val left = contacts.filterNot { it.key == contact.key }
+        if (left.size == contacts.size) return
+        contacts = left
+        runCatching { writeNow(left) }
+            .onFailure { log(Log.WARN, "CONTACT_BAR_WRITE_FAILED", it) }
+        log(Log.INFO, "CONTACT_BAR_OPENED_DROP_" + contact.chat + "_n" + left.size, null)
+        runCatching { onChanged?.invoke() }
+    }
+
     /** 让采集端把 SystemUI 的通知监听递进来，点的时候好在「现有通知」里找回 PI。 */
     fun attachListener(target: Any?) {
         listener = target
