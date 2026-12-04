@@ -13,8 +13,10 @@
 
 package io.github.mangi.flymefreeform.hook.notify.contacts
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
@@ -437,14 +439,15 @@ internal class ContactBarController(
         // 跨应用时目标应用当前不是小窗，直接 send 会话 intent 会被拉成全屏（真机已确认）。
         // 折中做法：先把目标应用本身拉成小窗，等它起来后再 send 会话 intent —— 目标应用已经有
         // freeform 任务时，它内部打开的会话 Activity 留在同一个任务里，于是就是「小窗里的那个会话」。
-        val preopened = false
+        // Android 17 的 BAL 硬化：通知自带的 PendingIntent 只在 post 之后 30 秒内允许发起 activity，
+        // 过期后 send() 会被 AMS 静静掐掉（logcat：Background activity launch blocked! /
+        // Abort background activity starts from <uid>）。真机现象就是「刚来的消息能跳、
+        // 放了一会儿的消息点了没反应」。下面两条路都绕开「创建方白名单已过期」这条判据：
+        //  A. send 时带 setPendingIntentBackgroundActivityStartMode(ALLOWED)，走「发送方允许」分支；
+        //  B. A 不行就用 AMS 的 getIntentForIntentSender 把原始 Intent 掏出来，由 SystemUI
+        //     自己（持久系统进程 + 可见浮层）直接 startActivity。
         val target = store.openTarget(contact)
-        val sent =
-            runCatching {
-                if (preopened || target == null) return@runCatching false
-                target.send()
-                true
-            }.getOrDefault(false)
+        val sent = target != null && (sendPiWithBal(target) || startFromPi(target))
         log(
             Log.INFO,
             "CONTACT_BAR_OPEN_" + (if (sent) "pi" else "app") + "_" + contact.chat +
@@ -480,6 +483,68 @@ internal class ContactBarController(
         // 真的离开小窗形态（进全屏会话、回桌面）由 recheck 收尾。
         handler.postDelayed({ refresh() }, OPEN_SETTLE_MS)
     }
+
+    /** A 方案：send 时带上「发送方允许后台启动」，绕开「创建方通知白名单已过期」。 */
+    private fun sendPiWithBal(target: PendingIntent): Boolean =
+        runCatching {
+            target.send(context, 0, null, null, null, null, balOptions())
+            log(Log.INFO, "CONTACT_BAR_PI_SEND_ok_" + target.creatorPackage, null)
+            true
+        }.getOrElse {
+            log(Log.WARN, "CONTACT_BAR_PI_SEND_FAILED", it)
+            false
+        }
+
+    /** B 方案：掏出 PendingIntent 里的原始 Intent，以 SystemUI 身份直接启动。 */
+    private fun startFromPi(target: PendingIntent): Boolean =
+        runCatching {
+            val intent =
+                intentOfSender(target) ?: run {
+                    log(Log.INFO, "CONTACT_BAR_PI_INTENT_none", null)
+                    return false
+                }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent, balOptions())
+            log(
+                Log.INFO,
+                "CONTACT_BAR_SELF_START_ok_" + target.creatorPackage + "_" + (intent.action ?: "-"),
+                null,
+            )
+            true
+        }.getOrElse {
+            log(Log.WARN, "CONTACT_BAR_SELF_START_FAILED", it)
+            false
+        }
+
+    /** `ActivityOptions`：把「发起方允许后台启动」打开，过期内容也能拉起来。 */
+    private fun balOptions(): Bundle =
+        android.app.ActivityOptions.makeBasic().apply {
+            runCatching {
+                javaClass
+                    .getMethod("setPendingIntentBackgroundActivityStartMode", Int::class.javaPrimitiveType)
+                    .invoke(this, BAL_MODE_ALLOWED)
+            }.onFailure { log(Log.WARN, "CONTACT_BAR_BAL_OPT_FAILED", it) }
+        }.toBundle()
+
+    /** 通过 AMS 把 PendingIntent 的原始 Intent（含会话 extras）取出来。 */
+    private fun intentOfSender(target: PendingIntent): Intent? =
+        runCatching {
+            val field =
+                PendingIntent::class.java.getDeclaredField("mTarget").apply { isAccessible = true }
+            val sender = field.get(target) ?: return null
+            val service =
+                Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)
+                    ?: return null
+            val method =
+                service.javaClass.methods.firstOrNull {
+                    it.name == "getIntentForIntentSender" && it.parameterCount == 1
+                } ?: run {
+                    log(Log.WARN, "CONTACT_BAR_INTENT_NO_API", null)
+                    return null
+                }
+            method.isAccessible = true
+            method.invoke(service, sender) as? Intent
+        }.getOrNull()
 
     /**
      * 先把目标应用拉成小窗，随后再把会话 intent 发进去。
@@ -546,6 +611,9 @@ internal class ContactBarController(
 
         /** WINDOWING_MODE_FREEFORM：点会话时尽量开成小窗。 */
         const val WINDOWING_FREEFORM = 5
+
+        /** ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED：允许发起方后台启动。 */
+        const val BAL_MODE_ALLOWED = 1
 
         /** 聚合条不绑定任务，统一用这个哨兵 taskId。 */
         const val AGGREGATED_TASK_ID = -2
