@@ -20,6 +20,12 @@
   （shell 命令、提示音之类）根本没横幅被按掉，却照样进箱。现在：只在**系统原判为弹**时收录；
   同一条通知按 `sbn.key` 在 10 秒窗口内只收一次；去重键补上正文（同名不同内容的消息各留一条）。
   真机回归：QQ 两条 + 微信支付三条各占一行，shell 通知条数不变（`docs/p5-acceptance-checklist.md` 二.2）。
+- **修复：扇形点图标偶发「什么都不发生」**。真机实测 GitHub 第一次从扇形选中时只留下
+  `FREEFORM_LAUNCH_TARGET_UNAVAILABLE`（且不带包名），松手后没有窗口也没有提示 ——
+  `ColorOsFreeformLauncher` 拿桌面图标清单递来的组件名去 `getActivityInfo` 校验，解析不出来
+  （别名 / 应用升级后组件变化 / 非导出 Activity）就直接判「不可启动」并吞掉点击。
+  现在解析失败时退一步问系统要该包的启动 Intent（`getLaunchIntentForPackage`），只要包能起就照常开小窗；
+  仍拿不到才判不可用，且日志带上组件名。`launch` / `launchParallel` / `launchFullscreen` 共用同一套解析。
 
 ## 0.3.0-p4.17
 

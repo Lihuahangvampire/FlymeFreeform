@@ -717,7 +717,11 @@ internal class ColorOsFreeformCoordinator(
             FreeformLaunchResult.Started ->
                 if (zoomEnabled) publishRecentFreeform(entry.component)
             FreeformLaunchResult.TargetUnavailable ->
-                logger(Log.WARN, "FREEFORM_LAUNCH_TARGET_UNAVAILABLE", null)
+                logger(
+                    Log.WARN,
+                    "FREEFORM_LAUNCH_TARGET_UNAVAILABLE " + entry.component.flattenToShortString(),
+                    null,
+                )
             is FreeformLaunchResult.Failed ->
                 logger(Log.WARN, launchResult.diagnosticCode, launchResult.cause)
         }

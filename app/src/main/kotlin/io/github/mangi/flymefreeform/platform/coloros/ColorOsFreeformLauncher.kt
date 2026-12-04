@@ -13,13 +13,8 @@ internal class ColorOsFreeformLauncher(
     private val context: Context,
 ) {
     fun launch(component: ComponentName): FreeformLaunchResult {
-        if (!isLaunchable(component)) return FreeformLaunchResult.TargetUnavailable
+        val intent = resolveIntent(component) ?: return FreeformLaunchResult.TargetUnavailable
 
-        val intent =
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(component)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val options = createLaunchOptions()
 
         return try {
@@ -40,13 +35,8 @@ internal class ColorOsFreeformLauncher(
      * 小窗里落的是它的启动 Activity（主界面），全屏那页留在原地。
      */
     fun launchParallel(component: ComponentName): FreeformLaunchResult {
-        if (!isLaunchable(component)) return FreeformLaunchResult.TargetUnavailable
-        val intent =
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(component)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        val intent = resolveIntent(component) ?: return FreeformLaunchResult.TargetUnavailable
+        intent.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         return try {
             context.startActivity(intent, createLaunchOptions())
             FreeformLaunchResult.Started
@@ -64,12 +54,7 @@ internal class ColorOsFreeformLauncher(
      * 等价于「这个模块不插手窗口形态」。
      */
     fun launchFullscreen(component: ComponentName): FreeformLaunchResult {
-        if (!isLaunchable(component)) return FreeformLaunchResult.TargetUnavailable
-        val intent =
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setComponent(component)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = resolveIntent(component) ?: return FreeformLaunchResult.TargetUnavailable
         return try {
             context.startActivity(intent)
             FreeformLaunchResult.Started
@@ -105,6 +90,32 @@ internal class ColorOsFreeformLauncher(
         } catch (exception: RuntimeException) {
             FreeformLaunchResult.Failed("PAY_LAUNCH_START_FAILED", exception)
         }
+    }
+
+    /**
+     * 拼出一个确实能启动的 Intent。
+     *
+     * 第一选择是扇形 / 侧边栏递过来的那个组件 —— 它通常就是启动器图标对应的 Activity。
+     * 但这个组件是从桌面的图标清单里带出来的：可能是 `activity-alias`、可能在应用升级后失效、
+     * 也可能指向一个不导出的内部 Activity。以前遇到这几种情况会被 [isLaunchable] 判死，
+     * 点击变成「什么都不发生」，日志只有一行不带包名的 `FREEFORM_LAUNCH_TARGET_UNAVAILABLE`
+     * （真机实测：GitHub 第一次扇形选中就是这条，重试才成功）。
+     *
+     * 所以兜底问系统要这个包的启动 Intent：只要包能起，就让它起，窗口参数照旧。
+     * 两条路都拿不到才认「这个应用打不开」。
+     */
+    private fun resolveIntent(component: ComponentName): Intent? {
+        if (isLaunchable(component)) {
+            return Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val fallback =
+            runCatching {
+                context.packageManager.getLaunchIntentForPackage(component.packageName)
+            }.getOrNull() ?: return null
+        return Intent(fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
     private fun isLaunchable(component: ComponentName): Boolean =
