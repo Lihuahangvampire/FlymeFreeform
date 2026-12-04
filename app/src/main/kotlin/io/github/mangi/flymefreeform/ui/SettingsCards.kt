@@ -643,6 +643,39 @@ internal fun BubbleCard(
     }
 }
 
+/**
+ * @author bomo 小窗联系人条（p4.17）：聊天应用开成小窗时，浮出一排跨应用会话气泡。
+ *
+ * 目前只有「认哪些应用」一项可进二级页；数量、外观、打开方式仍走 SystemUI 侧的
+ * contact_bar_config.txt（设置页下一步再接）。
+ */
+@Composable
+internal fun ContactBarCard(
+    state: FrameworkConnectionState,
+    onNavigateToContactBarApps: () -> Unit,
+) {
+    CouiRowGroup {
+        item {
+            CouiArrow(
+                icon = Icons.Rounded.Apps,
+                title = stringResource(R.string.contact_bar_apps_row),
+                summary = stringResource(R.string.contact_bar_apps_row_summary),
+                valueText =
+                    if (state.settings.contactBarPackages.isEmpty()) {
+                        stringResource(R.string.contact_bar_apps_builtin)
+                    } else {
+                        stringResource(
+                            R.string.auto_dock_apps_value,
+                            state.settings.contactBarPackages.size,
+                        )
+                    },
+                onClick = onNavigateToContactBarApps,
+                enabled = state.canChangeSettings,
+            )
+        }
+    }
+}
+
 /** 气泡停留可选秒数：0 = 不自动处理。与 ModulePreferences 的钳制区间一致。 */
 private val BUBBLE_TIMEOUT_OPTIONS = listOf(0, 5, 8, 10, 15, 30)
 

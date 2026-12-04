@@ -73,6 +73,9 @@ internal class RecentContactsStore(
     private var seenCount = 0
     private var postSamples = 0
     private var actionNotes = 0
+    /** 认哪些聊天应用：默认内置清单，用户配了就以配置为准（见 [applyPackages]）。 */
+    private var allowedPackages: Set<String> = RecentContacts.CHAT_PACKAGES
+
     private var extrasNotes = 0
     private var uriSamples = 0
     private var targetSamples = 0
@@ -81,9 +84,26 @@ internal class RecentContactsStore(
     fun install() {
         contacts = runCatching { RecentContacts.decode(storeFile.takeIf { it.isFile }?.readText()) }
             .getOrElse { emptyList() }
+            .filter { it.pkg in allowedPackages }
         instance = this
         runCatching { onChanged?.invoke() }
         log(Log.INFO, "CONTACT_BAR_STORE_INSTALLED_n" + contacts.size, null)
+    }
+
+    /**
+     * 应用范围（p4.17）：用户没配时用内置聊天应用清单，配了就以配置为准。
+     *
+     * 配置里可能包含内置清单之外的应用（比如某个小众 IM），所以这里不再拿 CHAT_PACKAGES 过滤。
+     */
+    fun applyPackages(packages: List<String>) {
+        allowedPackages = if (packages.isEmpty()) RecentContacts.CHAT_PACKAGES else packages.toSet()
+        val kept = contacts.filter { it.pkg in allowedPackages }
+        if (kept.size != contacts.size) {
+            contacts = kept
+            runCatching { writeNow(kept) }
+            runCatching { onChanged?.invoke() }
+        }
+        log(Log.INFO, "CONTACT_BAR_ALLOWED_n" + allowedPackages.size, null)
     }
 
     fun snapshot(): List<RecentContact> = contacts
@@ -160,9 +180,9 @@ internal class RecentContactsStore(
         val pkg = sbn.packageName ?: return
         if (postSamples < 200) {
             postSamples++
-            log(Log.INFO, "CONTACT_BAR_POST_" + pkg + "_wanted" + RecentContacts.wanted(pkg), null)
+            log(Log.INFO, "CONTACT_BAR_POST_" + pkg + "_wanted" + (pkg in allowedPackages), null)
         }
-        if (!RecentContacts.wanted(pkg)) return
+        if (pkg !in allowedPackages) return
         val notification = sbn.notification ?: return
         noteActions(pkg, notification)
         noteExtras(pkg, notification)

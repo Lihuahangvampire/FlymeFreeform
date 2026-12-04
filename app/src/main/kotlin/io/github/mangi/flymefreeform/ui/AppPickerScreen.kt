@@ -61,6 +61,7 @@ internal fun AppPickerScreen(
     apps: List<InstalledLauncherApp>,
     selected: Set<String>,
     canChange: Boolean,
+    recommended: Set<String> = emptySet(),
     onBack: () -> Unit,
     onSelectedChange: (Set<String>) -> Unit,
 ) {
@@ -91,7 +92,9 @@ internal fun AppPickerScreen(
     // 退出再进来（或列表重新加载）时才按最新选择重排。
     val pinnedAtEntry = remember(pickableApps) { selected }
     val (picked, others) = candidates.partition { it.component.packageName in pinnedAtEntry }
-    val ordered = picked + others
+    // 推荐应用（内置聊天应用清单）排在普通应用前面，让用户不用翻半屏才找到 QQ/微信。
+    val (rec, rest) = others.partition { it.component.packageName in recommended }
+    val ordered = picked + rec + rest
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Box(
             modifier = Modifier.padding(top = 8.dp, start = 8.dp).size(48.dp).clip(CircleShape)
@@ -132,7 +135,12 @@ internal fun AppPickerScreen(
                     val checked = app.component.packageName in selected
                     BasicComponent(
                         title = app.label,
-                        summary = app.component.packageName,
+                        summary =
+                            if (app.component.packageName in recommended) {
+                                app.component.packageName + " · " + stringResource(R.string.app_picker_recommended)
+                            } else {
+                                app.component.packageName
+                            },
                         startAction = { PickerAppIcon(app) },
                         endActions =
                             if (checked) {

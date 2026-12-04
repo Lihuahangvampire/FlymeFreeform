@@ -318,14 +318,14 @@ internal class FrameworkConnectionRepository(
     fun setBubbleEnabled(enabled: Boolean) = updateSettings { it.copy(bubbleEnabled = enabled) }
 
     /** @author bomo 通知域：气泡的应用白名单。 */
-    fun setBubblePackages(packages: List<String>) =
-        updateSettings { it.copy(bubblePackages = packages.distinct()) }
+    fun setBubblePackages(packages: List<String>) = updateSettings { it.copy(bubblePackages = packages.distinct()) }
+
+    /** @author bomo 通知域（p4.17）：联系人条认哪些聊天应用；空 = 内置清单。 */
+    fun setContactBarPackages(packages: List<String>) = updateSettings { it.copy(contactBarPackages = packages.distinct()) }
 
     /** @author bomo 通知域：气泡停留秒数（0 = 不自动处理）。 */
     fun setBubbleTimeoutSeconds(seconds: Int) =
-        updateSettings {
-            it.copy(bubbleTimeoutSeconds = ModulePreferences.coerceBubbleTimeoutSeconds(seconds))
-        }
+        updateSettings { it.copy(bubbleTimeoutSeconds = ModulePreferences.coerceBubbleTimeoutSeconds(seconds)) }
 
     /** @author bomo 通知域：到点三态（变暗 / 贴边收起 / 直接消失）。 */
     fun setBubbleTimeoutAction(action: Int) =

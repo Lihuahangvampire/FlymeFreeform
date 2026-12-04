@@ -205,6 +205,7 @@ internal fun ControlScreen(
     onBubbleTimeoutActionChange: (Int) -> Unit,
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
+    onNavigateToContactBarApps: () -> Unit,
     /** @author bomo 通知域：即时建议（总闸 + 四类子项）。 */
     onSuggestionEnabledChange: (Boolean) -> Unit,
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
@@ -367,6 +368,7 @@ internal fun ControlScreen(
                             onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
                             onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
                             onNavigateToBubbleApps = onNavigateToBubbleApps,
+        onNavigateToContactBarApps = onNavigateToContactBarApps,
                             onSuggestionEnabledChange = onSuggestionEnabledChange,
                             onSuggestionChildChange = onSuggestionChildChange,
                         )

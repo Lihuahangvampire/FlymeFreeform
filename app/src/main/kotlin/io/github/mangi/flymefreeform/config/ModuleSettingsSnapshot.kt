@@ -163,6 +163,9 @@ internal data class ModuleSettingsSnapshot(
     val bubbleTimeoutAction: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_ACTION,
     val bubblePreviewEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
 
+    /** 联系人条认哪些聊天应用；空 = 用内置聊天应用清单。 */
+    val contactBarPackages: List<String> = emptyList(),
+
     /** @author bomo 即时建议（通知域）：总闸 + 四类建议。 */
     val suggestionEnabled: Boolean = ModulePreferences.DEFAULT_SUGGESTION_ENABLED,
     val suggestionTorch: Boolean = ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
@@ -474,6 +477,7 @@ internal data class ModuleSettingsSnapshot(
                 BubbleTimeoutAction.coerce(bubbleTimeoutAction),
             )
             .putBoolean(ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED, bubblePreviewEnabled)
+            .putString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, contactBarPackages.joinToString(SEPARATOR))
             .putBoolean(ModulePreferences.KEY_SUGGESTION_ENABLED, suggestionEnabled)
             .putBoolean(ModulePreferences.KEY_SUGGESTION_TORCH, suggestionTorch)
             .putBoolean(ModulePreferences.KEY_SUGGESTION_MUSIC, suggestionMusic)
@@ -1013,12 +1017,7 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_BUBBLE_ENABLED,
                         ModulePreferences.DEFAULT_BUBBLE_ENABLED,
                     ),
-                bubblePackages =
-                    (preferences.getString(ModulePreferences.KEY_BUBBLE_PACKAGES, "") ?: "")
-                        .split(SEPARATOR)
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
-                        .distinct(),
+                bubblePackages = (preferences.getString(ModulePreferences.KEY_BUBBLE_PACKAGES, "") ?: "").split(SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 bubbleTimeoutSeconds =
                     ModulePreferences.coerceBubbleTimeoutSeconds(
                         preferences.getInt(
@@ -1047,6 +1046,7 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED,
                         ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
                     ),
+                contactBarPackages = (preferences.getString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, "") ?: "").split(SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 suggestionEnabled =
                     preferences.getBoolean(
                         ModulePreferences.KEY_SUGGESTION_ENABLED,

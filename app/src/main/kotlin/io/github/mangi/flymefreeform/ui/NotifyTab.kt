@@ -34,6 +34,7 @@ internal fun LazyListScope.notifyTab(
     onBubbleTimeoutActionChange: (Int) -> Unit,
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
+    onNavigateToContactBarApps: () -> Unit,
     onSuggestionEnabledChange: (Boolean) -> Unit,
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
 ) {
@@ -73,6 +74,12 @@ internal fun LazyListScope.notifyTab(
             onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
             onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
             onNavigateToBubbleApps = onNavigateToBubbleApps,
+        )
+    }
+    item(key = "notify_contact_bar") {
+        ContactBarCard(
+            state = cardState,
+            onNavigateToContactBarApps = onNavigateToContactBarApps,
         )
     }
     item(key = "notify_suggestion") {

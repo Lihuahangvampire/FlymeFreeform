@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
                     onHeadsUpSilencePackagesChange = repository::setHeadsUpSilencePackages,
                     onBubbleEnabledChange = repository::setBubbleEnabled,
                     onBubblePackagesChange = repository::setBubblePackages,
+                    onContactBarPackagesChange = repository::setContactBarPackages,
                     onBubbleTimeoutSecondsChange = repository::setBubbleTimeoutSeconds,
                     onBubbleTimeoutActionChange = repository::setBubbleTimeoutAction,
                     onBubblePreviewEnabledChange = repository::setBubblePreviewEnabled,

@@ -277,6 +277,9 @@ internal object ModulePreferences {
     /** 气泡的应用白名单（包名，分隔符拼接）。 */
     const val KEY_BUBBLE_PACKAGES = "bubble_packages_v1"
 
+    /** 联系人条认哪些聊天应用（空 = 用内置聊天应用清单）。 */
+    const val KEY_CONTACT_BAR_PACKAGES = "contact_bar_packages_v1"
+
     /**
      * 气泡停留秒数：到点按「变暗」或「消失」处理（见 [KEY_BUBBLE_DISMISS_ON_TIMEOUT]）。
      * 0 = 不自动处理，气泡一直留到被点掉 / 划掉。

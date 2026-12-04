@@ -221,6 +221,13 @@
     <string name="bubble_apps_row">在哪些应用上出现</string>
     <string name="bubble_apps_row_summary">只对勾选的应用冒气泡；未选择时整个功能不生效</string>
     <string name="bubble_apps_title">选择应用</string>
+    <string name="contact_bar_title">小窗联系人条</string>
+    <string name="contact_bar_summary">聊天应用开成小窗时，在屏幕下方浮出一排最近的会话气泡，点一个直接进那个会话</string>
+    <string name="contact_bar_apps_row">识别哪些应用</string>
+    <string name="contact_bar_apps_row_summary">只从勾选的应用里收集会话；未选择时使用内置聊天应用清单</string>
+    <string name="contact_bar_apps_title">联系人条：选择应用</string>
+    <string name="contact_bar_apps_builtin">内置聊天应用清单</string>
+    <string name="app_picker_recommended">推荐</string>
     <string name="bubble_apps_subtitle">勾选后，这些应用来通知会在屏幕边上浮出气泡</string>
     <string name="bubble_timeout_title">停留时长</string>
     <string name="bubble_timeout_summary">到点不再抢注意力；「不自动处理」时一直留到你点掉或甩掉</string>

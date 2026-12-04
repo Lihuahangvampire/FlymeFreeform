@@ -48,6 +48,9 @@ internal class NotifyTickerInstaller(
         recentContacts = contacts
         runCatching { contacts.install() }
             .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_STORE_FAILED", it) }
+        // 应用范围先按当前配置对齐一次；之后配置变化由下面的 observe 继续同步。
+        runCatching { contacts.applyPackages(configuration.snapshot.contactBarPackages) }
+            .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_PACKAGES_FAILED", it) }
         // @author bomo 游戏模式：气泡与即时建议在游戏里一律不出（配置可关），见 GameModeSilence。
         var inGameMode = false
         val silenced = { inGameMode }
@@ -81,6 +84,8 @@ internal class NotifyTickerInstaller(
         runCatching { gameMode.start() }
             .onFailure { module.log(Log.WARN, TAG, "GAME_MODE_WATCH_FAILED", it) }
         configuration.observe { snapshot ->
+            runCatching { recentContacts?.applyPackages(snapshot.contactBarPackages) }
+                .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_PACKAGES_FAILED", it) }
             runCatching { ticker.applySettings(snapshot) }
             runCatching { bubbleController.applySnapshot(snapshot) }
                 .onFailure { module.log(Log.WARN, TAG, "BUBBLE_SETTINGS_FAILED", it) }

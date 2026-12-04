@@ -113,6 +113,7 @@ internal fun FlymeFreeformNavHost(
     /** @author bomo 通知域：气泡通知（开关 / 名单 / 停留秒数 / 到点行为）。 */
     onBubbleEnabledChange: (Boolean) -> Unit,
     onBubblePackagesChange: (List<String>) -> Unit,
+    onContactBarPackagesChange: (List<String>) -> Unit,
     onBubbleTimeoutSecondsChange: (Int) -> Unit,
     onBubbleTimeoutActionChange: (Int) -> Unit,
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
@@ -139,6 +140,7 @@ internal fun FlymeFreeformNavHost(
     val navigateToHeadsUpApps: () -> Unit = { page = AppPage.HeadsUpApps }
     val navigateToDragUnlockApps: () -> Unit = { page = AppPage.DragUnlockApps }
     val navigateToBubbleApps: () -> Unit = { page = AppPage.BubbleApps }
+    val navigateToContactBarApps: () -> Unit = { page = AppPage.ContactBarApps }
     val navigateToLogCenter: () -> Unit = { page = AppPage.LogCenter }
     val navigateToNotifBox: () -> Unit = { page = AppPage.NotifBox }
     val popBackStack: () -> Unit = { page = AppPage.Settings }
@@ -213,6 +215,7 @@ internal fun FlymeFreeformNavHost(
                         onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
                                 onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
                         onNavigateToBubbleApps = navigateToBubbleApps,
+                        onNavigateToContactBarApps = navigateToContactBarApps,
                         onSuggestionEnabledChange = onSuggestionEnabledChange,
                         onSuggestionChildChange = onSuggestionChildChange,
                         onFillOuterWithRecentChange = onFillOuterWithRecentChange,
@@ -266,6 +269,14 @@ internal fun FlymeFreeformNavHost(
                     apps = apps,
                     onBack = popBackStack,
                     onBubblePackagesChange = onBubblePackagesChange,
+                )
+
+            AppPage.ContactBarApps ->
+                ContactBarAppsScreen(
+                    state = state,
+                    apps = apps,
+                    onBack = popBackStack,
+                    onContactBarPackagesChange = onContactBarPackagesChange,
                 )
         }
     }

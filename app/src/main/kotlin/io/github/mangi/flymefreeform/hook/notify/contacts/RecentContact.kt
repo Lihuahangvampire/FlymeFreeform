@@ -199,7 +199,9 @@ internal object RecentContacts {
         val timeMs = fields[0].toLongOrNull() ?: return null
         if (timeMs <= 0) return null
         val pkg = fields[1]
-        if (!wanted(pkg)) return null
+        // 这里只做结构校验：应用范围改成可配之后，内置清单之外的应用也要能读回来，
+        // 是否认识这个包由 RecentContactsStore 按配置过滤。
+        if (pkg.isEmpty() || !pkg.contains('.')) return null
         val hasUid = fields.size == FIELD_COUNT
         val uid = if (hasUid) fields[2].toIntOrNull() ?: return null else 0
         val offset = if (hasUid) 1 else 0
