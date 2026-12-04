@@ -104,3 +104,62 @@
 - 跨应用点击只能全屏；同一任务内可留在小窗。
 - 微信有时发分会话通知、有时发聚合通知，会话名靠正文正则兜底，个别文案可能抽不出来。
 - 分身气泡与主应用靠角标上的橙色描边区分。
+
+## 10. 形态跟随（P4-17 收尾，已真机验收）
+
+### 10.1 刚体锚定模型
+
+气泡条与小窗当作一个刚体：**只采一次基准，之后所有形态由同一个等比因子 s 还原**。
+
+基准 W0 在「正常小窗稳态」采样一次（`trySampleAnchor`），门禁只有两条：
+
+1. 视觉宽高都够大（`MINI_MAX_WIDTH_RATIO = 0.45`、`MINI_MAX_HEIGHT_RATIO = 0.32`），天然排除迷你窗与侧边气泡；
+2. 同一矩形连续两拍一致（`ANCHOR_STABLE_HITS = 2`，容差 `ANCHOR_STABLE_PX = 2`），排除入场 / 回弹 / 上滑收起的动画中间帧。
+
+采样时按老版本几何算出条子基准位置，存成像素偏移：
+
+```text
+dx0 = 条中心X0 − W0.centerX        barTop0 = 屏高 − 条高 − 120dp
+dy0 = barTop0 − W0.bottom
+```
+
+运行时：
+
+```text
+s           = clamp(min(R.w / W0.w, R.h / W0.h), 0.35, 1.0)
+barCenterX  = R.centerX + dx0 · s
+barTop      = R.bottom  + dy0 · s
+barScale    = s
+```
+
+`R = W0` 时公式恒等回退到老版本位置；迷你窗时气泡尺寸与相对小窗的距离按同一个 s 收缩。
+真机实测：`W0=[138,366][1302,2435] → dx0=0, dy0=45`，迷你窗 `s` 从 1.0 平滑降到 0.35，
+条子 x604→1076、y2480→802，全程贴着小窗右下角走。
+
+### 10.2 两条踩过的死路（勿重复）
+
+- **门禁里带 `scale == 首次观测值`**：首次观测常落在小窗入场动画中，基准 scale 被记成动画帧的值，
+  此后永不匹配 → 锚定静默失效，表现为「直接上滑不跟随」「重开小窗后没效果」。已删除该条件。
+- **基准分两个可变字段记（矩形 + 条子坐标）**：任一帧抖动会污染其中之一，曾算出 `y=4437`（屏高 3168）把气泡甩到屏外。
+  现在只有一个不可变 `AnchorState`。
+
+### 10.3 窗口与同步层
+
+`rootView`(FrameLayout) 只管挂窗口与整像素定位，尺寸永不改；`contentView`(LinearLayout) 管 `scale` 与亚像素 `translation`：
+
+- `pivotX = barW / 2`、`pivotY = 0` —— 布局点即缩放后的视觉顶边中点，不会多掉 `(1−s)/2 × H`；
+- `lp` 加 `FLAG_LAYOUT_IN_SCREEN` 与 `fitInsetsTypes = 0`，避免 WM 私自叠状态栏偏移；
+- 安全区：X 用 `insets.left/right + halfScaledW`，Y 用 `insets.top / 屏高 − insets.bottom − barH·s`，并对 `lo > hi` 退化做保护；
+- 采样自适应：视觉矩形还在动时 40ms 一拍（`FOLLOW_MS`），静止退回 500ms（`WATCH_MS`）。
+- 未走 SurfaceControl / WMShell Transaction：气泡是 SystemUI 进程内独立悬浮窗，拿不到小窗的 Transaction。
+
+### 10.4 侧边小气泡 / 异常退出
+
+- `windowShown = false`（最小化成侧边小气泡）→ 只 `removeView`、保留会话数据，恢复后原样聚合回来；
+- 所有碰视图的入口统一回主线程（`onMain`）：wmshell 线程回调里直接 `removeView` 会抛
+  `CalledFromWrongThreadException`，旧版据此清空了引用却留下孤儿视图 → 屏幕上多一个删不掉的气泡。
+  现在 `hideNow` 只有 `removeViewImmediate` 真的成功才清引用。
+
+### 10.5 新增日志码
+
+`CONTACT_BAR_ANCHOR_<rect>_dx<..>_dy<..>`（基准采样，一次）、`CONTACT_BAR_GEO_<rect>_s<scale>_x<x>_y<y>`（几何变化，值变了才打）。

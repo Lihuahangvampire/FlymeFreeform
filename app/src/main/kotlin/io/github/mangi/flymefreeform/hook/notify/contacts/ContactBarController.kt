@@ -20,12 +20,14 @@ import android.os.Bundle
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -39,7 +41,8 @@ internal class ContactBarController(
     private val windowManager: WindowManager? =
         runCatching { context.getSystemService(Context.WINDOW_SERVICE) as WindowManager }.getOrNull()
 
-    private var view: LinearLayout? = null
+    private var view: android.widget.FrameLayout? = null
+    private var content: LinearLayout? = null
     private var params: WindowManager.LayoutParams? = null
     private var shownForTaskId = -1
     private var shownSignature = ""
@@ -55,11 +58,22 @@ internal class ContactBarController(
     /** 正常小窗的 scale 基准：当前任务第一次见到的 scale 就是 1.0 基准。 */
     private var baselineScale = 0f
 
-    /** 条子当前缩放比（相对正常小窗），迷你窗时跟小窗等比例。 */
+    /** 条子当前缩放比；同一时刻就等于刚体模型的 s。 */
     private var barScale = 1f
 
-    /** 迷你窗的窗口矩形：条子要锚在它下面跟随；null 时退回屏幕底部居中。 */
-    private var anchorBounds: Rect? = null
+    /** 刚性锚定基准：同一 (taskId, 屏幕宽高) 下只采样一次，之后永不重采。 */
+    private var anchor: AnchorState? = null
+
+    /** 采样去抖：上一帧视觉矩形 + 连续稳定命中次数，避免把入场动画的中间帧锁成基准。 */
+    private var lastSeenRect: Rect? = null
+    private var stableHits = 0
+
+    /** 上一拍的视觉矩形：变化中就用高频采样跟手，静止后退回低频。 */
+    private var lastTickRect: Rect? = null
+
+    /** 上一轮几何日志，值没变就不重复打。 */
+    private var lastGeoText = ""
+
 
     /** 条子是否因「最小化成侧边小气泡」而隐藏：隐藏不清除，恢复即回来。 */
     private var sideHidden = false
@@ -96,7 +110,20 @@ internal class ContactBarController(
      * 用户明确要求：非小窗（全屏、桌面）一律不触发；小窗消失了条子跟着消失。
      * 判据用这次回调给的矩形 —— 满屏就不是小窗。
      */
-    fun onTask(taskId: Int, pkg: String, bounds: Rect) {
+    /** 所有碰视图的入口都强制回到主线程：wmshell 钩子在 wmshell.main 线程回调，直接 removeView 会炸。 */
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            handler.post(block)
+        }
+    }
+
+    fun onTask(taskId: Int, pkg: String, bounds: Rect) = onMain {
+        handleTask(taskId, pkg, bounds)
+    }
+
+    private fun handleTask(taskId: Int, pkg: String, bounds: Rect) {
         lastTaskId = taskId
         lastPackage = pkg
         lastBounds = Rect(bounds)
@@ -107,7 +134,10 @@ internal class ContactBarController(
                 RecentContactsStore.instance?.beginSession()
                 baselineScale = 0f
                 barScale = 1f
-                anchorBounds = null
+                anchor = null
+                stableHits = 0
+                lastSeenRect = null
+                lastTickRect = null
                 sideHidden = false
             }
             floatingTaskId = taskId
@@ -131,10 +161,14 @@ internal class ContactBarController(
     /**
      * 小窗被「最小化」成侧边小气泡 / 从小气泡恢复。
      *
-     * 平台侧没有回调，这个信号由 [ZoomBubbleHook] 从 SystemUI 自己的悬浮窗标题里拿到。
+     * 平台侧没有回调，这个信号由看门狗轮询客户端 OplusZoomWindowManager 的 windowShown 拿到。
      * 气泡出现就收起（不清会话），气泡消失就按当前会话重新聚合。
      */
-    fun onZoomBubble(taskId: Int, shown: Boolean) {
+    fun onZoomBubble(taskId: Int, shown: Boolean) = onMain {
+        handleZoomBubble(taskId, shown)
+    }
+
+    private fun handleZoomBubble(taskId: Int, shown: Boolean) {
         if (taskId != floatingTaskId) return
         if (shown) {
             sideHidden = true
@@ -145,11 +179,19 @@ internal class ContactBarController(
         showAggregated()
     }
 
-    fun onTaskGone(taskId: Int) {
+    fun onTaskGone(taskId: Int) = onMain {
+        handleTaskGone(taskId)
+    }
+
+    private fun handleTaskGone(taskId: Int) {
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
             taskIsMini = false
             baselineScale = 0f
+            anchor = null
+            stableHits = 0
+            lastSeenRect = null
+            lastTickRect = null
             stopWatch()
             RecentContactsStore.instance?.endSession()
             runCatching { RecentContactsStore.instance?.clearAll() }
@@ -160,10 +202,15 @@ internal class ContactBarController(
     /**
      * 数据层变了（新通知、点掉一个会话）：按跨应用聚合结果重画。
      */
-    fun refresh() = showAggregated()
+    fun refresh() = onMain { showAggregated() }
 
     /** 把 QQ/微信/TIM 里「点得动」的最近会话合成一排（前提：有聊天小窗在前台）。 */
     fun showAggregated() {
+        // 入口可能来自模块加载线程或 wmshell 线程：统一回主线程，避免视图操作跨线程。
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler.post { showAggregated() }
+            return
+        }
         if (floatingTaskId < 0) return
         // 侧边小气泡期间：只隐藏不清除，这时不许把条子又画出来。
         val client = MiniTaskProbe.clientState()
@@ -184,12 +231,8 @@ internal class ContactBarController(
             hide()
             return
         }
-        val store = RecentContactsStore.instance ?: run {
-            log(Log.INFO, "CONTACT_BAR_AGGTRY_no_store", null)
-            return
-        }
+        val store = RecentContactsStore.instance ?: return
         val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
-        log(Log.INFO, "CONTACT_BAR_AGGTRY_n" + list.size + "_t" + floatingTaskId + "_side" + sideHidden, null)
         if (list.isEmpty()) {
             hide()
             return
@@ -213,9 +256,13 @@ internal class ContactBarController(
 
     private fun hideNow() {
         val current = view ?: return
-        runCatching { windowManager?.removeViewImmediate(current) }
+        // 移除失败（如线程不对）时保留引用，绝不能把视图孤儿留在屏幕上；下轮还能再试。
+        val removed = runCatching { windowManager?.removeViewImmediate(current) }
             .onFailure { log(Log.WARN, "CONTACT_BAR_REMOVE_FAILED", it) }
+            .isSuccess
+        if (!removed) return
         view = null
+        content = null
         params = null
         shownForTaskId = -1
         shownSignature = ""
@@ -351,56 +398,220 @@ internal class ContactBarController(
             }
             return true
         }
-        if (baselineScale <= 0f) baselineScale = state.scale
-        val newScale = (state.scale / baselineScale).coerceIn(MIN_BAR_SCALE, MAX_BAR_SCALE)
-        val anchor = MiniTaskProbe.zoomBounds(floatingTaskId)
-        val scaleChanged = kotlin.math.abs(newScale - barScale) > SCALE_EPSILON
-        val anchorChanged = anchor != anchorBounds
         sideHidden = false
-        barScale = newScale
-        anchorBounds = anchor
-        val current = view
-        val layoutParams = params
-        if (current != null && layoutParams != null && (scaleChanged || anchorChanged)) {
-            applyGeometry(current, layoutParams)
+        if (baselineScale <= 0f) baselineScale = state.scale
+        val current = view ?: return false
+        val layoutParams = params ?: return false
+        val before = layoutParams.x to layoutParams.y
+        val beforeScale = barScale
+        applyGeometry(current, layoutParams)
+        val changed = kotlin.math.abs(barScale - beforeScale) > SCALE_EPSILON ||
+            layoutParams.x != before.first || layoutParams.y != before.second
+        if (changed) {
             runCatching { windowManager?.updateViewLayout(current, layoutParams) }
                 .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
         }
-        return scaleChanged || anchorChanged
+        return changed
     }
 
     /**
-     * 把缩放和锚点落到窗口上：窗口本身保持正常尺寸，只对内容做 scale，
-     * 窗口位置按缩放后的实际占位计算，锚在迷你窗下方（放不下就翻到上方）。
+     * 刚体几何：基准 W0 只采一次，之后所有形态都由同一个等比因子 s 还原。
+     *
+     * 正常小窗（R = W0）时公式恒等于老版本位置；迷你窗时气泡尺寸与相对小窗的距离
+     * 严格按同一个 s 收缩，实现「气泡跟小窗锚成一个整体」。
      */
     private fun applyGeometry(current: View, layoutParams: WindowManager.LayoutParams): Pair<Int, Int> {
-        val scaledW = (layoutParams.width * barScale).toInt().coerceAtLeast(1)
-        val scaledH = (layoutParams.height * barScale).toInt().coerceAtLeast(1)
-        current.pivotX = 0f
-        current.pivotY = 0f
-        current.scaleX = barScale
-        current.scaleY = barScale
-        val anchor = anchorBounds
-        val centerX: Int
-        val y: Int
-        if (anchor != null && !anchor.isEmpty) {
-            centerX = anchor.centerX()
-            val below = anchor.bottom + dp(BOTTOM_GAP_DP)
-            y = if (below + scaledH <= screenHeight()) {
-                below
-            } else {
-                (anchor.top - dp(BOTTOM_GAP_DP) - scaledH).coerceAtLeast(0)
+        val displayW = screenWidth()
+        val displayH = screenHeight()
+        // 屏幕尺寸变了（旋转/折叠屏）→ 基准全部过期，清掉重新锚定。
+        anchor?.let {
+            if (it.taskId != floatingTaskId || it.displayW != displayW || it.displayH != displayH) {
+                anchor = null
+                stableHits = 0
+                lastSeenRect = null
             }
-        } else {
-            centerX = screenWidth() / 2
-            y = screenHeight() - scaledH - dp(BOTTOM_MARGIN_DP)
+        }
+        val barW = layoutParams.width.toFloat()
+        val barH = layoutParams.height.toFloat()
+        val rect = MiniTaskProbe.clientState()?.zoomRect
+        val a = anchor ?: run {
+            // 基准还没稳：先按老版本几何摆着，绝不用半截数据算。
+            if (rect != null && trySampleAnchor(RectF(rect), displayW, displayH, barW, barH)) {
+                anchor
+            } else {
+                null
+            }
+        }
+        if (a == null || rect == null || rect.isEmpty) {
+            return applyLegacyGeometry(layoutParams, displayW, displayH, barW, barH)
+        }
+        val t = computeBubbleTransform(RectF(rect), a, barW, barH, safeInsets(), displayW, displayH)
+        applyTransform(t, barW)
+        layoutParams.x = t.left
+        layoutParams.y = t.top
+        // 值变了才打一行：排查「到底跟没跟、跟到哪」用。
+        val geo = rect.toShortString() + "_s" + t.scale + "_x" + t.left + "_y" + t.top
+        if (geo != lastGeoText) {
+            lastGeoText = geo
+            log(Log.INFO, "CONTACT_BAR_GEO_$geo", null)
+        }
+        return t.left to t.top
+    }
+
+    /**
+     * 把变换落到视图：整数像素交给窗口，小数残差交给 translation，消除 1px 抖动。
+     *
+     * 缩放只动 content 层（root 尺寸永不变），pivot 锁在顶边中点：
+     * 这样 lp 的 (x, y) 与缩放后的视觉顶边中点严格重合，不会多掉 `(1-s)/2×H`。
+     */
+    private fun applyTransform(t: BarTransform, barW: Float) {
+        val target = content
+        barScale = t.scale
+        if (target == null) return
+        target.pivotX = barW / 2f
+        target.pivotY = 0f
+        if (kotlin.math.abs(target.scaleX - t.scale) > SCALE_EPSILON) {
+            target.scaleX = t.scale
+            target.scaleY = t.scale
+        }
+        // lp 只能取整，剩下的 0.x 像素用 translation 补，快速拖动时不会一格一格跳。
+        target.translationX = t.subX
+        target.translationY = t.subY
+    }
+
+    /** 老版本几何：屏幕横向居中、距底 120dp，气泡分布完全不变。 */
+    private fun applyLegacyGeometry(
+        layoutParams: WindowManager.LayoutParams,
+        displayW: Int,
+        displayH: Int,
+        barW: Float,
+        barH: Float,
+    ): Pair<Int, Int> {
+        barScale = 1f
+        content?.let {
+            it.pivotX = barW / 2f
+            it.pivotY = 0f
+            it.scaleX = 1f
+            it.scaleY = 1f
+            it.translationX = 0f
+            it.translationY = 0f
         }
         val minX = dp(SCREEN_INSET_DP)
-        val x = (centerX - scaledW / 2)
-            .coerceIn(minX, (screenWidth() - scaledW - minX).coerceAtLeast(minX))
+        val x = ((displayW - barW) / 2f).toInt()
+            .coerceIn(minX, (displayW - barW.toInt() - minX).coerceAtLeast(minX))
+        val y = displayH - barH.toInt() - dp(BOTTOM_MARGIN_DP)
         layoutParams.x = x
         layoutParams.y = y
         return x to y
+    }
+
+    /**
+     * 试采基准 W0（正常小窗稳态视觉矩形）。
+     *
+     * 门禁只有两条：矩形必须是「正常小窗」尺寸（宽高双阈值，天然排除迷你窗/侧边气泡），
+     * 且同一矩形连续两拍一致（排除入场/回弹/上滑收起的动画中间帧）。
+     *
+     * 早期版本还要求 `scale == 首次观测值`，这是错的：首次观测往往落在小窗入场动画里，
+     * 基准 scale 就被记成动画帧的值，此后永远匹配不上，锚定永久失效——「直接上滑不跟随」
+     * 和「重开小窗后失效」都是这个原因。
+     */
+    private fun trySampleAnchor(
+        rect: RectF,
+        displayW: Int,
+        displayH: Int,
+        barW: Float,
+        barH: Float,
+    ): Boolean {
+        val state = MiniTaskProbe.clientState() ?: return false
+        if (!state.shown) return false
+        if (rect.width() < displayW * MINI_MAX_WIDTH_RATIO) return false
+        if (rect.height() < displayH * MINI_MAX_HEIGHT_RATIO) return false
+        val prev = lastSeenRect
+        val same = prev != null &&
+            kotlin.math.abs(prev.left - rect.left) <= ANCHOR_STABLE_PX &&
+            kotlin.math.abs(prev.top - rect.top) <= ANCHOR_STABLE_PX &&
+            kotlin.math.abs(prev.right - rect.right) <= ANCHOR_STABLE_PX &&
+            kotlin.math.abs(prev.bottom - rect.bottom) <= ANCHOR_STABLE_PX
+        stableHits = if (same) stableHits + 1 else 1
+        lastSeenRect = Rect(
+            rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt(),
+        )
+        if (stableHits < ANCHOR_STABLE_HITS) return false
+        // 基准条子位置 = 老版本几何（屏幕横向居中、距底 120dp）。
+        val barTop = displayH - barH - dp(BOTTOM_MARGIN_DP)
+        val barCx = displayW / 2f
+        anchor = AnchorState(
+            taskId = floatingTaskId,
+            displayW = displayW,
+            displayH = displayH,
+            w0 = RectF(rect),
+            dx0 = barCx - rect.centerX(),
+            dy0 = barTop - rect.bottom,
+        )
+        log(Log.INFO, "CONTACT_BAR_ANCHOR_" + rect.toShortString() + "_dx" + anchor!!.dx0 + "_dy" + anchor!!.dy0, null)
+        return true
+    }
+
+    /** 屏幕安全区：状态栏/挖孔在上、手势条在下，避免气泡压进系统栏点不到。 */
+    private fun safeInsets(): SafeInsets =
+        runCatching {
+            val metrics = windowManager?.currentWindowMetrics ?: return SafeInsets()
+            val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+            )
+            SafeInsets(
+                left = insets.left.coerceIn(0, MAX_INSET_PX),
+                top = insets.top.coerceIn(0, MAX_INSET_PX),
+                right = insets.right.coerceIn(0, MAX_INSET_PX),
+                bottom = insets.bottom.coerceIn(0, MAX_INSET_PX),
+            )
+        }.getOrDefault(SafeInsets())
+
+    /**
+     * 刚体变换：位置与尺寸共用同一个 s，四向安全区兜底。
+     *
+     * `left` 用未缩放的 barW 折半，是因为 pivotX = barW/2；屏幕防裁剪判断用缩放后的半宽。
+     */
+    private fun computeBubbleTransform(
+        r: RectF,
+        anchor: AnchorState,
+        barW: Float,
+        barH: Float,
+        insets: SafeInsets,
+        displayW: Int,
+        displayH: Int,
+    ): BarTransform {
+        if (anchor.w0.width() <= 0f || anchor.w0.height() <= 0f) {
+            return BarTransform(
+                left = ((displayW - barW) / 2f).toInt(),
+                top = (displayH - barH - dp(BOTTOM_MARGIN_DP)).toInt(),
+                scale = 1f,
+                subX = 0f,
+                subY = 0f,
+            )
+        }
+        val sx = r.width() / anchor.w0.width()
+        val sy = r.height() / anchor.w0.height()
+        val s = minOf(sx, sy).coerceIn(MIN_BAR_SCALE, 1f)
+        val rawCenterX = r.centerX() + anchor.dx0 * s
+        val rawTop = r.bottom + anchor.dy0 * s
+        val halfScaledW = barW * s * 0.5f
+        val loX = insets.left + halfScaledW
+        val hiX = (displayW - insets.right - halfScaledW).coerceAtLeast(loX)
+        val centerX = rawCenterX.coerceIn(loX, hiX)
+        val loY = insets.top.toFloat()
+        val hiY = (displayH - insets.bottom - barH * s).coerceAtLeast(loY)
+        val top = rawTop.coerceIn(loY, hiY)
+        val leftF = centerX - barW * 0.5f
+        val winX = kotlin.math.floor(leftF).toInt()
+        val winY = kotlin.math.floor(top).toInt()
+        return BarTransform(
+            left = winX,
+            top = winY,
+            scale = s,
+            subX = leftF - winX,
+            subY = top - winY,
+        )
     }
 
     /** 迷你窗：矩形小到摆不下，或者被系统最小化成了边缘小气泡。 */
@@ -442,7 +653,18 @@ internal class ContactBarController(
                     showAggregated()
                 }
             }
-            handler.postDelayed(this, WATCH_MS)
+            // 跟手：视觉矩形还在变就高频采样（约一拍一帧），静止后退回低频，省电也不抖。
+            val now = MiniTaskProbe.clientState()?.zoomRect
+            val prev = lastTickRect
+            val moving = now != null && (
+                prev == null ||
+                    kotlin.math.abs(prev.left - now.left) > ANCHOR_STABLE_PX ||
+                    kotlin.math.abs(prev.top - now.top) > ANCHOR_STABLE_PX ||
+                    kotlin.math.abs(prev.right - now.right) > ANCHOR_STABLE_PX ||
+                    kotlin.math.abs(prev.bottom - now.bottom) > ANCHOR_STABLE_PX
+                )
+            lastTickRect = now?.let { Rect(it) }
+            handler.postDelayed(this, if (moving) FOLLOW_MS else WATCH_MS)
         }
     }
 
@@ -528,6 +750,23 @@ internal class ContactBarController(
             }
             container.addView(row)
         }
+        // 坐标层与缩放层分开：root 只管挂窗口和整像素定位（尺寸永不改），
+        // content 只管缩放与亚像素微调。直接对窗口根 View 做 scale 在部分版本会被窗口裁剪截断。
+        container.clipChildren = false
+        container.clipToPadding = false
+        container.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            v.pivotX = v.width * 0.5f
+            v.pivotY = 0f
+        }
+        val root = android.widget.FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(
+                container,
+                android.widget.FrameLayout.LayoutParams(width, height),
+            )
+        }
         // ColorOS 的柔性窗在 APPLICATION_OVERLAY 之上（看得见、点不着），所以按层从高到低试：
         // 状态栏子面板 → 导航栏面板 → 普通应用悬浮窗（兜底）。
         var added = false
@@ -539,18 +778,22 @@ internal class ContactBarController(
                     type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                         WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     android.graphics.PixelFormat.TRANSLUCENT,
                 ).apply {
                     gravity = Gravity.TOP or Gravity.START
                     title = "FlymeFreeformContactBar"
+                    // 关掉系统栏自动避让：否则 WM 会把 y 偷偷顶到状态栏以下，坐标就不再是屏幕坐标。
+                    fitInsetsTypes = 0
                 }
             val ok =
-                runCatching { manager.addView(container, layoutParams) }
+                runCatching { manager.addView(root, layoutParams) }
                     .onFailure { log(Log.WARN, "CONTACT_BAR_ADD_FAILED_t" + type, it) }
                     .isSuccess
             if (ok) {
-                view = container
+                view = root
+                content = container
                 params = layoutParams
                 shownForTaskId = taskId
                 shownSignature = RecentContacts.signature(list)
@@ -561,6 +804,7 @@ internal class ContactBarController(
         }
         if (!added) {
             view = null
+            content = null
             params = null
         }
     }
@@ -908,10 +1152,21 @@ internal class ContactBarController(
         /** 形态看门狗的间隔：最小化/恢复/缩放都靠它发现，500ms 跟手一点。 */
         const val WATCH_MS = 500L
 
-        /** 条子缩放钳制：再小头像就点不中了，再大没意义。 */
+        /** 条子缩放钳制：再小头像就点不中了；上限锁 1.0，拉大时尺寸与间距一起锁死。 */
         const val MIN_BAR_SCALE = 0.35f
-        const val MAX_BAR_SCALE = 1.2f
         const val SCALE_EPSILON = 0.01f
+
+        /** 跟手采样间隔：视觉矩形还在变化时用这个（≈一拍一帧）。 */
+        const val FOLLOW_MS = 40L
+
+        /** 判定「矩形没动」的像素容差，同时用于基准采样去抖。 */
+        const val ANCHOR_STABLE_PX = 2f
+
+        /** 同一矩形连续命中这么多拍才认定基准稳定（避开入场/回弹动画的中间帧）。 */
+        const val ANCHOR_STABLE_HITS = 2
+
+        /** 系统栏 Insets 的合理上限（px），用于挡掉异常值把气泡顶飞。 */
+        const val MAX_INSET_PX = 200
 
         /** 点完头像等目标页面起来再重算。 */
         const val OPEN_SETTLE_MS = 600L
@@ -940,4 +1195,36 @@ internal data class BarConfig(
     val autoHideMs: Long,
     /** 每行最多几个气泡；超出的折到第二行（最多两行）。 */
     val maxBubbles: Int = 5,
+)
+
+/**
+ * 刚性锚定基准：只在正常小窗稳态采样一次。
+ *
+ * `dx0 / dy0` 是条子在基准态相对小窗的像素偏移，运行时统一乘缩放比 s 还原，
+ * 保证「气泡与小窗是一个刚体」。
+ */
+internal data class AnchorState(
+    val taskId: Int,
+    val displayW: Int,
+    val displayH: Int,
+    val w0: RectF,
+    val dx0: Float,
+    val dy0: Float,
+)
+
+/** 气泡的最终落位：left/top 是整数像素，subX/subY 是补足亚像素的 translation。 */
+internal data class BarTransform(
+    val left: Int,
+    val top: Int,
+    val scale: Float,
+    val subX: Float = 0f,
+    val subY: Float = 0f,
+)
+
+/** 屏幕安全区（px）。 */
+internal data class SafeInsets(
+    val left: Int = 0,
+    val top: Int = 0,
+    val right: Int = 0,
+    val bottom: Int = 0,
 )

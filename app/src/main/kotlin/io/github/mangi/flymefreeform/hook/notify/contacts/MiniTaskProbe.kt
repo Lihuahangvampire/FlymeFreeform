@@ -24,14 +24,14 @@ internal object MiniTaskProbe {
     private var zoomState: Method? = null
     private var clientManager: Any? = null
     private var clientZoom: Method? = null
-    private var clientBounds: Method? = null
 
-    /** 客户端 zoom 状态快照：windowShown=false 就是侧边小气泡，scale 是当前缩放比。 */
+    /** 客户端 zoom 状态快照：windowShown=false 就是侧边小气泡，zoomRect 是真实视觉矩形。 */
     data class ZoomClientState(
         val shown: Boolean,
         val scale: Float,
         val windowType: Int,
         val side: Int,
+        val zoomRect: Rect?,
     )
 
     /** 返回一行状态，装不上时带上失败原因，方便在日志里定位。 */
@@ -76,13 +76,6 @@ internal object MiniTaskProbe {
             val client = classLoader.loadClass("com.oplus.zoomwindow.OplusZoomWindowManager")
             clientManager = client.getMethod("getInstance").invoke(null)
             clientZoom = client.getMethod("getCurrentZoomWindowState")
-            clientBounds = runCatching {
-                client.getMethod(
-                    "getZoomBoundsByTaskId",
-                    Int::class.javaPrimitiveType,
-                    Int::class.javaPrimitiveType,
-                )
-            }.getOrNull()
         }
         if (oplus == null) {
             // 退路：旧版的 FlexibleWindowManager 单例（只能回答「最小化的是谁」）。
@@ -134,7 +127,8 @@ internal object MiniTaskProbe {
         val cls = info.javaClass
         fun field(name: String): Any? = runCatching { cls.getField(name).get(info) }.getOrNull()
         return "pkg" + field("cpnName") + "_t" + field("windowType") + "_s" + field("windowShown") +
-            "_sc" + field("scale") + "_side" + field("sideOfFloatHandle")
+            "_sc" + field("scale") + "_side" + field("sideOfFloatHandle") +
+            "_rect" + (field("zoomRect") as? Rect)?.toShortString()
     }
 
     /** 直接问客户端单例要结构化状态；拿不到（类没加载/反射失败）返回 null。 */
@@ -149,14 +143,8 @@ internal object MiniTaskProbe {
             scale = field("scale") as? Float ?: 1f,
             windowType = field("windowType") as? Int ?: 0,
             side = field("sideOfFloatHandle") as? Int ?: 0,
+            zoomRect = field("zoomRect") as? Rect,
         )
-    }
-
-    /** 这个 zoom 任务当前的窗口矩形；参数含义按 (taskId, userId=0) 试，拿不到返回 null。 */
-    fun zoomBounds(taskId: Int): Rect? {
-        val manager = clientManager ?: return null
-        val method = clientBounds ?: return null
-        return runCatching { method.invoke(manager, taskId, 0) as? Rect }.getOrNull()
     }
 
     /** 系统自己记的「最小化信息」Bundle，排查用。 */
