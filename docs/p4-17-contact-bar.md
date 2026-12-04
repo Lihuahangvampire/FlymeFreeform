@@ -1,0 +1,101 @@
+# p4.17 小窗联系人条
+
+聊天类应用处于**小窗形态**时，在屏幕下方浮出一排「跨应用聚合的会话气泡」，点一个直接进对应会话。
+气泡的会话来源、数量、外观、点击打开方式都可调。只做 ColorOS 17。
+
+## 1. 它长什么样、什么时候出现
+
+- **出现条件**：`RecentContacts.wanted(pkg)` 且任务矩形不是全屏（`isFullscreen`，留 2% 容差）；
+  锁屏时不显示（系统自带锁屏概览，条子压上去既没用又难看）。
+- **收起条件**：退出小窗形态、任务消失、上滑收缩成**迷你窗**（宽 < 屏幕 45% 或高 < 32%，
+  `MINI_MAX_WIDTH_RATIO` / `MINI_MAX_HEIGHT_RATIO`），或点掉的会话把列表清空。
+- **位置**：横向屏幕居中，纵向离屏幕底 120dp（`BOTTOM_MARGIN_DP`），不贴小窗下沿 ——
+  QQ 小窗本身就在底部，贴窗会掉出屏幕。
+- **外观**：默认圆形头像、无胶囊底，只有头像 + 右下角应用角标；形状/圆角可配。
+
+## 2. 生命周期：一轮 = 一次小窗
+
+`RecentContactsStore.beginSession()` 在小窗**刚出现**时把 `sessionStartMs = now - 120s`
+（把「刚发完消息就开小窗」这种也带上），`endSession()` 在小窗关闭/变全屏时置 0 并 `clearAll()`。
+
+期间：同一个人（同包 + 同 uid + 同会话名）合并成一条保留最新；不同联系人**并存**。
+不再用固定时间窗，也不会因为「第二条消息来了」把已有气泡冲掉。
+
+## 3. 数据层
+
+- `RecentContact`：`timeMs / pkg / uid / user / chat / name / text / uri`。
+- `key = "pkg#uid|user|chat"`：**uid 用来区分应用分身**（主应用和分身包名相同）。
+- `RecentContacts`（纯策略，可单测）：
+  - `CHAT_PACKAGES`：内置聊天应用清单（QQ/微信/TIM/企微/钉钉/飞书/陌陌/微博 + Telegram/WhatsApp/LINE/…）；
+  - `normalizeChat()`：去掉尾部「(2条新消息)」「（12）」这类未读数后缀；
+  - `chatUriOf()`：只放行像会话的 uri，朋友圈/小程序/网页一律当「打不开会话」；
+  - `record()` / `signature()` / `avatarName()` / `encode()` / `decode()`。
+- 落盘：`filesDir/recent_contacts_v1.txt`，一条一行、`\u0001` 分隔、8 段（第 3 段是 uid）；
+  老版本 7 段的文件仍能读（uid 补 0）。头像落 `filesDir/contact_avatars/avatar_<hash>.png`。
+
+## 4. 采集
+
+挂在 SystemUI 通知监听的分发点（`NotifyTickerInstaller` 的 `onNotificationPosted`）：
+
+- 会话名：`conversationTitle` 优先 → 标题（不是应用名时）→ 正文正则（`X发来3条消息` / `X：`）；
+- 标题就是应用名（微信聚合通知恒为「微信」）时，用正文解析出来的发送者；
+  但**只要同应用已有具体会话，就不再挂「应用图标」兜底气泡**；
+- 头像只认 `getLargeIcon()`：没有就不存，UI 走「会话名首字 + 纯色圆底」，
+  避免把微信 logo 当成联系人头像；
+- 应用范围：`contactBarPackages` 为空时用内置清单，配了就以配置为准（`applyPackages()`）。
+
+## 5. 点击：直达会话（当前为全屏）
+
+`openTarget(contact)` 取那条通知的 `contentIntent`（内存缓存 → 回查活跃通知，按包名 + uid + 会话名匹配）。
+
+**踩过的坑（勿重走）**：
+
+1. `PendingIntent.send()` 会在 **post 后 30 秒**后被 BAL 硬化拦掉，`send()` 不抛异常、logcat 打
+   `Background activity launch blocked!` / `Abort background activity starts from <uid>`。
+   真机现象就是「刚来的消息能跳、放一会儿的消息点了没反应」。
+   **解法**：`send()` 带上 `ActivityOptions.setPendingIntentBackgroundActivityStartMode(ALLOWED)`；
+   兜底方案是用 AMS `getIntentForIntentSender` 取出原始 Intent 自己 `startActivity`（当前未触发）。
+2. 「先 launch 拉成小窗、再 send 会话 intent」：微信必弹分身选择器，QQ 先停主页，已回退。
+3. 通知里的「浮窗回复」action 由 SystemUI 自己消费，外部 `send()` 毫无反应。
+4. `ActivityTaskManager.getTasks` 在 C17 恒返回空列表；`ApiManager.getRunningTasks(1)` 在锁屏/下拉时
+   拿到的是 SystemUI 自己。
+
+跨应用把会话开成**小窗**目前判定平台不可达，接受「直达会话但全屏」。
+
+## 6. 配置
+
+`/data/user_de/0/com.android.systemui/files/contact_bar_config.txt`，一行一个 `key=value`，
+读失败逐键回退默认值，写坏只会退化、不会崩 SystemUI：
+
+| key | 默认 | 说明 |
+| --- | --- | --- |
+| `shape` | `circle` | `circle` / `rounded` / `original` |
+| `corner` | `8` | `rounded` 的圆角 dp |
+| `open` | `window` | `window` / `full` |
+| `keep` | `1` | 点开后气泡是否保留 |
+| `autohide` | `0` | 毫秒，0 = 常驻 |
+| `max` | `5` | 每行几个气泡（1..5），超出折第二行，最多两行 |
+
+应用范围走设置页（通知域 →「小窗联系人条 · 识别哪些应用」），落 `contact_bar_packages_v1`，
+空 = 内置聊天应用清单；候选列表里内置清单的应用排在前面并带「推荐」。
+
+## 7. 宿主与窗口
+
+- `ContactBarHook`：主线程每秒重试加载 `com.oplus.flexibletask.FlexibleController`（30 次上限），
+  挂 `onTaskAppeared / onTaskInfoChanged / onTaskVanished`；
+- 窗口类型依次试 `2041`(STATUS_BAR_SUB_PANEL) → `2024` → `2038`，**2041 成功**；
+  `TYPE_APPLICATION_OVERLAY` 的 `mBaseLayer=111000` 压不住 ColorOS 柔性窗；
+- 点击统一由外层 cell 接收（头像不 clickable），避免角标区域点击落空。
+
+## 8. 日志码（排查用）
+
+`CONTACT_BAR_STORE_INSTALLED_n` / `_ALLOWED_n`、`_SEEN_*`、`_TARGET_ok|none`、`_URI_ok|none`、
+`_GENERIC_*`、`_AGG_n_<会话名>`、`_SHOWN_..._cnt<条目>_w<宽>`、`_TOUCH_x_y_w`、
+`_CELL_CLICK_<pkg>#<uid>_<会话>`、`_PI_SEND_ok|FAILED`、`_PI_INTENT_none`、`_SELF_START_ok|FAILED`、
+`_OPEN_pi|app_*`、`_OPEN_NO_TARGET_*`、`_HIDE_mini|timeout`、`_TYPE_*`、`_ADD_FAILED_t*`。
+
+## 9. 已知限制
+
+- 跨应用点击只能全屏；同一任务内可留在小窗。
+- 微信有时发分会话通知、有时发聚合通知，会话名靠正文正则兜底，个别文案可能抽不出来。
+- 分身气泡与主应用靠角标上的橙色描边区分。

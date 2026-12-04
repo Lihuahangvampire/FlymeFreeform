@@ -2,6 +2,25 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0-p4.17
+
+**小窗联系人条：聊天应用开小窗时浮出一排跨应用会话气泡，点一个直达那个会话**（`docs/p4-17-contact-bar.md`）
+
+- 数据层 `hook/notify/contacts/`：`RecentContact`（`pkg#uid|user|chat`，uid 区分应用分身）、
+  `RecentContacts` 纯策略（内置聊天应用清单、未读后缀归一化、会话 uri 判定、编码解码）、
+  `RecentContactsStore`（挂 SystemUI 通知监听、落盘 `recent_contacts_v1.txt` + 头像目录）。
+- 宿主 `ContactBarHook` 挂 `com.oplus.flexibletask.FlexibleController` 的任务回调；窗口用
+  `STATUS_BAR_SUB_PANEL(2041)` 才能压住 ColorOS 柔性窗。
+- 生命周期随小窗「一轮」：小窗出现即开轮（带打开前 120 秒的消息），关闭/全屏/变迷你窗即清空；
+  同一个人合并、不同联系人并存。
+- 点击直达会话：修掉 Android 17 BAL 硬化导致的「旧通知点了没反应」
+  （`send()` 带 `setPendingIntentBackgroundActivityStartMode(ALLOWED)`，兜底走 AMS 取原始 Intent）。
+- 外观：圆/圆角/原图三种形状、圆角可配、无胶囊底、右下角应用角标、分身角标加橙色描边；
+  数量可配（`max`，默认 5，超出折第二行，最多两行）。
+- 应用范围可在设置页（通知域 →「小窗联系人条 · 识别哪些应用」）自定义，内置聊天应用置顶并带「推荐」，
+  留空 = 用内置清单。
+- 单测 283 例 0 失败；行数门禁 168 文件、gate=0。
+- 真机（PKJ110 / C17）：四个气泡点击全部 `PI_SEND_ok` 并跳到对应会话；`pkg#uid` 日志可区分分身。
 ## 0.3.0-p4.16
 
 **锁屏数字键盘滑动输入：按住不松，滑过别的数字继续输入**（`docs/p4h-keyguard-slide.md`）
