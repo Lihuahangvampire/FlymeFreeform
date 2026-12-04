@@ -131,7 +131,13 @@ internal class ContactBarController(
     /** 把 QQ/微信/TIM 里「点得动」的最近会话合成一排（前提：有聊天小窗在前台）。 */
     fun showAggregated() {
         if (floatingTaskId < 0) return
-        if (taskIsMini) return
+        if (isMiniNow()) {
+            if (view != null) {
+                hideNow()
+                log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
+            }
+            return
+        }
         // 锁屏上系统自带概览，条子浮在上面既没用也难看，直接不显示。
         if (isKeyguardLocked()) {
             hide()
@@ -273,6 +279,15 @@ internal class ContactBarController(
     private val recheck = object : Runnable {
         override fun run() {
             if (view == null) return
+            // 系统「最小化」不发回调、矩形也不变，只能自己问；问到了就收起来，别再刷日志。
+            if (isMiniNow()) {
+                if (!taskIsMini) {
+                    taskIsMini = true
+                    hideNow()
+                    log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
+                }
+                return
+            }
             val store = RecentContactsStore.instance
             if (store != null) {
                 val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
@@ -288,6 +303,12 @@ internal class ContactBarController(
             handler.postDelayed(this, RECHECK_MS)
         }
     }
+
+    /** 迷你窗：矩形小到摆不下，或者被系统最小化成了边缘小气泡。 */
+    private fun isMiniNow(): Boolean =
+        taskIsMini ||
+            (lastBounds?.let { isMiniWindow(it) } == true) ||
+            MiniTaskProbe.isMinimized(floatingTaskId)
 
     private fun shownTaskId(): Int = shownForTaskId
 
