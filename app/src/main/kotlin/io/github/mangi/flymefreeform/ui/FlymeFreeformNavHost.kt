@@ -15,7 +15,10 @@ import androidx.compose.ui.Modifier
 import io.github.mangi.flymefreeform.ui.nav.AppPage
 import io.github.mangi.flymefreeform.ui.coui.CouiOverlayController
 import io.github.mangi.flymefreeform.ui.coui.CouiOverlayHost
+import io.github.mangi.flymefreeform.ui.coui.LocalCouiBackdrop
 import io.github.mangi.flymefreeform.ui.coui.LocalCouiOverlay
+import io.github.mangi.flymefreeform.ui.coui.couiBackdropSource
+import io.github.mangi.flymefreeform.ui.coui.rememberCouiBackdrop
 import io.github.mangi.flymefreeform.ui.nav.PageStackHost
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
@@ -157,8 +160,11 @@ internal fun FlymeFreeformNavHost(
 
     // @author bomo 说明气泡与下拉菜单统一画在页面根部（见 CouiOverlay.kt）。
     val overlay = remember { CouiOverlayController() }
-    CompositionLocalProvider(LocalCouiOverlay provides overlay) {
+    // @author bomo 页面内容额外录一份给浮层的玻璃材质做模糊源（见 CouiGlass.kt）。
+    val backdrop = rememberCouiBackdrop()
+    CompositionLocalProvider(LocalCouiOverlay provides overlay, LocalCouiBackdrop provides backdrop) {
         Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().couiBackdropSource(backdrop)) {
     PageStackHost(current = page, onBack = popBackStack) { current ->
         when (current) {
             AppPage.Settings ->
@@ -299,7 +305,9 @@ internal fun FlymeFreeformNavHost(
                 )
         }
     }
-        CouiOverlayHost(overlay)
+        }
+            // 浮层必须是模糊源的兄弟节点：放进模糊源里会录到自己，渲染树自引用直接崩。
+            CouiOverlayHost(overlay)
         }
     }
 }

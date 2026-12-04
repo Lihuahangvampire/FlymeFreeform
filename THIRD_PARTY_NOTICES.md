@@ -11,7 +11,7 @@
 | Hexue3/oupao-window | 4.5.3x (`70b04f8`) | GPL-3.0 | 仅作行为参考（反编译产物，不复制代码）；差异功能按本架构重写，见 `docs/refactor-integration-plan.md`。 |
 | suqi8/coui | 2.1.0 | Apache-2.0 | Maven 依赖：`coui-ui` / `coui-preference` / `coui-icons` / `coui-blur` / `coui-navigation3-ui`。 |
 | Compose-Miuix / miuix | 见 `gradle/libs.versions.toml` | Apache-2.0 | Maven 依赖：`miuix-ui` / `miuix-preference` / `miuix-blur`（设置页组件与模糊）。 |
-| Markus-Q/ColorOS-17-Jetpack-Compose | 仓库主干 | 见仓库 | 仅作 ColorOS 17 视觉标定参考，不引入代码。 |
+| Markus-Q/ColorOS-17-Jetpack-Compose | 仓库主干 | Apache-2.0 | 浮层玻璃材质按其实测配方移植：`ui/coui/CouiGlass.kt` 取自 `iris-effects/GlassMaterial.kt` + `Backdrop.kt`（模糊 + Luminosity/Overlay 色层 + 描边与边缘光），删去外发光、渐进模糊与触摸动效，文件头注明来源与许可。其余 ColorOS 17 视觉标定仅作参考。 |
 
 与原项目的语义差异（例如热区内纯垂直上滑不再交还系统手势）在对应源码注释中标注。
 

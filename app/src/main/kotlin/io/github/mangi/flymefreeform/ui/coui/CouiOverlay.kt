@@ -1,21 +1,19 @@
 package io.github.mangi.flymefreeform.ui.coui
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,12 +30,15 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -60,8 +61,9 @@ import kotlin.math.roundToInt
  * 外观：组件库的 Tooltip / Dropdown 只有一个能整体调用（`TooltipBox`、偏好组件自带的弹出层），
  * 它们的锚点、尺寸常量都锁在内部（`TooltipBubbleShape`、`PopupSurface`、`DropdownDefaults` 的尺寸
  * 全是 internal），在行尾槽位里复用不了。能公开拿到的 Info 气泡配色在本项目深色主题下是
- * 「#132156 底 + #838AB1 字」，压在同样深蓝的卡片上几乎看不见，所以外观按系统说明气泡的形状
- * 与对比度自绘，圆角 / 字号 / 行高沿用 COUI 的主题值，菜单则用 `backgroundElevated` + `primary`。
+ * 「#132156 底 + #838AB1 字」，压在同样深蓝的卡片上几乎看不见，所以说明气泡按系统说明气泡的形状
+ * 与对比度自绘；菜单的材质按 ColorOS 17 的玻璃配方来做（见 CouiGlass.kt），颜色仍取 COUI 的
+ * `primary` / `labelPrimary`。
  */
 @Stable
 internal class CouiOverlayController {
@@ -104,18 +106,18 @@ internal data class MenuPopup(
 
 internal val LocalCouiOverlay = staticCompositionLocalOf<CouiOverlayController?> { null }
 
-private val ShadowColor = Color(0x66000000)
 private val HelpBubbleColor = Color(0xF53A3A3C)
 private val HelpBubbleContentColor = Color(0xFFF3F3F5)
 private val HelpMaxWidth = 272.dp
-private val ArrowWidth = 14.dp
-private val ArrowHeight = 7.dp
-private val HelpCornerRadius = 14.dp
+private val ArrowWidth = 12.dp
+private val ArrowHeight = 6.dp
+private val HelpCornerRadius = 12.dp
+private val HelpTipMargin = 12.dp
 private val HelpMinWidth = 168.dp
 private val MenuCornerRadius = 16.dp
-private val MenuMinWidth = 180.dp
-private val MenuMaxWidth = 268.dp
-private val MenuItemMinHeight = 52.dp
+private val MenuMinWidth = 168.dp
+private val MenuMaxWidth = 256.dp
+private val MenuItemMinHeight = 48.dp
 
 /** 画在页面根部：一层透明遮罩负责「点外面收」，上面按锚点摆气泡或菜单。 */
 @Composable
@@ -139,71 +141,86 @@ internal fun CouiOverlayHost(controller: CouiOverlayController) {
     ) {
         var contentSize by remember(help, menu) { mutableStateOf(IntSize.Zero) }
         if (help != null) {
-            val maxWidth = HelpMaxWidth
             val anchor = help.anchor
-            // 气泡右边缘贴住 `?`（行尾那个图标），尖角按 `?` 的水平中心落在气泡上沿，
-            // 和系统说明气泡一样；气泡只受宽度上限约束，短说明就窄一点。
-            val x = (anchor.right - contentSize.width)
-                .coerceIn(gutter.toFloat(), (screenWidth - contentSize.width - gutter).coerceAtLeast(gutter).toFloat())
+            val width = contentSize.width
+            val cornerPx = with(density) { HelpCornerRadius.toPx() }
+            // 尖角右侧留一段直边（`tipFromRight`）。早先只把气泡右缘对齐 `?`，短说明时尖角正好压在上沿圆角上，
+            // 并集之后被圆角啃掉一半，看着像打了个弯；留出这段直边后尖角两侧都是平的。
+            val tipFromRight = cornerPx + arrowHalf + with(density) { HelpTipMargin.toPx() }
+            val x = (anchor.center.x - (width - tipFromRight))
+                .coerceIn(gutter.toFloat(), (screenWidth - width - gutter).coerceAtLeast(gutter).toFloat())
             val y = (anchor.bottom + gap).coerceAtMost((screenHeight - contentSize.height - gutter).coerceAtLeast(gutter).toFloat())
             // 首帧宽度还是 0，上限要兜住，否则 coerceIn 会因空区间抛异常。
+            val minArrow = cornerPx + arrowHalf + with(density) { HelpTipMargin.toPx() }
             val arrowCenter =
-                (anchor.center.x - x).coerceIn(arrowHalf, (contentSize.width - arrowHalf).coerceAtLeast(arrowHalf))
+                (anchor.center.x - x).coerceIn(
+                    minArrow,
+                    (width - tipFromRight).coerceAtLeast(minArrow),
+                )
             Box(
                 modifier =
                     Modifier
                         .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
                         .onSizeChanged { contentSize = it }
-                        .revealWhenMeasured(contentSize),
+                        .revealWhenMeasured(contentSize)
+                        .widthIn(min = HelpMinWidth, max = HelpMaxWidth)
+                        .drawWithContent {
+                            // 主体圆角矩形与尖角先并成一个 Path 再填充：分成两个节点画的话，
+                            // 两者交界处会因为抗锯齿各留一条 1px 的缝，露出底下的卡片。
+                            val radius = HelpCornerRadius.toPx()
+                            val top = ArrowHeight.toPx()
+                            val half = arrowHalf
+                            val body =
+                                Path().apply {
+                                    addRoundRect(
+                                        RoundRect(
+                                            left = 0f,
+                                            top = top,
+                                            right = size.width,
+                                            bottom = size.height,
+                                            cornerRadius = CornerRadius(radius, radius),
+                                        ),
+                                    )
+                                }
+                            val tip =
+                                Path().apply {
+                                    // 圆肩小尖角：两端埋进主体 2px，保证并集之后没有缝。
+                                    moveTo(arrowCenter - half, top + 2f)
+                                    cubicTo(
+                                        arrowCenter - half * 0.32f,
+                                        top * 0.62f,
+                                        arrowCenter - half * 0.16f,
+                                        0f,
+                                        arrowCenter,
+                                        0f,
+                                    )
+                                    cubicTo(
+                                        arrowCenter + half * 0.16f,
+                                        0f,
+                                        arrowCenter + half * 0.32f,
+                                        top * 0.62f,
+                                        arrowCenter + half,
+                                        top + 2f,
+                                    )
+                                    close()
+                                }
+                            val shape = Path().apply { op(body, tip, PathOperation.Union) }
+                            drawPath(path = shape, color = HelpBubbleColor)
+                            drawContent()
+                        }
+                        .padding(start = 14.dp, end = 14.dp, top = ArrowHeight + 10.dp, bottom = 10.dp),
             ) {
-                Column(modifier = Modifier.widthIn(min = HelpMinWidth, max = maxWidth)) {
-                    Canvas(
-                        modifier =
-                            Modifier
-                                .offset { IntOffset((arrowCenter - arrowHalf).roundToInt(), 0) }
-                                .size(width = ArrowWidth, height = ArrowHeight),
-                    ) {
-                        // 圆肩小尖角，接在气泡圆角上，不像硬三角。
-                        val path =
-                            Path().apply {
-                                moveTo(0f, size.height)
-                                cubicTo(
-                                    size.width * 0.34f,
-                                    size.height * 0.62f,
-                                    size.width * 0.42f,
-                                    0f,
-                                    size.width * 0.5f,
-                                    0f,
-                                )
-                                cubicTo(
-                                    size.width * 0.58f,
-                                    0f,
-                                    size.width * 0.66f,
-                                    size.height * 0.62f,
-                                    size.width,
-                                    size.height,
-                                )
-                                close()
-                            }
-                        drawPath(path = path, color = HelpBubbleColor)
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .background(color = HelpBubbleColor, shape = RoundedCornerShape(HelpCornerRadius))
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            text = help.text,
-                            style = COUITheme.textStyles.bodyM,
-                            color = HelpBubbleContentColor,
-                        )
-                    }
-                }
+                Text(
+                    text = help.text,
+                    style = COUITheme.textStyles.bodyM,
+                    color = HelpBubbleContentColor,
+                )
             }
         }
         if (menu != null) {
             val scheme = COUITheme.colorScheme
+            val isDark = scheme.background.luminance() < 0.5f
+            val shape = RoundedCornerShape(MenuCornerRadius)
             val anchor = menu.anchor
             val x = (anchor.right - contentSize.width)
                 .coerceIn(gutter.toFloat(), (screenWidth - contentSize.width - gutter).coerceAtLeast(gutter).toFloat())
@@ -219,9 +236,8 @@ internal fun CouiOverlayHost(controller: CouiOverlayController) {
                         .widthIn(min = MenuMinWidth, max = MenuMaxWidth)
                         .width(IntrinsicSize.Max)
                         .heightIn(max = 420.dp)
-                        .shadow(elevation = 14.dp, shape = RoundedCornerShape(MenuCornerRadius), clip = false, ambientColor = ShadowColor, spotColor = ShadowColor)
-                        .clip(RoundedCornerShape(MenuCornerRadius))
-                        .background(lerp(scheme.backgroundElevated, Color.White, 0.05f))
+                        .couiGlass(shape = shape, style = CouiGlassDefaults.popup(isDark = isDark, fallback = scheme.background))
+                        .clip(shape)
                         .padding(vertical = 6.dp)
                         .verticalScroll(rememberScrollState()),
             ) {
