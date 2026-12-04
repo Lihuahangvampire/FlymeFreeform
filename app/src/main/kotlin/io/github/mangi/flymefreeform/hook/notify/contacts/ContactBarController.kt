@@ -284,7 +284,19 @@ internal class ContactBarController(
             isClickable = false
         }
         list.forEach { contact ->
-            row.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
+            // 头像右下角叠一个所属应用的小图标：几个应用的头像长得像时，靠角标区分是谁的消息。
+            val cell =
+                android.widget.FrameLayout(context).apply {
+                    layoutParams =
+                        LinearLayout.LayoutParams(dp(AVATAR_DP), dp(AVATAR_DP)).apply {
+                            marginStart = dp(AVATAR_GAP_DP / 2)
+                            marginEnd = dp(AVATAR_GAP_DP / 2)
+                        }
+                    isClickable = false
+                }
+            cell.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
+            badge(contact.pkg)?.let { cell.addView(it) }
+            row.addView(cell)
         }
         // ColorOS 的柔性窗在 APPLICATION_OVERLAY 之上（看得见、点不着），所以按层从高到低试：
         // 状态栏子面板 → 导航栏面板 → 普通应用悬浮窗（兜底）。
@@ -343,6 +355,29 @@ internal class ContactBarController(
         canvas.drawText(text, size / 2f, baseline, textPaint)
         return bitmap
     }
+
+    /** 头像右下角的应用角标；拿不到图标就返回 null。 */
+    private fun badge(pkg: String): View? =
+        runCatching {
+            val info = context.packageManager.getApplicationInfo(pkg, 0)
+            val drawable = context.packageManager.getApplicationIcon(info)
+            val size = dp(BADGE_DP)
+            ImageView(context).apply {
+                layoutParams =
+                    android.widget.FrameLayout.LayoutParams(size, size).apply {
+                        gravity = Gravity.END or Gravity.BOTTOM
+                    }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageDrawable(drawable)
+                clipToOutline = true
+                outlineProvider =
+                    object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(target: View, outline: android.graphics.Outline) {
+                            outline.setOval(0, 0, size, size)
+                        }
+                    }
+            }
+        }.getOrNull()
 
     private fun avatar(contact: RecentContact, store: RecentContactsStore, size: Int, pkg: String): View =
         ImageView(context).apply {
@@ -432,6 +467,9 @@ internal class ContactBarController(
                 }
             }.onFailure { log(Log.WARN, "CONTACT_BAR_LAUNCH_FAILED", it) }
         }
+        if (!sent) {
+            log(Log.WARN, "CONTACT_BAR_OPEN_NO_TARGET_" + contact.pkg + "_" + contact.chat, null)
+        }
         // 这里不再整条收起来：小窗还在就留着，只把这个会话从条子上摘掉；
         // 真的离开小窗形态（进全屏会话、回桌面）由 recheck 收尾。
         handler.postDelayed({ refresh() }, OPEN_SETTLE_MS)
@@ -481,6 +519,7 @@ internal class ContactBarController(
     private companion object {
         const val MAX_AVATARS = 5
         const val AVATAR_DP = 40
+    const val BADGE_DP = 16
         const val AVATAR_GAP_DP = 6
         const val SIDE_PAD_DP = 6
         const val BAR_HEIGHT_DP = 52
