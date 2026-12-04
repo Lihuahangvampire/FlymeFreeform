@@ -369,13 +369,19 @@ internal class RecentContactsStore(
             }.getOrNull()
                 ?.let { RecentContacts.sanitize(it, RecentContacts.MAX_NAME_LENGTH) }
                 .orEmpty()
+        val rawTitle = RecentContacts.sanitize(payload.title, RecentContacts.MAX_NAME_LENGTH)
+        // 标题本身就是会话名的（QQ 群 `Test2` + 正文 `vampire: 2`、QQ 单聊 `vampire` + 正文 `1`），
+        // 必须优先用标题。否则正文里的「发送者: 内容」会被误当成会话名，把同名的单聊顶掉。
+        // 只有标题是应用名（微信聚合通知恒为「微信」）时，才退到正文里解析发送者。
         val title =
             if (conversation.isNotEmpty() && !RecentContacts.isGenericName(conversation, payload.appName)) {
                 conversation
+            } else if (!RecentContacts.isGenericName(rawTitle, payload.appName)) {
+                rawTitle
             } else if (fromText.isNotEmpty()) {
                 fromText
             } else {
-                RecentContacts.sanitize(payload.title, RecentContacts.MAX_NAME_LENGTH)
+                rawTitle
             }
         val text = RecentContacts.sanitize(payload.body, RecentContacts.MAX_TEXT_LENGTH)
         // 会话名就是应用名的那种（微信聚合通知、没开会话名的单聊）：定位不到具体会话，
