@@ -1,8 +1,10 @@
 package io.github.mangi.flymefreeform.ui
 
 import android.content.ComponentName
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -11,6 +13,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import io.github.mangi.flymefreeform.ui.nav.AppPage
+import io.github.mangi.flymefreeform.ui.coui.CouiOverlayController
+import io.github.mangi.flymefreeform.ui.coui.CouiOverlayHost
+import io.github.mangi.flymefreeform.ui.coui.LocalCouiOverlay
 import io.github.mangi.flymefreeform.ui.nav.PageStackHost
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
@@ -150,6 +155,10 @@ internal fun FlymeFreeformNavHost(
     val navigateToNotifBox: () -> Unit = { page = AppPage.NotifBox }
     val popBackStack: () -> Unit = { page = AppPage.Settings }
 
+    // @author bomo 说明气泡与下拉菜单统一画在页面根部（见 CouiOverlay.kt）。
+    val overlay = remember { CouiOverlayController() }
+    CompositionLocalProvider(LocalCouiOverlay provides overlay) {
+        Box(modifier = Modifier.fillMaxSize()) {
     PageStackHost(current = page, onBack = popBackStack) { current ->
         when (current) {
             AppPage.Settings ->
@@ -288,6 +297,9 @@ internal fun FlymeFreeformNavHost(
                     onBack = popBackStack,
                     onContactBarPackagesChange = onContactBarPackagesChange,
                 )
+        }
+    }
+        CouiOverlayHost(overlay)
         }
     }
 }

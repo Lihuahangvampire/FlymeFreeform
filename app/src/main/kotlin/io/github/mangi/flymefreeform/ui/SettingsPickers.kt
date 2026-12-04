@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,136 +50,158 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  */
 
 /**
- * 选中圈颜色：一行色块，点击展开 HSV 取色盘（色相条 + 饱和度/亮度平面）。
- * 拖动即实时预览、松手写入远端配置；展开区内提供「跟随系统」恢复动态取系统强调色。
+ * @author bomo 选中圈颜色的界面状态：卡片里的色块行要跟着拖动实时变色，取色盘画在卡片外，
+ * 所以状态提到这一层，由 [RadialSettingsCard] 一处创建、行与色盘两处消费。
  */
-@Composable
-internal fun SelectionColorPreference(
-    selectedArgb: Int,
-    enabled: Boolean,
-    onColorChange: (Int) -> Unit,
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var isDragging by remember { mutableStateOf(false) }
+@Stable
+internal class SelectionColorState {
+    var expanded by mutableStateOf(false)
+    var isDragging by mutableStateOf(false)
     // 松手提交后、远端配置确认前保持预览色，避免色块闪回旧值再跳新值。
-    var pendingArgb by remember { mutableStateOf<Int?>(null) }
+    var pendingArgb by mutableStateOf<Int?>(null)
+    var draftHue by mutableFloatStateOf(0f)
+    var draftSaturation by mutableFloatStateOf(0f)
+    var draftValue by mutableFloatStateOf(0f)
+}
+
+@Composable
+internal fun rememberSelectionColorState(selectedArgb: Int): SelectionColorState {
+    val state = remember { SelectionColorState() }
     val baseArgb =
         if (selectedArgb == ModulePreferences.SELECTION_RING_COLOR_SYSTEM) {
             0xFF0A84FF.toInt()
         } else {
             selectedArgb
         }
-    var draftHue by remember { mutableFloatStateOf(0f) }
-    var draftSaturation by remember { mutableFloatStateOf(0f) }
-    var draftValue by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(baseArgb) {
-        if (!isDragging && pendingArgb == null) {
+        if (!state.isDragging && state.pendingArgb == null) {
             val hsv = FloatArray(3)
             AndroidColor.colorToHSV(baseArgb, hsv)
-            draftHue = hsv[0]
-            draftSaturation = hsv[1]
-            draftValue = hsv[2]
+            state.draftHue = hsv[0]
+            state.draftSaturation = hsv[1]
+            state.draftValue = hsv[2]
         }
     }
     // 远端确认后解除 pending，色块自然切换到 selectedArgb（数值相同，无跳变）。
     LaunchedEffect(selectedArgb) {
-        if (pendingArgb != null && selectedArgb == pendingArgb) {
-            pendingArgb = null
+        if (state.pendingArgb != null && selectedArgb == state.pendingArgb) {
+            state.pendingArgb = null
         }
     }
-    val draftArgb =
-        AndroidColor.HSVToColor(floatArrayOf(draftHue, draftSaturation, draftValue))
+    return state
+}
+
+/** 拖出来的预览色，没有拖动时为空。 */
+private fun SelectionColorState.draftArgb(): Int =
+    AndroidColor.HSVToColor(floatArrayOf(draftHue, draftSaturation, draftValue))
+
+/**
+ * 选中圈颜色行（放进主卡，紧跟在选中圈厚度后面）：图标 + 标题 + 右侧色块，点一下展开 / 收起取色盘。
+ * 展开区不在这张卡里，由 [SelectionColorPicker] 单独成卡画在主卡下方。
+ */
+@Composable
+internal fun SelectionColorRow(
+    state: SelectionColorState,
+    selectedArgb: Int,
+    enabled: Boolean,
+) {
     // 拖动中 / 待确认期间用本地预览色，否则用远端配置色（跟随系统时显示渐变蓝）。
     val showingSystemStyle =
         selectedArgb == ModulePreferences.SELECTION_RING_COLOR_SYSTEM &&
-            !isDragging &&
-            pendingArgb == null
-    val showingPreview = isDragging || pendingArgb != null
-    val swatchColorArgb = if (showingPreview) draftArgb else selectedArgb
-    CouiRowGroup {
-        item {
-            CouiInfo(
-                icon = Icons.Rounded.ColorLens,
-                title = stringResource(R.string.selection_ring_color_title),
-                summary = stringResource(R.string.selection_ring_color_summary),
+            !state.isDragging &&
+            state.pendingArgb == null
+    val showingPreview = state.isDragging || state.pendingArgb != null
+    val swatchColorArgb = if (showingPreview) state.draftArgb() else selectedArgb
+    CouiInfo(
+        icon = Icons.Rounded.ColorLens,
+        title = stringResource(R.string.selection_ring_color_title),
+        summary = stringResource(R.string.selection_ring_color_summary),
+        enabled = enabled,
+        endActions = {
+            SwatchEndRow(
+                showingSystemStyle = showingSystemStyle,
+                argb = swatchColorArgb,
+                label =
+                    if (showingSystemStyle) {
+                        stringResource(R.string.selection_ring_color_system)
+                    } else {
+                        null
+                    },
                 enabled = enabled,
-                endActions = {
-                    SwatchEndRow(
-                        showingSystemStyle = showingSystemStyle,
-                        argb = swatchColorArgb,
-                        label =
-                            if (showingSystemStyle) {
-                                stringResource(R.string.selection_ring_color_system)
-                            } else {
-                                null
-                            },
-                        enabled = enabled,
-                        onClick = { expanded = !expanded },
-                    )
-                },
+                onClick = { state.expanded = !state.expanded },
             )
-        }
-    }
-    if (expanded) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            HsvColorPicker(
-                hue = draftHue,
-                saturation = draftSaturation,
-                value = draftValue,
-                enabled = enabled,
-                onHueChange = { h ->
-                    draftHue = h
-                    isDragging = true
-                },
-                onSvChange = { s, v ->
-                    draftSaturation = s
-                    draftValue = v
-                    isDragging = true
-                },
-                onDragEnd = {
-                    isDragging = false
-                    val argb =
-                        AndroidColor.HSVToColor(floatArrayOf(draftHue, draftSaturation, draftValue))
-                    pendingArgb = argb
-                    onColorChange(argb)
-                },
-            )
-            BasicComponent(
-                title = stringResource(R.string.selection_ring_color_system),
-                summary = stringResource(R.string.selection_ring_color_system_summary),
-                enabled = enabled,
-                onClick = {
-                    pendingArgb = null
-                    isDragging = false
-                    onColorChange(ModulePreferences.SELECTION_RING_COLOR_SYSTEM)
-                    expanded = false
-                },
-                startAction = {
-                    Box(
-                        modifier =
-                            Modifier
-                                .padding(end = 10.dp)
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(Color(0xFF0A84FF), Color(0xFF6FD0FF)),
-                                    ),
+        },
+    )
+}
+
+/**
+ * 选中圈取色盘：饱和度 / 亮度平面 + 色相条，拖动即实时预览、松手写入远端配置；
+ * 下面一行「跟随系统」恢复动态取系统强调色。单独成卡，只在展开时出现。
+ */
+@Composable
+internal fun SelectionColorPicker(
+    state: SelectionColorState,
+    selectedArgb: Int,
+    enabled: Boolean,
+    onColorChange: (Int) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        HsvColorPicker(
+            hue = state.draftHue,
+            saturation = state.draftSaturation,
+            value = state.draftValue,
+            enabled = enabled,
+            onHueChange = { h ->
+                state.draftHue = h
+                state.isDragging = true
+            },
+            onSvChange = { s, v ->
+                state.draftSaturation = s
+                state.draftValue = v
+                state.isDragging = true
+            },
+            onDragEnd = {
+                state.isDragging = false
+                val argb = state.draftArgb()
+                state.pendingArgb = argb
+                onColorChange(argb)
+            },
+        )
+        BasicComponent(
+            title = stringResource(R.string.selection_ring_color_system),
+            summary = stringResource(R.string.selection_ring_color_system_summary),
+            enabled = enabled,
+            onClick = {
+                state.pendingArgb = null
+                state.isDragging = false
+                onColorChange(ModulePreferences.SELECTION_RING_COLOR_SYSTEM)
+                state.expanded = false
+            },
+            startAction = {
+                Box(
+                    modifier =
+                        Modifier
+                            .padding(end = 10.dp)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF0A84FF), Color(0xFF6FD0FF)),
                                 ),
+                            ),
+                )
+            },
+            endActions = {
+                if (selectedArgb == ModulePreferences.SELECTION_RING_COLOR_SYSTEM) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = COUITheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
                     )
-                },
-                endActions = {
-                    if (selectedArgb == ModulePreferences.SELECTION_RING_COLOR_SYSTEM) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = COUITheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                },
-            )
-        }
+                }
+            },
+        )
     }
 }
 

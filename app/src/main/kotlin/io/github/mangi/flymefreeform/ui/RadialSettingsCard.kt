@@ -71,6 +71,8 @@ internal fun SettingsCard(
             state.settings.pinnedComponents.isEmpty() -> stringResource(R.string.radial_apps_empty_summary)
             else -> stringResource(R.string.radial_apps_count_summary, state.settings.pinnedComponents.size)
         }
+    // @author bomo 颜色行的色块与展开的取色盘要共享状态，所以在卡片这一层创建。
+    val colorState = rememberSelectionColorState(state.settings.selectionRingColorArgb)
     CouiRowGroup {
         item {
             CouiSwitch(
@@ -241,6 +243,26 @@ internal fun SettingsCard(
                 onCommit = onSelectionRingWidthChange,
             )
         }
+        // @author bomo 选中圈颜色紧接在厚度后面：这两个是同一个观感的两半，放在一起调；
+        // 取色盘展开后单独成卡画在主卡下方，不把主卡撑长。
+        item {
+            SelectionColorRow(
+                state = colorState,
+                selectedArgb = state.settings.selectionRingColorArgb,
+                enabled = state.canChangeSettings,
+            )
+        }
+    }
+    if (colorState.expanded) {
+        SelectionColorPicker(
+            state = colorState,
+            selectedArgb = state.settings.selectionRingColorArgb,
+            enabled = state.canChangeSettings,
+            onColorChange = onSelectionRingColorChange,
+        )
+    }
+    // @author bomo 扇形应用是二级页入口，单独成卡，不跟上面的滑条混在一起。
+    CouiRowGroup {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Apps,
@@ -253,13 +275,6 @@ internal fun SettingsCard(
             )
         }
     }
-    // @author bomo 选中圈颜色：色板首项「跟随系统」（系统强调蓝），其余为预设色。
-    // 单独成卡，展开色盘时只在卡下方追加内容，不挤在同一条行里。
-    SelectionColorPreference(
-        selectedArgb = state.settings.selectionRingColorArgb,
-        enabled = state.canChangeSettings,
-        onColorChange = onSelectionRingColorChange,
-    )
 }
 
 /**

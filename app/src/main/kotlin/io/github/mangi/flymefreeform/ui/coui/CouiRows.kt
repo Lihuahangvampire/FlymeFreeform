@@ -1,5 +1,6 @@
 package io.github.mangi.flymefreeform.ui.coui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,15 +79,19 @@ internal fun CouiIcon(icon: ImageVector, enabled: Boolean = true) {
 /**
  * 行尾次要文字（状态、数值）。长文本单行截断：行高固定，列表不会被撑歪。
  *
- * 宽度写死并右对齐：同一张卡里「值」的长短不一样（`未选择` / `切换窗口形态`），
- * 若按内容排版，后面的 `?` 就会跟着左右漂，几行叠起来看着像锯齿。占一个固定宽度的槽，
- * `?` 就能落在同一条竖线上。
+ * 占满「值」这一格并右对齐（由调用方给 `weight(1f)`）：长短不一的文案（`未选择` / `切换窗口形态`）
+ * 都贴着后面的 `?` 收口，说明入口就落在同一条竖线上；标题再长也只是把这一格挤窄、省略号收尾，
+ * 不会像写死宽度那样把 `?` 压成一根竖条。
  */
 @Composable
-internal fun CouiValueText(text: String, enabled: Boolean = true) {
+internal fun CouiValueText(
+    text: String,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text = text,
-        modifier = Modifier.width(TrailingValueWidth),
+        modifier = modifier,
         textAlign = TextAlign.End,
         style = COUITheme.textStyles.bodyS,
         color =
@@ -94,14 +102,34 @@ internal fun CouiValueText(text: String, enabled: Boolean = true) {
     )
 }
 
-/** 行尾「值」的固定槽宽：容得下最长的一条（「切换窗口形态」「内置聊天应用清单」）。 */
-private val TrailingValueWidth = 104.dp
-
 /**
- * 开关行的 `?` 比「值 + ? + 箭头」行更靠左（开关比箭头宽）。
- * 给开关行的 `?` 补一段左内边距，两种行的说明入口就落在同一条竖线上。
+ * 行尾一簇：`值 … ?`。整簇占满行尾剩下的宽度，`?` 因此始终贴着行尾、且大小固定 28dp。
+ *
+ * 之前把「值」写成固定 104dp：标题一长（`触发热区形状` / `横屏小窗位置`）整簇超出可用宽度，
+ * Compose 按顺序压缩子项，最后那个 `?` 被压成 24px 的竖条。改成「值」可伸缩、`?` 不参与压缩。
  */
-internal val CouiHelpLeadForSwitch = 36.dp
+@Composable
+internal fun CouiTrailingValue(
+    valueText: String?,
+    summary: String?,
+    enabled: Boolean,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (valueText != null) {
+            CouiValueText(
+                text = valueText,
+                enabled = enabled,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+        } else if (summary != null) {
+            Spacer(modifier = Modifier.weight(1f))
+        }
+        summary?.let { CouiHelpMark(it) }
+    }
+}
 
 /** 开关行。 */
 @Composable
@@ -143,8 +171,11 @@ internal fun CouiArrow(
         enabled = enabled,
         startAction = { CouiIcon(icon, enabled) },
         endActions = {
-            if (valueText != null) CouiValueText(valueText, enabled)
-            if (!summaryPinned) summary?.let { CouiHelpMark(it) }
+            if (summaryPinned) {
+                if (valueText != null) CouiValueText(valueText, enabled)
+            } else {
+                CouiTrailingValue(valueText, summary, enabled)
+            }
         },
     )
 }
@@ -230,29 +261,24 @@ internal fun CouiSpinner(
     /** 行尾显示的值；默认用选中项文本，选项文案太长时由调用方给短标签。 */
     valueText: String? = entries.getOrNull(selectedIndex),
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    ArrowPreference(
-        title = title,
-        summary = null,
-        onClick = { expanded = true },
-        enabled = enabled,
-        startAction = { CouiIcon(icon, enabled) },
-        endActions = {
-            CouiValueText(valueText.orEmpty(), enabled)
-            summary?.let { CouiHelpMark(it) }
-        },
-    )
-    if (expanded) {
-        CouiChoiceDialog(
+    val overlay = LocalCouiOverlay.current
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    Box(modifier = Modifier.onGloballyPositioned { anchor = it.boundsInRoot() }) {
+        ArrowPreference(
             title = title,
-            entries = entries,
-            selectedIndex = selectedIndex,
-            enabled = enabled,
-            onDismiss = { expanded = false },
-            onSelect = { index ->
-                expanded = false
-                onSelectedIndexChange(index)
+            summary = null,
+            onClick = {
+                overlay?.showMenu(
+                    items = entries,
+                    selectedIndex = selectedIndex,
+                    enabled = enabled,
+                    anchor = anchor,
+                    onSelect = onSelectedIndexChange,
+                )
             },
+            enabled = enabled,
+            startAction = { CouiIcon(icon, enabled) },
+            endActions = { CouiTrailingValue(valueText.orEmpty(), summary, enabled) },
         )
     }
 }
