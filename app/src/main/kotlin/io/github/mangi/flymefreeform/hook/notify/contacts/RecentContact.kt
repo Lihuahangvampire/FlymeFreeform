@@ -18,6 +18,11 @@ internal data class RecentContact(
     /** 最后一次收到这条会话通知的时间（毫秒）；列表按它倒序。 */
     val timeMs: Long,
     val pkg: String,
+    /**
+     * 发通知的进程 uid。主应用和「应用分身」包名相同、uid 不同，只有它能区分两者：
+     * 同一个微信里两个空间都叫「文件传输助手」，少了这个维度会被当成同一个会话。
+     */
+    val uid: Int = 0,
     /** 多开/分身的分用户；单开恒为 0。 */
     val user: Int,
     /** 会话标识：优先取通知里的会话名，退到 uri，再退到标题。 */
@@ -30,7 +35,7 @@ internal data class RecentContact(
     val uri: String,
 ) {
     val key: String
-        get() = RecentContacts.keyOf(pkg, user, chat)
+        get() = RecentContacts.keyOf(pkg, uid, user, chat)
 }
 
 internal object RecentContacts {
@@ -86,7 +91,7 @@ internal object RecentContacts {
 
     private const val FIELD_SEPARATOR = '\u0001'
     private const val LINE_SEPARATOR = "\n"
-    private const val FIELD_COUNT = 7
+    private const val FIELD_COUNT = 8
 
     fun wanted(pkg: String?): Boolean = pkg != null && pkg in CHAT_PACKAGES
 
@@ -99,7 +104,13 @@ internal object RecentContacts {
     fun isGenericName(name: String, appName: String): Boolean =
         name.isEmpty() || name.equals(appName, ignoreCase = true)
 
-    fun keyOf(pkg: String, user: Int, chat: String): String = "$pkg|$user|$chat"
+    /**
+     * 会话的稳定身份：应用 + uid + 用户 + 会话名。
+     *
+     * uid 用来区分「应用分身」：分身与主应用包名相同，只有 uid 不同，
+     * 少了它两个空间里的同名联系人会互相顶掉。
+     */
+    fun keyOf(pkg: String, uid: Int, user: Int, chat: String): String = "$pkg#$uid|$user|$chat"
 
     /**
      * 从 contentIntent 的 data uri 里判断「这条能不能直接进会话」。
@@ -166,6 +177,7 @@ internal object RecentContacts {
             listOf(
                 contact.timeMs.toString(),
                 contact.pkg,
+                contact.uid.toString(),
                 contact.user.toString(),
                 contact.chat,
                 contact.name,
@@ -182,22 +194,27 @@ internal object RecentContacts {
     private fun decodeLine(line: String): RecentContact? {
         if (line.isEmpty()) return null
         val fields = line.split(FIELD_SEPARATOR)
-        if (fields.size != FIELD_COUNT) return null
+        // 老版本（没有 uid 维度）是 7 段，升级后仍要能读：uid 补 0。
+        if (fields.size != FIELD_COUNT && fields.size != FIELD_COUNT - 1) return null
         val timeMs = fields[0].toLongOrNull() ?: return null
         if (timeMs <= 0) return null
         val pkg = fields[1]
         if (!wanted(pkg)) return null
-        val user = fields[2].toIntOrNull() ?: return null
-        val chat = fields[3]
+        val hasUid = fields.size == FIELD_COUNT
+        val uid = if (hasUid) fields[2].toIntOrNull() ?: return null else 0
+        val offset = if (hasUid) 1 else 0
+        val user = fields[2 + offset].toIntOrNull() ?: return null
+        val chat = fields[3 + offset]
         if (chat.isEmpty()) return null
         return RecentContact(
             timeMs = timeMs,
             pkg = pkg,
+            uid = uid,
             user = user,
             chat = chat,
-            name = fields[4],
-            text = fields[5],
-            uri = fields[6],
+            name = fields[4 + offset],
+            text = fields[5 + offset],
+            uri = fields[6 + offset],
         )
     }
 

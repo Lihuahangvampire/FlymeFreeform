@@ -302,12 +302,12 @@ internal class ContactBarController(
                         }
                     isClickable = true
                     setOnClickListener {
-                        log(Log.INFO, "CONTACT_BAR_CELL_CLICK_" + contact.pkg + "_" + contact.chat, null)
+                        log(Log.INFO, "CONTACT_BAR_CELL_CLICK_" + contact.pkg + "#" + contact.uid + "_" + contact.chat, null)
                         open(contact, store, pkg)
                     }
                 }
             cell.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
-            badge(contact.pkg)?.let { cell.addView(it) }
+            badge(contact.pkg, contact.uid)?.let { cell.addView(it) }
             row.addView(cell)
         }
         // ColorOS 的柔性窗在 APPLICATION_OVERLAY 之上（看得见、点不着），所以按层从高到低试：
@@ -368,27 +368,61 @@ internal class ContactBarController(
         return bitmap
     }
 
-    /** 头像右下角的应用角标；拿不到图标就返回 null。 */
-    private fun badge(pkg: String): View? =
+    /**
+     * 头像右下角的应用角标；拿不到图标就返回 null。
+     *
+     * 分身（包名相同、uid 不同）会多一圈橙色描边：不然同一应用主空间和分身里的
+     * 两个同名联系人长得一模一样，用户没法判断这个气泡属于哪个空间。
+     */
+    private fun badge(pkg: String, uid: Int): View? =
         runCatching {
             val info = context.packageManager.getApplicationInfo(pkg, 0)
             val drawable = context.packageManager.getApplicationIcon(info)
             val size = dp(BADGE_DP)
-            ImageView(context).apply {
-                layoutParams =
-                    android.widget.FrameLayout.LayoutParams(size, size).apply {
-                        gravity = Gravity.END or Gravity.BOTTOM
-                    }
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setImageDrawable(drawable)
-                clipToOutline = true
-                outlineProvider =
-                    object : android.view.ViewOutlineProvider() {
-                        override fun getOutline(target: View, outline: android.graphics.Outline) {
-                            outline.setOval(0, 0, size, size)
+            val clone = uid != 0 && uid != info.uid
+            val cell =
+                android.widget.FrameLayout(context).apply {
+                    layoutParams =
+                        android.widget.FrameLayout.LayoutParams(size, size).apply {
+                            gravity = Gravity.END or Gravity.BOTTOM
                         }
-                    }
+                }
+            cell.addView(
+                ImageView(context).apply {
+                    layoutParams =
+                        android.widget.FrameLayout.LayoutParams(
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        )
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageDrawable(drawable)
+                    clipToOutline = true
+                    outlineProvider =
+                        object : android.view.ViewOutlineProvider() {
+                            override fun getOutline(target: View, outline: android.graphics.Outline) {
+                                outline.setOval(0, 0, size, size)
+                            }
+                        }
+                },
+            )
+            if (clone) {
+                cell.addView(
+                    View(context).apply {
+                        layoutParams =
+                            android.widget.FrameLayout.LayoutParams(
+                                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                            )
+                        background =
+                            GradientDrawable().apply {
+                                shape = GradientDrawable.OVAL
+                                setColor(Color.TRANSPARENT)
+                                setStroke(dp(2).coerceAtLeast(2), CLONE_RING_COLOR)
+                            }
+                    },
+                )
             }
+            cell
         }.getOrNull()
 
     private fun avatar(contact: RecentContact, store: RecentContactsStore, size: Int, pkg: String): View =
@@ -614,6 +648,9 @@ internal class ContactBarController(
 
         /** ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED：允许发起方后台启动。 */
         const val BAL_MODE_ALLOWED = 1
+
+        /** 分身角标外面那圈描边色（橙），用来区分主空间与分身。 */
+        const val CLONE_RING_COLOR = 0xFFFF9500.toInt()
 
         /** 聚合条不绑定任务，统一用这个哨兵 taskId。 */
         const val AGGREGATED_TASK_ID = -2

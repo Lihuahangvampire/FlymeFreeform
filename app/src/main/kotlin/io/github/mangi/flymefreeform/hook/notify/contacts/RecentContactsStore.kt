@@ -138,7 +138,7 @@ internal class RecentContactsStore(
         if (sessionStartMs <= 0L) return emptyList()
         return contacts
             .asReversed()
-            .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
+            .distinctBy { it.pkg + "#" + it.uid + "|" + RecentContacts.normalizeChat(it.chat) }
             .filter { it.timeMs >= sessionStartMs }
             .take(limit)
     }
@@ -166,7 +166,7 @@ internal class RecentContactsStore(
         val notification = sbn.notification ?: return
         noteActions(pkg, notification)
         noteExtras(pkg, notification)
-        runCatching { collect(sbn, pkg, notification, sbn.userId) }
+        runCatching { collect(sbn, pkg, notification, sbn.userId, sbn.uid) }
             .onFailure { log(Log.WARN, "CONTACT_BAR_COLLECT_FAILED", it) }
     }
 
@@ -183,7 +183,7 @@ internal class RecentContactsStore(
      * creatorPackage=com.android.systemui）。send 它等价于点通知上的浮窗回复：系统自己拉起
      * 目标会话的小窗，既不会弹分身选择器，也不会退化成全屏主页。
      */
-    private fun rememberReplyAction(pkg: String, userId: Int, notification: Notification) {
+    private fun rememberReplyAction(pkg: String, uid: Int, userId: Int, notification: Notification) {
         val action =
             notification.actions?.firstOrNull { item ->
                 val title = item.title?.toString().orEmpty()
@@ -192,13 +192,13 @@ internal class RecentContactsStore(
             }?.actionIntent ?: return
         val chat = notification.extras?.getCharSequence("android.conversationTitle")?.toString()
             ?: notification.extras?.getCharSequence("android.title")?.toString().orEmpty()
-        replyByKey[RecentContacts.keyOf(pkg, userId, RecentContacts.normalizeChat(chat))] = action
+        replyByKey[RecentContacts.keyOf(pkg, uid, userId, RecentContacts.normalizeChat(chat))] = action
         if (replyByKey.size > 64) replyByKey.keys.take(replyByKey.size - 64).forEach { replyByKey.remove(it) }
     }
 
     /** 某条会话的「浮窗回复」action；没有就是 null。 */
     fun replyAction(contact: RecentContact): PendingIntent? =
-        replyByKey[RecentContacts.keyOf(contact.pkg, contact.user, contact.chat)]
+        replyByKey[RecentContacts.keyOf(contact.pkg, contact.uid, contact.user, contact.chat)]
 
     /** 探针：dump 通知 extras 的键值，用来找微信把“哪个会话”藏在哪个键里。 */
     private fun noteExtras(pkg: String, notification: Notification) {
@@ -325,12 +325,18 @@ internal class RecentContactsStore(
         val hit =
             active.firstOrNull { sbn ->
                 if (sbn.packageName != contact.pkg) return@firstOrNull false
+                // 分身的包名和主应用一样，必须再比 uid，否则会把分身的气泡指向主应用。
+                if (contact.uid != 0 && sbn.uid != contact.uid) return@firstOrNull false
                 val title = runCatching { payloadFactory.build(sbn).title }.getOrNull()
                 RecentContacts.sanitize(title, RecentContacts.MAX_NAME_LENGTH) == contact.chat
             }
                 // 会话名对不上（应用改写了标题、聚合通知换了措辞）时，退到「这个应用最新那条通知」，
                 // 聊天应用的 contentIntent 基本都是「打开最近会话」，命中率很高。
-                ?: active.filter { it.packageName == contact.pkg }.maxByOrNull { it.postTime }
+                ?: active
+                    .filter {
+                        it.packageName == contact.pkg && (contact.uid == 0 || it.uid == contact.uid)
+                    }
+                    .maxByOrNull { it.postTime }
                 ?: run {
                     noteResolve("NO_PKG_MATCH_n" + active.size + "_" + contact.pkg)
                     return null
@@ -350,6 +356,7 @@ internal class RecentContactsStore(
         pkg: String,
         notification: Notification,
         user: Int,
+        uid: Int,
     ) {
         val payload = payloadFactory.build(sbn)
         // 微信单聊常常把 title 写成「微信」，真正的会话名在 conversationTitle 里；
@@ -395,7 +402,9 @@ internal class RecentContactsStore(
         // 真机上 QQ 两条会话旁边多出一个 QQ 图标气泡就是这么来的。
         if (generic) {
             val appChat = RecentContacts.sanitize(payload.appName, RecentContacts.MAX_CHAT_LENGTH)
-            val hasSpecific = contacts.any { it.pkg == pkg && RecentContacts.normalizeChat(it.chat) != appChat }
+            val hasSpecific = contacts.any {
+                it.pkg == pkg && it.uid == uid && RecentContacts.normalizeChat(it.chat) != appChat
+            }
             if (hasSpecific) {
                 log(Log.INFO, "CONTACT_BAR_GENERIC_SKIP_" + pkg, null)
                 return
@@ -415,6 +424,7 @@ internal class RecentContactsStore(
             RecentContact(
                 timeMs = System.currentTimeMillis(),
                 pkg = pkg,
+                uid = uid,
                 user = user,
                 chat = chat,
                 name = title,

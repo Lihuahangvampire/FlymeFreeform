@@ -23,9 +23,11 @@ internal class RecentContactsTest {
         pkg: String = "com.tencent.mm",
         user: Int = 0,
         uri: String = "",
+        uid: Int = 0,
     ) = RecentContact(
         timeMs = timeMs,
         pkg = pkg,
+        uid = uid,
         user = user,
         chat = chat,
         name = chat,
@@ -105,6 +107,29 @@ internal class RecentContactsTest {
             contact("项目群", timeMs = now - 1000, pkg = "com.tencent.mobileqq", user = 999),
         )
         assertEquals(list, RecentContacts.decode(RecentContacts.encode(list)))
+    }
+
+    @Test
+    fun `主应用与分身同名会话并存`() {
+        val main = contact("文件传输助手", uid = 10045)
+        val clone = contact("文件传输助手", timeMs = now - 1, uid = 10123)
+        assertNotEquals(main.key, clone.key)
+        val list = RecentContacts.record(RecentContacts.record(emptyList(), main), clone)
+        assertEquals(2, list.size)
+        // 同一个分身再来一条才覆盖
+        val again = clone.copy(timeMs = now + 5)
+        assertEquals(2, RecentContacts.record(list, again).size)
+        assertEquals(now + 5, RecentContacts.record(list, again).first().timeMs)
+    }
+
+    @Test
+    fun `老格式没有 uid 也能读`() {
+        val legacy = listOf(now, "com.tencent.mm", 0, "妈妈", "妈妈", "在吗", "")
+            .joinToString("\u0001")
+        val decoded = RecentContacts.decode(legacy)
+        assertEquals(1, decoded.size)
+        assertEquals(0, decoded.first().uid)
+        assertEquals("妈妈", decoded.first().chat)
     }
 
     @Test
