@@ -292,7 +292,8 @@ internal class ContactBarController(
                             marginStart = dp(AVATAR_GAP_DP / 2)
                             marginEnd = dp(AVATAR_GAP_DP / 2)
                         }
-                    isClickable = false
+                    isClickable = true
+                    setOnClickListener { open(contact, store, pkg) }
                 }
             cell.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
             badge(contact.pkg)?.let { cell.addView(it) }
@@ -381,11 +382,7 @@ internal class ContactBarController(
 
     private fun avatar(contact: RecentContact, store: RecentContactsStore, size: Int, pkg: String): View =
         ImageView(context).apply {
-            layoutParams =
-                LinearLayout.LayoutParams(size, size).apply {
-                    marginStart = dp(AVATAR_GAP_DP / 2)
-                    marginEnd = dp(AVATAR_GAP_DP / 2)
-                }
+            layoutParams = LinearLayout.LayoutParams(size, size)
             scaleType = ImageView.ScaleType.CENTER_CROP
             val bitmap = runCatching { store.avatarFile(contact)?.let { BitmapFactory.decodeFile(it.path) } }.getOrNull()
             if (bitmap != null) {
