@@ -187,11 +187,23 @@ barScale    = s
 
 - system_server 侧 `MiniWindowMute` 在 `onEvent` 首行、与静音开关无关地跟踪点击：DOWN 记点与时间（`MINI_TAP_ARMED_r<rect>`），MOVE 超 `SLOP_PX` 置拖动，UP 且未拖动、按住 ≤ `TAP_MAX_MS(400ms)` 才回调（避免把长按迷你窗菜单误判成点开）；回调经 `broadcastMiniRestore()` 显式 `setPackage("com.android.systemui")` 发出（`ACTION_MINI_RESTORE` + `EXTRA_MINI_RECT`）。
 - SystemUI 侧 `ContactBarHook` 注册 `RECEIVER_EXPORTED` 接收器，收到打 `CONTACT_BAR_TWEEN_SIGNAL` 并转 `ContactBarController.onMiniRestoreTap()`。
-- 控制器只在这种情况启动：视图在、没在补间、有锚定、任务一致、当前 `scale ≤ 0.5`、量过尺寸；目标用 `normalWindowRef()` + `computeBubbleTransform()` 算，缩放差 < 0.15 就跳过。补间 `300ms`、`PathInterpolator(0.4, 0, 0.2, 1)`，每帧只 `applyTransform()`（纯 RenderThread，零 IPC）。
+- 控制器只在这种情况启动：视图在、没在补间、有锚定、任务一致、当前 `scale ≤ 0.5`、量过尺寸；目标用 `normalWindowRef()` + `computeBubbleTransform()` 算，缩放差 < 0.15 就跳过。补间 `820ms`、`PathInterpolator(0.15, 0, 0.5, 1)`（见下方调参记录），每帧只 `applyTransform()`（纯 RenderThread，零 IPC）。
+- **目标矩形必须是「窗口缩下去之前的真实矩形」**：`lastNormalW` 原先只在锚定那一刻采一次，用户拖过/缩过窗口后它过期，补间会把气泡先送到旧位置再跳一次。现在正常小窗态（`w ≥ 0.45W` 且 `h ≥ 0.32H`，即非迷你）每一拍都刷新 `lastNormalW`，迷你窗恢复时目标就是它。
+- **保持态看门狗**：补间跑完而真值仍没到时不允许无限挂住 —— 实测见过首点之后 9 秒才出现终态矩形（`19:47:54` 起补间、`19:48:03` 才 `TWEEN_RELEASE`），气泡僵在放大态。现在 `tweenHoldRect` 立起来后 `HOLD_WATCHDOG_MS(400ms)` 内真值不来就 `cancelRestoreTween("hold_timeout")`，直接跟回真实几何。
 - **仲裁**（关键）：补间期间 `applyGeometry` 遇到「真实矩形还等于起手时的迷你矩形」就 `return false` 让补间独占变换；矩形一变立刻 `cancelRestoreTween("real")` 落到真值。补间自然跑完而真值仍没到，就把迷你矩形转成 `tweenHoldRect` **原地保持**等真值（`TWEEN_HOLD` / `TWEEN_RELEASE`）—— 否则下一拍采样会把气泡拍回迷你尺寸，比原来的「跳大」更难看。`hideNow` / `!shown` / 拆窗都会 `cancelRestoreTween`，主动 `cancel()` 用 `tweenCancelled` 标志区分（`cancel` 同样回调 `onAnimationEnd`）。
+
+**调参记录（三次，靠真机日志 + 用户观感收敛）**
+
+| 版本 | 时长 | 插值器 | 实测 | 用户反馈 |
+| --- | --- | --- | --- | --- |
+| 初版 | 300ms | `(0.4, 0, 0.2, 1)` | 补间远早于终态矩形 | 「太快了，比窗口快太多了」 |
+| 第二版 | 700ms | `(0.15, 0, 0.5, 1)` | 补间 713ms 收尾 → `HOLD` 74ms → `RELEASE`，全长 851ms | 中段仍略抢 |
+| 定稿 | 820ms | `(0.15, 0, 0.5, 1)` | `TWEEN_START`→`TWEEN_END_real` 794~802ms，与窗口同刻 | 「一弹一弹的效果还可以」 |
+
+插值器不是拍的：`oplus-framework-res.apk` 里 `res/anim/oplus_task_open_zoom_interpolator.xml` 就是 `pathInterpolator(0.15, 0, 0.5, 1)`，ColorOS 自己恢复小窗用的就是这条曲线；旧曲线起步陡，观感是「一下冲到底」。时长依据是抬手到终态矩形的可观测全长（`19:44` 段 851ms、`19:50` 段 794~802ms）。
 
 **为什么不是「顺着点击回调接 `onAnimationUpdate`」**：ColorOS 恢复动画不经过任何能挂的入口（`ZoomStateManager` 双类加载器、`WindowManagerGlobal`、`IOplusActivityTaskManager`、`FlexibleController` 全程静默，已多轮验证）。
 
 **已验证**：跨进程链路 `MINI_TAP_ARMED` → `MINI_RESTORE_TAP_SENT` → `CONTACT_BAR_TWEEN_SIGNAL` 真机打通；补间本身需「窗口打开前 120 秒内有一条聊天消息」（聚合按会话时间过滤），消息静默期无法构造，留待真实消息流复验。
 
-**新增日志码**：`MINI_TAP_ARMED_r<rect>`、`MINI_RESTORE_TAP_SENT_r<rect>`、`MINI_TAP_DISPATCH_FAILED`、`MINI_RESTORE_TAP_FAILED`、`CONTACT_BAR_TWEEN_SIGNAL`、`CONTACT_BAR_TWEEN_START_s<..>_to<..>_d300`、`CONTACT_BAR_TWEEN_HOLD_s<..>`、`CONTACT_BAR_TWEEN_RELEASE_r<..>`、`CONTACT_BAR_TWEEN_END_<real|hide|hidden>_s<..>`、`CONTACT_BAR_TWEEN_SKIP_<noview|running|noanchor|task|notmini|nosize|delta>_*`、`CONTACT_BAR_TWEEN_LISTEN_FAILED`。
+**新增日志码**：`MINI_TAP_ARMED_r<rect>`、`MINI_RESTORE_TAP_SENT_r<rect>`、`MINI_TAP_DISPATCH_FAILED`、`MINI_RESTORE_TAP_FAILED`、`CONTACT_BAR_TWEEN_SIGNAL`、`CONTACT_BAR_TWEEN_START_s<..>_to<..>_d<ms>`、`CONTACT_BAR_TWEEN_HOLD_s<..>`、`CONTACT_BAR_TWEEN_RELEASE_r<..>`、`CONTACT_BAR_TWEEN_END_<real|hide|hidden|hold_timeout>_s<..>`、`CONTACT_BAR_TWEEN_SKIP_<noview|running|noanchor|task|notmini|nosize|delta>_*`、`CONTACT_BAR_TWEEN_LISTEN_FAILED`。

@@ -142,14 +142,9 @@ internal class ContactBarController(
     internal fun screenHeight(): Int = context.resources.displayMetrics.heightPixels
 
     /**
-     * 迷你窗被点了一下（system_server 在抬手那一刻发来）。
-     *
-     * ColorOS 的「迷你窗 → 小窗」是一次性恢复动画，实测抬手到终态矩形 862ms，中间 `zoomRect`
-     * 一动不动（每 16ms 采样全是旧迷你矩形）。所以不能等数据：抬手就按「目标 = 正常小窗基准」
-     * 起一条本地补间，和小窗自己的放大动画同时走；真实矩形一到（[applyGeometry]）就撤掉补间、
-     * 落到真实值做最后校正。
-     *
-     * 只在「当前确实是迷你尺度」时启动，正常态点一下不会触发。
+     * 迷你窗被点了一下（system_server 在抬手那一刻发来）：ColorOS 恢复动画全程 `zoomRect` 不动
+     * （实测抬手到终态 851ms），所以抬手就按「目标 = 上次正常小窗矩形」起本地补间，真实矩形一到
+     * （[applyGeometry]）就撤掉补间、落到真实值。只在迷你尺度启动。
      */
     fun onMiniRestoreTap() {
         handler.post {
@@ -209,6 +204,15 @@ internal class ContactBarController(
                         tweenHoldRect = tweenBaseRect
                         tweenBaseRect = null
                         log(Log.INFO, "CONTACT_BAR_TWEEN_HOLD_s" + barScale, null)
+                        // 看门狗：这一拍点击没能恢复窗口时（真机见过 9s 后才恢复），不许一直挂在放大态。
+                        handler.postDelayed(
+                            {
+                                if (tweenHoldRect != null && restoreTween == null) {
+                                    cancelRestoreTween("hold_timeout")
+                                }
+                            },
+                            HOLD_WATCHDOG_MS,
+                        )
                     }
                 },
             )
@@ -242,13 +246,6 @@ internal class ContactBarController(
     private fun lerpTransform(from: BarTransform, to: BarTransform, f: Float): BarTransform =
         ContactBarGeometry.lerp(from, to, f)
 
-
-    /**
-     * 小窗任务变化：只有聊天应用处于「小窗形态」时才允许聚合条出现。
-     *
-     * 用户明确要求：非小窗（全屏、桌面）一律不触发；小窗消失了条子跟着消失。
-     * 判据用这次回调给的矩形 —— 满屏就不是小窗。
-     */
     /** 所有碰视图的入口都强制回到主线程：wmshell 钩子在 wmshell.main 线程回调，直接 removeView 会炸。 */
     private fun onMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -607,12 +604,7 @@ internal class ContactBarController(
         return applyGeometry(state.zoomRect)
     }
 
-    /**
-     * 刚体几何：基准 W0 只采一次，之后所有形态都由同一个等比因子 s 还原。
-     *
-     * 正常小窗（R = W0）时公式恒等于老版本位置；迷你窗时气泡尺寸与相对小窗的距离
-     * 严格按同一个 s 收缩，实现「气泡跟小窗锚成一个整体」。
-     */
+    /** 刚体几何：基准 W0 只采一次，之后所有形态都按同一个等比因子 s 还原（迷你态气泡尺寸与相对位置同缩）。 */
     private fun applyGeometry(rect: Rect? = null): Boolean {
         val displayW = screenWidth()
         val displayH = screenHeight()
@@ -666,6 +658,14 @@ internal class ContactBarController(
             }
             applyTransform(legacyTransform(displayW, displayH, w, h), w)
             return true
+        }
+        // 正常小窗态持续刷新「上次正常矩形」：迷你窗恢复的真实目标就是它，用锚定时的旧值会先飞错位置再跳。
+        if (a != null && box.width() >= displayW * MINI_MAX_WIDTH_RATIO &&
+            box.height() >= displayH * MINI_MAX_HEIGHT_RATIO
+        ) {
+            lastNormalW = RectF(box)
+            lastNormalDisplayW = displayW
+            lastNormalDisplayH = displayH
         }
         val t = if (a == null) {
             // 还没有基准（首次出现 / 基准采样中）：先按老几何摆着，绝不用半截数据算。
@@ -854,12 +854,7 @@ internal class ContactBarController(
             (lastBounds?.let { isMiniWindow(it) } == true) ||
             MiniTaskProbe.isMinimized(floatingTaskId)
 
-    /**
-     * 小窗存活期间每秒问一次形态。
-     *
-     * `FlexibleController` 在「最小化」这一步什么都不发，只能自己轮询；顺便当作条子的
-     * 形态看门狗：最小化就收起，恢复成正常小窗就重新聚合出来。
-     */
+    /** 小窗存活期间每秒问一次形态（`FlexibleController` 在最小化这步什么都不发），兼作形态看门狗。 */
     private val watch = object : Runnable {
         override fun run() {
             if (floatingTaskId < 0) return
@@ -1435,12 +1430,10 @@ internal class ContactBarController(
         const val ANCHOR_DY0_PX = 45f
 
         /**
-         * 迷你窗 → 小窗的本地补间时长（ms）。
-         *
-         * 实测抬手到终态矩形 862ms，其中窗口自己的恢复动画约 300ms；补间跟着这段走，
-         * 气泡才和小窗一起放大，而不是等小窗放完再跳。
+         * 迷你窗 → 小窗的本地补间时长（ms）。真机实测（19:44 段）：抬手到终态矩形 851ms，
+         * 700ms 那版补间 713ms 收尾、HOLD 74ms 等真值，仍短 138ms；这里顶到 820ms 与窗口同刻收尾。
          */
-        const val RESTORE_TWEEN_MS = 300L
+        const val RESTORE_TWEEN_MS = 820L
 
         /** 只有迷你尺度（s ≤ 0.5）才起补间：正常小窗上点一下不该动。 */
         const val MINI_TWEEN_MAX_SCALE = 0.5f
@@ -1451,8 +1444,14 @@ internal class ContactBarController(
         /** 补间期间判定「真实矩形变了」的容差（px）。 */
         const val TWEEN_RECT_TOLERANCE_PX = 2
 
-        /** 补间曲线：Material 标准减速（等价 FastOutSlowIn），system 的恢复动画也是这条手感。 */
-        val TWEEN_INTERPOLATOR = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+        /** 补间正常收尾后等真实矩形的上限（ms）：超了说明这一拍没恢复窗口，撤回跟随真实几何。 */
+        const val HOLD_WATCHDOG_MS = 400L
+
+        /** 补间曲线：直接用 ColorOS 恢复动画的插值器
+         * （`oplus-framework-res.apk` 的 `res/anim/oplus_task_open_zoom_interpolator.xml`）。
+         * 旧的 (0.4, 0, 0.2, 1) 起步陡得多，观感是「气泡一下冲到底、窗口还在慢慢长」。
+         */
+        val TWEEN_INTERPOLATOR = PathInterpolator(0.15f, 0f, 0.5f, 1f)
 
         /** 判定「矩形没动」的像素容差，同时用于基准采样去抖。 */
         const val ANCHOR_STABLE_PX = 2f
