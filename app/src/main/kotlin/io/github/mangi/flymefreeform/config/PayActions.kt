@@ -29,6 +29,9 @@ internal object PayActions {
 
     fun isKnown(action: String): Boolean = action in ALL
 
+    /** 是不是「扫一扫」类动作：界面靠它决定角标画码还是画扫描框。 */
+    fun isScan(action: String): Boolean = action == WECHAT_SCAN || action == ALIPAY_SCAN
+
     fun packageOf(action: String): String? =
         when (action) {
             WECHAT_PAYCODE, WECHAT_SCAN -> PKG_WECHAT

@@ -79,24 +79,39 @@ adb logcat -d -s FlymeFreeform | findstr SYSTEMUI
   日志只有 `ZOOM_CASCADE_INSTALLED`，开出来也不是小窗）；必须真手指呼出扇形开窗。
 
 
-### 4. 平行小窗（p4.6，默认关）
+### 4. 平行小窗（p4.6，默认关）—— ✅ 已验收（0.3.0，2026-12-04 22:34）
 
 1. 小窗页 → 打开「平行小窗」；
 2. 微信（或 QQ）全屏停在朋友圈 / 聊天详情页；
 3. 角区呼出扇形 → 选同一个应用。
 
 - 期望：小窗里是**主界面**（聊天列表），全屏那页仍在，小窗浮在它上面；
-- 日志：`PARALLEL_ZOOM_STARTED <组件> keep_task=<id>`；
-- 反向验证：关掉开关 → 同一操作变成「朋友圈被原地缩成小窗」；
+- 实测（微信全屏停在公众号图文页 → 扇形选微信）：`PARALLEL_ZOOM_STARTED com.tencent.mm.ui.LauncherUI keep_task=256`；
+  任务列表里同时有 `#257`（新小窗，顶边 366）与 `#256`（被保留的全屏页，`sz=2`）；
+  截图里小窗是微信聊天列表（底部「微信/通讯录/发现/我」齐全），背后全屏仍是那篇图文；
+- 反向验证：关掉开关 → 同一操作变成「二级页被原地缩成小窗」；
 - 已知限制：二级页按返回仍可能直接回桌面（本项刻意没做返回兜底，见 `docs/p4f-parallel-zoom.md`）；
 - 失败码：`PARALLEL_ZOOM_NOT_STARTED`、`PARALLEL_LAUNCH_SECURITY_REJECTED`、`PARALLEL_LAUNCH_START_FAILED`。
 
-### 5. 聚合支付面板（p4.1）
 
-1. 「更多」面板顶栏 → 支付入口 → 2×2 二级页 → 点一格。
+### 5. 聚合支付面板（p4.1）—— ✅ 已验收（0.3.0，2026-12-04 22:41 / 23:0x）
+
+1. 系统页 → 打开「聚合支付」总闸（四个动作默认全开）；
+2. 「更多」面板顶栏 → 支付入口 → 2×2 二级页 → 点一格。
 
 - 期望：微信付款码 / 扫一扫、支付宝付款码 / 扫一扫各自在小窗里打开；
-- 日志：`PAY_LAUNCH_STARTED <action> freeform=true`；找不到目标时 `PAY_LAUNCH_TARGET_UNAVAILABLE`。
+- 实测（点左上「微信收付款」）：`PAY_LAUNCH_STARTED wechat_paycode freeform=true`，
+  微信「收付款 / 付款码」以小窗打开（顶边 366，barcode + 二维码 + 零钱通都在），
+  与格子标签一致 —— 左上格确实直达付款码页，不是错格；
+- **顺带修掉两个界面缺陷**（同一提交）：
+  1. 图标空白：原来只在 `catalog.panelApps` 里按包名找图标，而 `panelItems` 会排除**已固定在扇形里**的应用
+     （微信就在扇形里）→ 微信两格画成占位圆。改为按包名在 扇形 + 面板 + 最近使用 三处找，
+     再退回 `PackageManager.getApplicationIcon(pkg)` 现画；
+  2. 分不清格位：同一应用的两个动作图标相同，补了右下角 **动作角标**（收付款＝码、扫一扫＝扫描框），
+     应用身份仍由图标承担；
+- 失败码：`PAY_LAUNCH_TARGET_UNAVAILABLE`（没装 / 深链没人接）、`PAY_LAUNCH_SECURITY_REJECTED`、
+  `PAY_LAUNCH_ENV_BLOCKED`、`PAY_LAUNCH_UNKNOWN_ACTION`。
+
 
 ## 三、0.3.0 收尾验证（2026-12-04，PKJ110 / C17）
 
@@ -133,3 +148,9 @@ adb logcat -d -s FlymeFreeform | findstr SYSTEMUI
 - 「USB 用于」弹窗的取消按钮在 `(720, 2760)`。
 - 软重启的两次点击必须写在**一条** `adb shell` 命令里（`input tap 720 1830; sleep 1; input tap 720 1830`），
   中间夹一次 `uiautomator dump` 就会超时，确认窗口过期退回未布防状态。
+- **桌面上飘着一个「带秒的大时钟」不是本模块**（2026-12-04 23:0x 排查结论）：`dumpsys window` 里没有对应窗口、
+  `uiautomator dump` 也读不到它，锁屏时同一位置是无秒的 `23:02` —— 判定为 SystemUI 的锁屏/息屏大时钟在解锁后
+  残留在应用之上，秒数来自已装的「时间显秒」（`io.github.kelebao.colorosclockseconds`）。
+  重锁再解锁、按电源键灭屏再亮屏都不一定清掉；要清就杀 SystemUI 或重启 zygote。
+  排查时**不要**顺手用 `appops set <pkg> SYSTEM_ALERT_WINDOW ignore` 去试（试过 `com.coloros.alarmclock`、
+  `com.mobiletools.systemhelper`，都不影响它，已复原为 `allow`）。

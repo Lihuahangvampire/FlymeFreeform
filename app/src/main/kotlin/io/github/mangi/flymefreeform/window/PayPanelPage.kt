@@ -9,6 +9,7 @@ package io.github.mangi.flymefreeform.window
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -19,13 +20,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +53,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 一格的图标直径：比设置页图标大一点，触摸留存更好。 */
 private val PAY_CELL_ICON = 38.dp
 private val PAY_CELL_HEIGHT = 112.dp
+/** 动作角标（收付款＝码 / 扫一扫＝扫描框）：同一应用的两个动作靠它区分。 */
+private val PAY_BADGE_SIZE = 18.dp
+private val PAY_BADGE_ICON = 12.dp
 
 /**
  * @author bomo 聚合支付二级页。
@@ -65,6 +74,12 @@ internal fun CornerRadialOverlayView.PayPanelPage(
     modifier: Modifier = Modifier,
 ) {
     val labelColor = MiuixTheme.colorScheme.onSurface
+    val context = LocalContext.current
+    // @author bomo 图标按「本页显示的动作」一次算好：目录里找不到还能退回包图标，避免空格。
+    val icons =
+        remember(actions) {
+            actions.associateWith { action -> iconOf(action) ?: packageIcon(context, action) }
+        }
     Box(
         modifier =
             modifier
@@ -130,8 +145,9 @@ internal fun CornerRadialOverlayView.PayPanelPage(
                             rowActions.forEach { action ->
                                 PayCell(
                                     action = action,
-                                    icon = iconOf(action),
+                                    icon = icons[action],
                                     labelColor = labelColor,
+                                    panelColor = panelColor,
                                     inputEnabled = inputEnabled,
                                     onPick = onPick,
                                     modifier = Modifier.weight(1f),
@@ -147,11 +163,19 @@ internal fun CornerRadialOverlayView.PayPanelPage(
     }
 }
 
+/**
+ * 一格：应用图标 + 右下角动作角标。
+ *
+ * 四格里有两种动作（收付款 / 扫一扫），同一应用的两个动作**图标是同一个**，
+ * 只看图标分不清点下去会打开哪一页；所以用角标把动作类型画出来（码 / 扫描框），
+ * 应用身份继续由底色图标承担。
+ */
 @Composable
 private fun PayCell(
     action: String,
     icon: ImageBitmap?,
     labelColor: Color,
+    panelColor: Color,
     inputEnabled: Boolean,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -166,22 +190,51 @@ private fun PayCell(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (icon != null) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(PAY_CELL_ICON),
-                )
-            } else {
-                // 应用没装（或目录还没加载完）：留一个占位圆，但格子仍然可点，
-                // 由启动侧给出「目标不可用」的结果并打点，不在界面上撒谎说一定成功。
+            Box {
+                if (icon != null) {
+                    Image(
+                        bitmap = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(PAY_CELL_ICON),
+                    )
+                } else {
+                    // 应用没装（或目录还没加载完）：留一个占位圆，但格子仍然可点，
+                    // 由启动侧给出「目标不可用」的结果并打点，不在界面上撒谎说一定成功。
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(PAY_CELL_ICON)
+                                .clip(RoundedCornerShape(PAY_CELL_ICON / 2))
+                                .background(labelColor.copy(alpha = 0.14f)),
+                    )
+                }
                 Box(
                     modifier =
                         Modifier
-                            .size(PAY_CELL_ICON)
-                            .clip(RoundedCornerShape(PAY_CELL_ICON / 2))
-                            .background(labelColor.copy(alpha = 0.14f)),
-                )
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 4.dp, y = 4.dp)
+                            .size(PAY_BADGE_SIZE)
+                            .clip(RoundedCornerShape(PAY_BADGE_SIZE / 2))
+                            .background(panelColor)
+                            .border(
+                                width = 1.dp,
+                                color = labelColor.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(PAY_BADGE_SIZE / 2),
+                            ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector =
+                            if (PayActions.isScan(action)) {
+                                Icons.Rounded.QrCodeScanner
+                            } else {
+                                Icons.Rounded.QrCode2
+                            },
+                        contentDescription = null,
+                        modifier = Modifier.size(PAY_BADGE_ICON),
+                        tint = labelColor.copy(alpha = 0.85f),
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -195,9 +248,32 @@ private fun PayCell(
     }
 }
 
-/** 支付动作对应应用的图标：从面板目录里按包名找最近的一个入口（微信/支付宝各一个）。 */
+/**
+ * 支付动作对应应用的图标：先按包名在目录里找（扇形、面板、最近使用三处都要看 ——
+ * 微信这类已固定在扇形里的应用**不在** `panelApps` 里，只看面板列表会画出空格），
+ * 找不到再由 [packageIcon] 退回包图标。
+ */
 private fun CornerRadialOverlayView.iconOf(action: String): ImageBitmap? {
     val pkg = PayActions.packageOf(action) ?: return null
-    val entry: RadialAppEntry? = catalog.panelApps.firstOrNull { it.component.packageName == pkg }
+    val entry: RadialAppEntry? =
+        (catalog.panelApps + catalog.radialApps + catalog.recentApps)
+            .firstOrNull { it.component.packageName == pkg }
     return entry?.icon?.asImageBitmap()
+}
+
+/** 目录里没有（应用被全部固定、或目录还没加载完）时的兜底：直接问 PackageManager 要包图标。 */
+private fun packageIcon(context: android.content.Context, action: String): ImageBitmap? {
+    val pkg = PayActions.packageOf(action) ?: return null
+    val drawable =
+        runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull() ?: return null
+    val size = (PAY_CELL_ICON.value * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    return runCatching {
+        android.graphics.Bitmap
+            .createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+            .also { bitmap ->
+                val canvas = android.graphics.Canvas(bitmap)
+                drawable.setBounds(0, 0, size, size)
+                drawable.draw(canvas)
+            }.asImageBitmap()
+    }.getOrNull()
 }
