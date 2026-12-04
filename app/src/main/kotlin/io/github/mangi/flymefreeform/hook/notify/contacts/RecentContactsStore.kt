@@ -132,39 +132,14 @@ internal class RecentContactsStore(
     }
 
     fun liveAll(limit: Int): List<RecentContact> {
-        val ordered =
-            contacts
-                .sortedByDescending { it.timeMs }
-                // 同一个会话可能因为标题带未读数 / 群成员前缀被记成多条，展示层再按
-                // 「包名 + 归一化会话名」去重，只留最新那条，否则连发几条就冒出一堆同头像气泡。
-                .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
-                .filter { contact ->
-                    // 只展示「本轮小窗」开始之后到达的会话：窗口一关本轮就结束，
-                    // 下次打开重新起算，不再靠固定时间窗兜底。
-                    (sessionStartMs > 0L && contact.timeMs >= sessionStartMs) ||
-                        resolveFromActive(contact) != null
-                }
-        // 同一个应用里既有「具体会话」又有「应用名兜底」条目时，只留具体的：
-        // 否则微信来一条消息，会同时冒出「会话名」和「微信」两个气泡。
-        return ordered
-            .filter { contact ->
-                val label = appLabel(contact.pkg)
-                if (label.isEmpty() || RecentContacts.normalizeChat(contact.chat) != label) {
-                    return@filter true
-                }
-                ordered.none {
-                    it.pkg == contact.pkg && RecentContacts.normalizeChat(it.chat) != label
-                }
-            }
-            // 同一条会话被解析成「张三」和「张三发来3条消息」这种长短不一的变体时，只留长的那个。
-            .filter { contact ->
-                val name = RecentContacts.normalizeChat(contact.chat)
-                ordered.none { other ->
-                    other !== contact && other.pkg == contact.pkg &&
-                        RecentContacts.normalizeChat(other.chat).length > name.length &&
-                        RecentContacts.normalizeChat(other.chat).startsWith(name)
-                }
-            }
+        // 就一条规则：本轮（小窗打开之后）收到的会话，按联系人去重，最新的排前面。
+        // 不再叠加“活跃通知匹配 / 应用名兜底剔除 / 名字前缀合并”这些层层过滤 ——
+        // 它们互相打架，出现过「第二条消息一来气泡全消失」。
+        if (sessionStartMs <= 0L) return emptyList()
+        return contacts
+            .asReversed()
+            .distinctBy { it.pkg + "|" + RecentContacts.normalizeChat(it.chat) }
+            .filter { it.timeMs >= sessionStartMs }
             .take(limit)
     }
 
