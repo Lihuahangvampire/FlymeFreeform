@@ -53,12 +53,7 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 悬停消失超时（毫秒；0 = 不自动消失）。 */
     val hoverDismissTimeoutMs: Int = ModulePreferences.DEFAULT_HOVER_DISMISS_TIMEOUT_MS,
 
-    /*
-     * @author bomo 四大类总闸（三级门禁的第二级）。
-     *
-     * 关闭一个类 = 该类涉及的 Hook / 输入通道 / 窗口全部撤销，而不是在判定里短路：
-     * 只在判定里返回 false，会留下仍在吞触摸的信号器和空转的 monitor 通道。
-     */
+    /** @author bomo 四大类总闸（三级门禁的第二级）：关闭 = 该类 Hook / 通道 / 窗口全部撤销，而不是判定里短路。 */
     val categoryRadialEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
     val categoryZoomEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
     val categoryNotifyEnabled: Boolean = ModulePreferences.DEFAULT_CATEGORY_ENABLED,
@@ -166,6 +161,13 @@ internal data class ModuleSettingsSnapshot(
     /** 联系人条认哪些聊天应用；空 = 用内置聊天应用清单。 */
     val contactBarPackages: List<String> = emptyList(),
 
+    /** 联系人条外观与行为：形状 / 圆角 / 打开方式 / 点后保留 / 自动收起。 */
+    val contactBarShape: String = ModulePreferences.DEFAULT_CONTACT_BAR_SHAPE,
+    val contactBarCornerDp: Int = ModulePreferences.DEFAULT_CONTACT_BAR_CORNER_DP,
+    val contactBarOpenInWindow: Boolean = ModulePreferences.DEFAULT_CONTACT_BAR_OPEN_IN_WINDOW,
+    val contactBarKeepAfterOpen: Boolean = ModulePreferences.DEFAULT_CONTACT_BAR_KEEP_AFTER_OPEN,
+    val contactBarAutoHideMs: Long = ModulePreferences.DEFAULT_CONTACT_BAR_AUTOHIDE_MS,
+
     /** @author bomo 即时建议（通知域）：总闸 + 四类建议。 */
     val suggestionEnabled: Boolean = ModulePreferences.DEFAULT_SUGGESTION_ENABLED,
     val suggestionTorch: Boolean = ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
@@ -250,12 +252,7 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 侧滑扩展是否生效（受系统大类总闸约束）。 */
     val sideSwipeActive: Boolean
         get() = categorySystemEnabled && sideSwipeEnabled
-    /**
-     * @author bomo 气泡是否生效（受通知大类总闸约束；名单为空视为关闭）。
-     *
-     * 与自动贴边同一条取舍：名单是「点名应用」，没点名就等于整个功能没开，
-     * 否则打开开关的一瞬间全屏应用都会开始冒气泡。
-     */
+    /** @author bomo 气泡是否生效：通知总闸 + 开关 + 非空名单三者同时成立（没点名 = 整个功能没开）。 */
     val bubbleActive: Boolean
         get() = categoryNotifyEnabled && bubbleEnabled && bubblePackages.isNotEmpty()
 
@@ -275,13 +272,7 @@ internal data class ModuleSettingsSnapshot(
     val bubblePreviewActive: Boolean
         get() = bubbleActive && bubblePreviewEnabled
 
-    /**
-     * @author bomo 即时建议是否生效。
-     *
-     * 建议挂在小窗/气泡的位置上显示，所以它需要通知大类总闸 + 建议总闸同时成立；
-     * 但它**不**依赖气泡的白名单 —— 建议针对的是 `com.android.shell` 之外的真实应用，
-     * 拿用户的通知白名单去过滤建议只会让「刚装的 App 打不开」。
-     */
+    /** @author bomo 即时建议是否生效：通知总闸 + 建议总闸同时成立；**不**受气泡白名单约束。 */
     val suggestionActive: Boolean
         get() = categoryNotifyEnabled && suggestionEnabled
 
@@ -295,12 +286,7 @@ internal data class ModuleSettingsSnapshot(
                 SuggestionKind.CLIPBOARD -> suggestionClipboard
             }
 
-    /**
-     * @author bomo 游戏模式下要不要静默气泡（受系统大类总闸约束）。
-     *
-     * 只看配置；游戏模式本身由环境侧（Settings.Global 的 `debug_gamemode_value`）提供，
-     * 两边在 [GameModeSilence] 里合起来判定 —— 这样判定逻辑能离线单测。
-     */
+    /** @author bomo 游戏里是否静默气泡（受系统大类总闸约束）；游戏态本身由 [GameModeSilence] 合并判定，便于离线单测。 */
     val bubbleSilencedInGameMode: Boolean
         get() = categorySystemEnabled && gameSilenceExtras && gameSilenceBubble
 
@@ -478,6 +464,11 @@ internal data class ModuleSettingsSnapshot(
             )
             .putBoolean(ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED, bubblePreviewEnabled)
             .putString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, contactBarPackages.joinToString(SEPARATOR))
+            .putString(ModulePreferences.KEY_CONTACT_BAR_SHAPE, contactBarShape)
+            .putInt(ModulePreferences.KEY_CONTACT_BAR_CORNER_DP, contactBarCornerDp)
+            .putBoolean(ModulePreferences.KEY_CONTACT_BAR_OPEN_IN_WINDOW, contactBarOpenInWindow)
+            .putBoolean(ModulePreferences.KEY_CONTACT_BAR_KEEP_AFTER_OPEN, contactBarKeepAfterOpen)
+            .putLong(ModulePreferences.KEY_CONTACT_BAR_AUTOHIDE_MS, contactBarAutoHideMs)
             .putBoolean(ModulePreferences.KEY_SUGGESTION_ENABLED, suggestionEnabled)
             .putBoolean(ModulePreferences.KEY_SUGGESTION_TORCH, suggestionTorch)
             .putBoolean(ModulePreferences.KEY_SUGGESTION_MUSIC, suggestionMusic)
@@ -1047,6 +1038,11 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
                     ),
                 contactBarPackages = (preferences.getString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, "") ?: "").split(SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+                contactBarShape = preferences.getString(ModulePreferences.KEY_CONTACT_BAR_SHAPE, ModulePreferences.DEFAULT_CONTACT_BAR_SHAPE)?.takeIf { it in ModulePreferences.CONTACT_BAR_SHAPES } ?: ModulePreferences.DEFAULT_CONTACT_BAR_SHAPE,
+                contactBarCornerDp = (preferences.getInt(ModulePreferences.KEY_CONTACT_BAR_CORNER_DP, ModulePreferences.DEFAULT_CONTACT_BAR_CORNER_DP)).coerceIn(0, 28),
+                contactBarOpenInWindow = preferences.getBoolean(ModulePreferences.KEY_CONTACT_BAR_OPEN_IN_WINDOW, ModulePreferences.DEFAULT_CONTACT_BAR_OPEN_IN_WINDOW),
+                contactBarKeepAfterOpen = preferences.getBoolean(ModulePreferences.KEY_CONTACT_BAR_KEEP_AFTER_OPEN, ModulePreferences.DEFAULT_CONTACT_BAR_KEEP_AFTER_OPEN),
+                contactBarAutoHideMs = preferences.getLong(ModulePreferences.KEY_CONTACT_BAR_AUTOHIDE_MS, ModulePreferences.DEFAULT_CONTACT_BAR_AUTOHIDE_MS).coerceIn(0L, 120_000L),
                 suggestionEnabled =
                     preferences.getBoolean(
                         ModulePreferences.KEY_SUGGESTION_ENABLED,

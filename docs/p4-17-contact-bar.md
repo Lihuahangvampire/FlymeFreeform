@@ -207,3 +207,22 @@ barScale    = s
 **已验证**：跨进程链路 `MINI_TAP_ARMED` → `MINI_RESTORE_TAP_SENT` → `CONTACT_BAR_TWEEN_SIGNAL` 真机打通；补间本身需「窗口打开前 120 秒内有一条聊天消息」（聚合按会话时间过滤），消息静默期无法构造，留待真实消息流复验。
 
 **新增日志码**：`MINI_TAP_ARMED_r<rect>`、`MINI_RESTORE_TAP_SENT_r<rect>`、`MINI_TAP_DISPATCH_FAILED`、`MINI_RESTORE_TAP_FAILED`、`CONTACT_BAR_TWEEN_SIGNAL`、`CONTACT_BAR_TWEEN_START_s<..>_to<..>_d<ms>`、`CONTACT_BAR_TWEEN_HOLD_s<..>`、`CONTACT_BAR_TWEEN_RELEASE_r<..>`、`CONTACT_BAR_TWEEN_END_<real|hide|hidden|hold_timeout>_s<..>`、`CONTACT_BAR_TWEEN_SKIP_<noview|running|noanchor|task|notmini|nosize|delta>_*`、`CONTACT_BAR_TWEEN_LISTEN_FAILED`。
+
+### 10.8 外观与行为设置页（原来只能手写配置文件）
+
+**问题**：`contact_bar_config.txt` 在 SystemUI 的私有目录（`/data/user_de/0/com.android.systemui/files/`），
+设置 App 跑在自己的进程与 UID 里，**根本写不进去**；之前只有「识别哪些应用」一项走了快照下发，
+形状 / 圆角 / 打开方式 / 点后保留 / 自动收起这五项一直是死配置。
+
+**做法**：值仍然存在模块自己的偏好里，经快照下发，落盘动作搬到 SystemUI 侧。
+
+- `ModuleSettingsSnapshot` 新增 `contactBarShape`（circle / rounded / original）、`contactBarCornerDp`（0..28）、
+  `contactBarOpenInWindow`、`contactBarKeepAfterOpen`、`contactBarAutoHideMs`（0..120000），键名各自带 `_v1` 后缀；
+- 设置页「通知域 → 小窗联系人条」直接给出六个条目（应用范围二级页 + 打开方式 + 点后保留 + 头像形状 + 圆角 + 自动收起），
+  改完立刻下发，不需要重启；
+- SystemUI 侧 `ContactBarController.applyBarConfig()` 收到值后**先比对当前值**（其它设置变动也会触发快照回调，
+  值没变就直接返回，绝不因此重建条子），确有变化才写回 `contact_bar_config.txt` 并 `hideNow("rebuild")` + 重新聚合，
+  形状类改动下一帧就生效；
+- 圆角项仅在「圆角」形状下可点，避免选了没效果。
+
+**验证**：设置页改形状 → `CONTACT_BAR_CONFIG_APPLIED_circle_c8_wtrue_ktrue_a0` 出现，条子在下一帧按新形状重建。

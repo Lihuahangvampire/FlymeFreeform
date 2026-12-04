@@ -64,6 +64,20 @@ internal class SystemUiHookInstaller(
                                 ContactBarController(context) { priority, code, throwable ->
                                     module.log(priority, TAG, code, throwable)
                                 }
+                            // 外观 / 打开方式走快照下发：设置进程写不进 SystemUI 的私有目录。
+                            val applyBar = { snapshot: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot ->
+                                runCatching {
+                                    bar.applyBarConfig(
+                                        snapshot.contactBarShape,
+                                        snapshot.contactBarCornerDp,
+                                        snapshot.contactBarOpenInWindow,
+                                        snapshot.contactBarKeepAfterOpen,
+                                        snapshot.contactBarAutoHideMs,
+                                    )
+                                }
+                            }
+                            applyBar(configuration.snapshot)
+                            configuration.observe { applyBar(it) }
                             ContactBarHook(module, bar, context).install(classLoader)
                         }.onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_HOOK_INSTALL_FAILED", it) }
                         // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +

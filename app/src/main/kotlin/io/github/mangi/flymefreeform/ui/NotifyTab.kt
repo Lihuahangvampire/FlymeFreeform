@@ -35,6 +35,11 @@ internal fun LazyListScope.notifyTab(
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
     onNavigateToContactBarApps: () -> Unit,
+    onContactBarShapeChange: (String) -> Unit,
+    onContactBarCornerDpChange: (Int) -> Unit,
+    onContactBarOpenInWindowChange: (Boolean) -> Unit,
+    onContactBarKeepAfterOpenChange: (Boolean) -> Unit,
+    onContactBarAutoHideSecondsChange: (Int) -> Unit,
     onSuggestionEnabledChange: (Boolean) -> Unit,
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
 ) {
@@ -80,6 +85,11 @@ internal fun LazyListScope.notifyTab(
         ContactBarCard(
             state = cardState,
             onNavigateToContactBarApps = onNavigateToContactBarApps,
+            onContactBarShapeChange = onContactBarShapeChange,
+            onContactBarCornerDpChange = onContactBarCornerDpChange,
+            onContactBarOpenInWindowChange = onContactBarOpenInWindowChange,
+            onContactBarKeepAfterOpenChange = onContactBarKeepAfterOpenChange,
+            onContactBarAutoHideSecondsChange = onContactBarAutoHideSecondsChange,
         )
     }
     item(key = "notify_suggestion") {

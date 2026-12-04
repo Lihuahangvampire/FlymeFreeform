@@ -280,6 +280,28 @@ internal object ModulePreferences {
     /** 联系人条认哪些聊天应用（空 = 用内置聊天应用清单）。 */
     const val KEY_CONTACT_BAR_PACKAGES = "contact_bar_packages_v1"
 
+    /** 联系人条外观与行为（原来只能手写 SystemUI 侧的 `contact_bar_config.txt`，设置进程写不进去）。 */
+    const val KEY_CONTACT_BAR_SHAPE = "contact_bar_shape_v1"
+    const val KEY_CONTACT_BAR_CORNER_DP = "contact_bar_corner_dp_v1"
+    const val KEY_CONTACT_BAR_OPEN_IN_WINDOW = "contact_bar_open_window_v1"
+    const val KEY_CONTACT_BAR_KEEP_AFTER_OPEN = "contact_bar_keep_v1"
+    const val KEY_CONTACT_BAR_AUTOHIDE_MS = "contact_bar_autohide_ms_v1"
+
+    const val DEFAULT_CONTACT_BAR_SHAPE = "circle"
+    const val DEFAULT_CONTACT_BAR_CORNER_DP = 8
+    const val DEFAULT_CONTACT_BAR_OPEN_IN_WINDOW = true
+    const val DEFAULT_CONTACT_BAR_KEEP_AFTER_OPEN = true
+    const val DEFAULT_CONTACT_BAR_AUTOHIDE_MS = 0L
+
+    /** 联系人条头像形状可选值，与 SystemUI 侧 `BarConfig.shape` 的字符串一一对应。 */
+    val CONTACT_BAR_SHAPES = listOf("circle", "rounded", "original")
+
+    /** 自动收起可选秒数：0 = 常驻（不自动处理）。 */
+    val CONTACT_BAR_AUTOHIDE_SECONDS = listOf(0, 5, 10, 20, 30)
+
+    /** 圆角半径可选值（dp）：只在 `shape=rounded` 时生效。 */
+    val CONTACT_BAR_CORNER_OPTIONS = listOf(4, 8, 12, 16)
+
     /**
      * 气泡停留秒数：到点按「变暗」或「消失」处理（见 [KEY_BUBBLE_DISMISS_ON_TIMEOUT]）。
      * 0 = 不自动处理，气泡一直留到被点掉 / 划掉。

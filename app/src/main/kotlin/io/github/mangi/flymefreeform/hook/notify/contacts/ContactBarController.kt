@@ -452,12 +452,7 @@ internal class ContactBarController(
         scheduleAutoHide()
     }
 
-    /**
-     * 自动收起：默认**不消失**（0 = 常驻，直到退出小窗形态或点掉全部会话）。
-     *
-     * 想让它像一过性提醒，就把毫秒数写进 SystemUI filesDir 下的 contact_bar_autohide_ms，
-     * 下次读到即生效；设置页之后接这个值。
-     */
+    /** 自动收起：0 = 常驻（直到退出小窗形态或点掉全部会话）；秒数由设置页下发。 */
     private fun scheduleAutoHide() {
         handler.removeCallbacks(autoHide)
         val ms = autoHideMs
@@ -468,12 +463,7 @@ internal class ContactBarController(
     private val autoHideMs: Long
         get() = barConfig().autoHideMs
 
-    /**
-     * 读配置：一行一个 key=value。
-     *
-     * 默认值按用户这轮的取舍定：圆头像、点后保留、小窗方式打开、不自动收。
-     * 键名：shape=circle|rounded|original / corner=<dp> / open=window|full / keep=1|0 / autohide=<ms>
-     */
+    /** 读配置（一行一个 key=value）：shape / corner / open / keep / autohide / max，由设置页落盘。 */
     internal fun barConfig(): BarConfig {
         val raw = runCatching { java.io.File(context.filesDir, CONFIG_FILE).readText() }.getOrDefault("")
         val map =
@@ -496,10 +486,32 @@ internal class ContactBarController(
     }
 
     /**
-     * 侧边气泡确认：`windowShown` 在迷你窗 ⇄ 小窗切换的那几帧会短暂变 false。
-     *
-     * 所以「藏起来」和「拆窗口」必须分开：只在 zoom 窗口整个都问不到（真的关了）时才拆。
+     * 设置页改了外观 / 打开方式：SystemUI 侧自己把它落成 `contact_bar_config.txt`
+     * （设置进程写不进 SystemUI 私有目录），再重建一次条子让形状立即生效。
      */
+    internal fun applyBarConfig(shape: String, cornerDp: Int, openWindow: Boolean, keep: Boolean, autoHideMs: Long) {
+        val current = barConfig()
+        // 其它设置项变动也会触发快照回调：值没变就什么都不做，绝不因此重建条子。
+        if (current.shape == shape && current.cornerDp == cornerDp && current.openWindow == openWindow &&
+            current.keepAfterOpen == keep && current.autoHideMs == autoHideMs
+        ) {
+            return
+        }
+        val text = buildString {
+            appendLine("shape=" + shape)
+            appendLine("corner=" + cornerDp)
+            appendLine("open=" + (if (openWindow) "window" else "full"))
+            appendLine("keep=" + (if (keep) "1" else "0"))
+            appendLine("autohide=" + autoHideMs)
+            appendLine("max=" + current.maxBubbles)
+        }
+        runCatching { java.io.File(context.filesDir, CONFIG_FILE).writeText(text) }
+        log(Log.INFO, "CONTACT_BAR_CONFIG_APPLIED_" + shape + "_c" + cornerDp + "_w" + openWindow + "_k" + keep + "_a" + autoHideMs, null)
+        hideNow("rebuild")
+        handler.post { runCatching { showAggregated() } }
+    }
+
+    /** 侧边气泡确认：`windowShown` 在形态切换那几帧会短暂变 false，所以「藏起来」≠「拆窗口」。 */
     private val sideHide = object : Runnable {
         override fun run() {
             if (view == null) return
@@ -645,9 +657,7 @@ internal class ContactBarController(
         }
         val beforeScale = barScale
         val before = lastTransform
-        // 客户端这一刻没有矩形（窗口正在创建/销毁/换形态的瞬态帧）：**原地保持**。
-        // 以前这里退回 legacy 初始位置，真机日志里就是 `GEO_none_s1.0_x604_y2480` 一闪 ——
-        // 用户看到的就是「移动或缩放结束、气泡跳一下」。
+        // 客户端这一刻没有矩形（创建/销毁/换形态的瞬态帧）：原地保持，绝不退回 legacy 位置闪一下。
         if (box == null || box.isEmpty) {
             if (a != null && before != null) {
                 if (lastGeoText != "hold") {
@@ -683,13 +693,7 @@ internal class ContactBarController(
         return kotlin.math.abs(t.scale - beforeScale) > SCALE_EPSILON || before != t
     }
 
-    /**
-     * 把变换落到视图。
-     *
-     * 全屏宿主模式：只改 View 属性（translation + scale），全程零 WindowManager 调用，
-     * 位置由 RenderThread 直接提交，不再等一次 relayout traversal。
-     * 退路模式：lp.x/y 定位 + 亚像素 translation，仍走 updateViewLayout。
-     */
+    /** 把变换落到视图：全屏宿主只改 translation + scale（零 relayout），退路模式走 lp.x/y。 */
     private fun applyTransform(t: BarTransform, barW: Float) {
         val target = content
         barScale = t.scale

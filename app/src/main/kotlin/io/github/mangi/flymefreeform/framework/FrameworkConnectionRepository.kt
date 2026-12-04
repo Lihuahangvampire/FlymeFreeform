@@ -323,6 +323,22 @@ internal class FrameworkConnectionRepository(
     /** @author bomo 通知域（p4.17）：联系人条认哪些聊天应用；空 = 内置清单。 */
     fun setContactBarPackages(packages: List<String>) = updateSettings { it.copy(contactBarPackages = packages.distinct()) }
 
+    /** @author bomo 通知域（p4.17）：联系人条外观与行为，下发到 SystemUI 侧生效。 */
+    fun setContactBarShape(shape: String) =
+        updateSettings { it.copy(contactBarShape = shape.takeIf { s -> s in ModulePreferences.CONTACT_BAR_SHAPES } ?: ModulePreferences.DEFAULT_CONTACT_BAR_SHAPE) }
+
+    fun setContactBarCornerDp(dp: Int) =
+        updateSettings { it.copy(contactBarCornerDp = dp.coerceIn(0, 28)) }
+
+    fun setContactBarOpenInWindow(window: Boolean) =
+        updateSettings { it.copy(contactBarOpenInWindow = window) }
+
+    fun setContactBarKeepAfterOpen(keep: Boolean) =
+        updateSettings { it.copy(contactBarKeepAfterOpen = keep) }
+
+    fun setContactBarAutoHideSeconds(seconds: Int) =
+        updateSettings { it.copy(contactBarAutoHideMs = seconds.coerceIn(0, 120).toLong() * 1000L) }
+
     /** @author bomo 通知域：气泡停留秒数（0 = 不自动处理）。 */
     fun setBubbleTimeoutSeconds(seconds: Int) =
         updateSettings { it.copy(bubbleTimeoutSeconds = ModulePreferences.coerceBubbleTimeoutSeconds(seconds)) }
@@ -424,12 +440,7 @@ internal class FrameworkConnectionRepository(
         }
     }
 
-    /**
-     * @author bomo 通用页：用备份里解出的快照整体替换当前配置。
-     *
-     * 复用 [updateSettings]，所以落盘失败会按「连接隔离」处理，
-     * 成功则自动把整份配置推给 Hook 进程 —— 不需要为恢复单独写一条通路。
-     */
+    /** @author bomo 通用页：用备份里解出的快照整体替换当前配置（复用 [updateSettings]，落盘 + 推送一步到位）。 */
     fun restoreSettings(settings: ModuleSettingsSnapshot) = updateSettings { settings }
 
     /** @author bomo 轻量打开：通知点击开成小窗。 */
@@ -442,12 +453,7 @@ internal class FrameworkConnectionRepository(
     fun setZoomLaunchInterApp(enabled: Boolean) =
         updateSettings { it.copy(zoomLaunchInterApp = enabled) }
 
-    /**
-     * @author bomo 四大类总闸（三级门禁第二级）。
-     *
-     * 关掉一个大类会撤掉该类全部 Hook 与输入通道；这里只负责持久化，
-     * 由 `ConfigSnapshotCodec` 广播后 system_server 侧重新 `applySettings` 完成撤钩。
-     */
+    /** @author bomo 四大类总闸（三级门禁第二级）：只负责持久化，撤钩由广播后 system_server 侧 `applySettings` 完成。 */
     fun setCategoryEnabled(category: ModuleCategory, enabled: Boolean) =
         updateSettings {
             when (category) {
@@ -517,12 +523,8 @@ internal class FrameworkConnectionRepository(
         }
 
     /**
-     * 记录一次「小窗打开」：最近的在最前，去重后截断。
-     *
-     * 由 Hook 侧广播驱动（Hook 进程的远端配置只读，只有 App 能写），
-     * 供「全部」面板的「最近小窗」区块读取。
-     * 广播会唤醒刚启动的 App，此时框架连接尚未建立（[activeConnection] 为 null），
-     * 因此先入队、连上后由 [flushPendingSharedState] 补写。
+     * 记录一次「小窗打开」：最近的在最前，去重后截断。广播可能唤醒刚启动的 App（此时连接未建立），
+     * 所以先入队，连上后由 [flushPendingSharedState] 补写。
      */
     fun recordRecentFreeform(component: ComponentName) {
         worker.execute {
@@ -632,13 +634,8 @@ internal class FrameworkConnectionRepository(
     }
 
     /**
-     * @author bomo 把最新配置推给 Hook 进程（system_server）。
-     *
-     * **必要性**：`RemotePreferences` 在 Hook 进程是只读 + **进程内缓存**，且
-     * `OnSharedPreferenceChangeListener` 不跨进程回调（见 `ProcessConfiguration.refreshNow()` 注释）。
-     * 不推这一把，用户改完设置就得重启手机才生效 —— 曾因此被报「添加扇形应用无效」。
-     *
-     * 失败只记日志：广播只是"让改动尽快生效"，**远端落盘才是唯一真源**，推失败不影响正确性。
+     * @author bomo 把最新配置推给 Hook 进程（system_server）：`RemotePreferences` 在那边只读且进程内缓存，
+     * 监听器不跨进程回调，不推就得重启才生效（曾因此被报「添加扇形应用无效」）。推失败只记日志，真源是落盘。
      */
     private fun pushConfigToHooks(settings: ModuleSettingsSnapshot) {
         runCatching {
