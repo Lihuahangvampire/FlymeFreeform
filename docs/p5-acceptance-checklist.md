@@ -89,7 +89,11 @@ adb logcat -d -s FlymeFreeform | findstr SYSTEMUI
 - 实测（微信全屏停在公众号图文页 → 扇形选微信）：`PARALLEL_ZOOM_STARTED com.tencent.mm.ui.LauncherUI keep_task=256`；
   任务列表里同时有 `#257`（新小窗，顶边 366）与 `#256`（被保留的全屏页，`sz=2`）；
   截图里小窗是微信聊天列表（底部「微信/通讯录/发现/我」齐全），背后全屏仍是那篇图文；
-- 反向验证：关掉开关 → 同一操作变成「二级页被原地缩成小窗」；
+- 反向验证（关掉开关 → 同一操作）：**没有窗口变化，仍停在原来那个全屏二级页**。
+  日志只有 `ZOOM_LAUNCH_ENTRY_cp=com.tencent.mm_…_tg=com.tencent.mm_rt=true`，没有任何 `PARALLEL_*`，
+  任务列表也仍是一条 `#266 sz=3`。原因是这条路径退化成「启动一个已经在前台的 singleTask 应用」＝拉回前台，
+  系统不做窗口变形 —— 所以开关关掉时的差距是「多出一个小窗 ↔ 什么都不发生」，不是「平行小窗 ↔ 原地缩小窗」。
+  「应用停在前台时点它变窗户」是另一件事，没做（0.4.0 待办，需要 ROM 的「全屏任务→小窗」转换通道）；
 - 已知限制：二级页按返回仍可能直接回桌面（本项刻意没做返回兜底，见 `docs/p4f-parallel-zoom.md`）；
 - 失败码：`PARALLEL_ZOOM_NOT_STARTED`、`PARALLEL_LAUNCH_SECURITY_REJECTED`、`PARALLEL_LAUNCH_START_FAILED`。
 
@@ -148,9 +152,3 @@ adb logcat -d -s FlymeFreeform | findstr SYSTEMUI
 - 「USB 用于」弹窗的取消按钮在 `(720, 2760)`。
 - 软重启的两次点击必须写在**一条** `adb shell` 命令里（`input tap 720 1830; sleep 1; input tap 720 1830`），
   中间夹一次 `uiautomator dump` 就会超时，确认窗口过期退回未布防状态。
-- **桌面上飘着一个「带秒的大时钟」不是本模块**（2026-12-04 23:0x 排查结论）：`dumpsys window` 里没有对应窗口、
-  `uiautomator dump` 也读不到它，锁屏时同一位置是无秒的 `23:02` —— 判定为 SystemUI 的锁屏/息屏大时钟在解锁后
-  残留在应用之上，秒数来自已装的「时间显秒」（`io.github.kelebao.colorosclockseconds`）。
-  重锁再解锁、按电源键灭屏再亮屏都不一定清掉；要清就杀 SystemUI 或重启 zygote。
-  排查时**不要**顺手用 `appops set <pkg> SYSTEM_ALERT_WINDOW ignore` 去试（试过 `com.coloros.alarmclock`、
-  `com.mobiletools.systemhelper`，都不影响它，已复原为 `allow`）。
