@@ -160,13 +160,21 @@ barScale    = s
 
 ### 10.4 侧边小气泡 / 异常退出
 
-- `windowShown = false`（最小化成侧边小气泡）→ 只 `removeView`、保留会话数据，恢复后原样聚合回来；
+- 小窗收起 / 最小化成侧边小气泡 → **只藏不拆**：`setBarVisible(false)` 把 `contentView.alpha = 0` 并把触摸区置空（`computeTouchRegion` 首行判 `barVisible`），窗口本体留着；恢复时 `setBarVisible(true)`，零 `addView`。真没了（`onTaskGone` / `clientState() == null`）才 `hideNow("gone")` 收尾。
+- `barVisible` 只是标志，`alpha` 每次 `setBarVisible` / `render` 都重新落一遍：重建后 `content` 是新的视图对象，只信标志会让条子永久隐形。
+- `build()` 成功后按当前 `barVisible` 设一次 `alpha`，迷你 / 侧边态下重建不会闪一下。
 - 所有碰视图的入口统一回主线程（`onMain`）：wmshell 线程回调里直接 `removeView` 会抛
   `CalledFromWrongThreadException`，旧版据此清空了引用却留下孤儿视图 → 屏幕上多一个删不掉的气泡。
   现在 `hideNow` 只有 `removeViewImmediate` 真的成功才清引用。
 
-### 10.5 新增日志码
+### 10.5 迷你窗直开（小窗一出生就是迷你态）
 
-`CONTACT_BAR_ANCHOR_<rect>_dx<..>_dy<..>`（基准采样，一次）、`CONTACT_BAR_GEO_<rect>_s<scale>_x<x>_y<y>`（几何变化，值变了才打）、`CONTACT_BAR_FULLSCREEN_HOST`（全屏宿主模式生效）、`CONTACT_BAR_TOUCH_REGION_FAILED`（带栈；触摸区装不上，已退回小窗口模式）。
+第一眼看到的就是迷你矩形（宽 < 屏宽 45% 或高 < 屏高 32%）时，**不能拿它当基准 W0**：那样 `s` 恒等于 1，气泡会按正常小窗的尺寸摆在大窗位置。此时改用 `normalWindowRef()` 合成基准 —— 优先用上一次真见过的正常小窗矩形（`lastNormalW`），没有就按屏幕比例反推（宽 0.808、高 0.653、居中），`dx0 = 0`、`dy0 = ANCHOR_DY0_PX`，并打 `CONTACT_BAR_ANCHOR_MINI_*`。
 
-`CONTACT_BAR_HIDE_<reason>`：只在 `removeViewImmediate` 真的成功后打，`reason` 说明是谁拆的窗口 —— `side`（侧边小气泡 / `onZoomBubble` / `evaluateForm` 里 `!shown`）、`mini`（客户端不可用时的兜底迷你判定）、`empty`（聚合结果为空）、`rebuild`（`render` 重建前清场）、`timeout`（`autohide`）、`keyguard`（锁屏）、`caller`（外部显式 `hide()`）。排查「气泡少半拍」时先看这条：迷你态出现 `HIDE_*` 就说明恢复注定要重建。
+### 10.6 新增日志码
+
+`CONTACT_BAR_ANCHOR_<rect>_dx<..>_dy<..>`（基准采样，一次）、`CONTACT_BAR_ANCHOR_MINI_<rect>_w0<..>_h0<..>`（迷你窗直开时的合成基准）、`CONTACT_BAR_GEO_<rect>_s<scale>_x<x>_y<y>`（几何变化，值变了才打）、`CONTACT_BAR_GEO_HOLD_s<..>`（瞬态空矩形，原地保持上一拍）、`CONTACT_BAR_VIS_<bool>`（显隐切换）、`CONTACT_BAR_FULLSCREEN_HOST`（全屏宿主模式生效）、`CONTACT_BAR_TOUCH_REGION_FAILED`（带栈；触摸区装不上，已退回小窗口模式）。
+
+`CONTACT_BAR_WATCH_tick<n>_sh<shown>_sc<scale>_ty<windowType>_sd<side>_r<rect|none>`：每 4 拍一条，`shfalse` 只代表「这一帧没展现」（迷你 / 侧边 / 形态切换瞬态都可能），不代表小窗没了。
+
+`CONTACT_BAR_HIDE_<reason>`：只在 `removeViewImmediate` 真的成功后打，`reason` 说明是谁拆的窗口 —— `gone`（客户端状态彻底为空，真关了）、`mini`（客户端不可用时的兜底迷你判定）、`empty`（聚合结果为空）、`rebuild`（`render` 重建前清场）、`timeout`（`autohide`）、`keyguard`（锁屏）、`caller`（外部显式 `hide()`）。排查「气泡少半拍」时先看这条：迷你态出现 `HIDE_*` 就说明恢复注定要重建。

@@ -91,6 +91,14 @@ internal class ContactBarController(
     /** 条子是否因「最小化成侧边小气泡」而隐藏：隐藏不清除，恢复即回来。 */
     private var sideHidden = false
 
+    /** 条子当前是否可见（只切 alpha，不拆窗口）。 */
+    private var barVisible = true
+
+    /** 上一次见到的「正常小窗」矩形：小窗一出生就是迷你态时，拿它当锚定基准。 */
+    private var lastNormalW: RectF? = null
+    private var lastNormalDisplayW = 0
+    private var lastNormalDisplayH = 0
+
     /** 看门狗心跳计数，用来节流日志。 */
     private var watchTicks = 0
 
@@ -229,7 +237,7 @@ internal class ContactBarController(
         val client = MiniTaskProbe.clientState()
         if (client?.shown == false) {
             sideHidden = true
-            scheduleSideHide()
+            setBarVisible(false)
             return
         }
         if (client == null && isMiniNow()) {
@@ -289,6 +297,8 @@ internal class ContactBarController(
         lastGeoText = ""
         shownForTaskId = -1
         shownSignature = ""
+        barVisible = true
+        handler.removeCallbacks(sideHide)
     }
 
     private fun render(
@@ -314,6 +324,8 @@ internal class ContactBarController(
         view ?: return
         // 重建出来的新视图默认停在原点：先把上一拍的变换原样补上，否则会闪一帧「初始位置」。
         if (rebuild) lastTransform?.takeIf { anchor != null }?.let { applyTransform(it, barW.toFloat()) }
+        // alpha 每拍对齐一次：重建后 content 是新的，别让显隐标志和视图实际状态分叉。
+        content?.alpha = if (barVisible) 1f else 0f
         applyGeometry()
         if (samples <= 20) {
             val at = lastTransform
@@ -369,21 +381,38 @@ internal class ContactBarController(
     /**
      * 侧边气泡确认：`windowShown` 在迷你窗 ⇄ 小窗切换的那几帧会短暂变 false。
      *
-     * 立刻拆窗口的话，点回来就得重新 addView —— 真机上就是「迷你窗先变、气泡条慢半拍」。
-     * 所以先挂着视图等一小会儿，确认真的还是侧边气泡（或拿不到状态）才拆。
+     * 所以「藏起来」和「拆窗口」必须分开：只在 zoom 窗口整个都问不到（真的关了）时才拆。
      */
     private val sideHide = object : Runnable {
         override fun run() {
             if (view == null) return
-            val st = MiniTaskProbe.clientState()
-            if (st != null && st.shown) return
-            hideNow("side")
+            if (MiniTaskProbe.clientState() != null) return
+            hideNow("gone")
         }
     }
 
     private fun scheduleSideHide() {
         handler.removeCallbacks(sideHide)
         handler.postDelayed(sideHide, SIDE_GRACE_MS)
+    }
+
+    /**
+     * 只切显隐、不拆窗口。
+     *
+     * 迷你窗 / 侧边气泡 / 形态切换瞬态都走这里：`alpha` 是 RenderNode 属性，不动布局，
+     * 下一拍要显示时也是零成本 —— 这是「点迷你窗立刻回来」的前提。
+     */
+    private fun setBarVisible(visible: Boolean) {
+        val changed = barVisible != visible
+        barVisible = visible
+        // 每次都落一次 alpha，不信 `barVisible` 这个标志：重建/首帧可能把 alpha 留在 0，
+        // 而标志还是 true，早期版本的早退就会让条子永久隐形。
+        content?.alpha = if (visible) 1f else 0f
+        if (changed) {
+            log(Log.INFO, "CONTACT_BAR_VIS_" + visible, null)
+            // 触摸区跟着刷新：不可见时 computeTouchRegion 直接返回 false（整窗不接触摸）。
+            view?.requestLayout()
+        }
     }
 
     private val autoHide = object : Runnable {
@@ -441,16 +470,15 @@ internal class ContactBarController(
     private fun evaluateForm(snapshot: MiniTaskProbe.ZoomClientState? = null): Boolean {
         val state = snapshot ?: MiniTaskProbe.clientState() ?: return false
         if (!state.shown) {
-            if (!sideHidden) {
-                sideHidden = true
-                // 不立刻拆：迷你窗 ⇄ 小窗切换的那几帧里 `windowShown` 会短暂为 false，
-                // 立刻拆窗口就把恢复变成「重建 → 慢半拍」。等一小会儿仍不显示才真拆。
-                scheduleSideHide()
-            }
+            // `windowShown=false` 只是「这一帧没展现」——迷你窗、侧边气泡、形态切换的瞬态都可能是。
+            // 不代表小窗没了，所以只把气泡藏起来（alpha=0 + 触摸区置空），窗口留着：
+            // 恢复时零 addView，才可能跟手。真没了由 onTaskGone / clientState()==null 收尾。
+            sideHidden = true
+            setBarVisible(false)
             return true
         }
         sideHidden = false
-        handler.removeCallbacks(sideHide)
+        setBarVisible(true)
         if (baselineScale <= 0f) baselineScale = state.scale
         if (view == null) return false
         // 全屏宿主 + 纯 translation：跟随路径上不再调 updateViewLayout，零 Binder relayout。
@@ -595,8 +623,27 @@ internal class ContactBarController(
     ): Boolean {
         val state = MiniTaskProbe.clientState() ?: return false
         if (!state.shown) return false
-        if (rect.width() < displayW * MINI_MAX_WIDTH_RATIO) return false
-        if (rect.height() < displayH * MINI_MAX_HEIGHT_RATIO) return false
+        val looksMini = rect.width() < displayW * MINI_MAX_WIDTH_RATIO ||
+            rect.height() < displayH * MINI_MAX_HEIGHT_RATIO
+        if (looksMini) {
+            // 小窗一出生就是迷你态（或第一眼就落在收起动画里）：这一刻的矩形不能当基准 ——
+            // 拿它当 W0 会让 s 恒等于 1，气泡就按「正常小窗」的尺寸摆在大窗位置（真机反馈 3）。
+            anchor = AnchorState(
+                taskId = floatingTaskId,
+                displayW = displayW,
+                displayH = displayH,
+                w0 = normalWindowRef(displayW, displayH),
+                dx0 = 0f,
+                dy0 = ANCHOR_DY0_PX,
+            )
+            log(
+                Log.INFO,
+                "CONTACT_BAR_ANCHOR_MINI_" + rect.toShortString() + "_w0" + anchor!!.w0.width().toInt() +
+                    "_h0" + anchor!!.w0.height().toInt(),
+                null,
+            )
+            return true
+        }
         val prev = lastSeenRect
         val same = prev != null &&
             kotlin.math.abs(prev.left - rect.left) <= ANCHOR_STABLE_PX &&
@@ -620,7 +667,26 @@ internal class ContactBarController(
             dy0 = barTop - rect.bottom,
         )
         log(Log.INFO, "CONTACT_BAR_ANCHOR_" + rect.toShortString() + "_dx" + anchor!!.dx0 + "_dy" + anchor!!.dy0, null)
+        // 记住这颗屏幕上真正的「正常小窗」尺寸，供「迷你窗直开」时反推基准。
+        lastNormalW = RectF(rect)
+        lastNormalDisplayW = displayW
+        lastNormalDisplayH = displayH
         return true
+    }
+
+    /** 正常小窗的参考矩形：优先用上一次真正见过的，没有就按这颗屏幕的标准小窗比例反推。 */
+    private fun normalWindowRef(displayW: Int, displayH: Int): RectF {
+        val seen = lastNormalW
+        if (seen != null && lastNormalDisplayW == displayW && lastNormalDisplayH == displayH &&
+            seen.width() > 0f && seen.height() > 0f
+        ) {
+            return RectF(seen)
+        }
+        val w = displayW * DEFAULT_WIN_W_RATIO
+        val h = displayH * DEFAULT_WIN_H_RATIO
+        val cx = displayW / 2f
+        val cy = displayH / 2f
+        return RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
     }
 
     /** 屏幕安全区：状态栏/挖孔在上、手势条在下，避免气泡压进系统栏点不到。 */
@@ -702,7 +768,11 @@ internal class ContactBarController(
             if (floatingTaskId < 0) return
             val state = MiniTaskProbe.clientState()
             if (watchTicks % 4 == 0) {
-                log(Log.INFO, "CONTACT_BAR_WATCH_tick" + watchTicks + "_" + (state?.let { "sh" + it.shown + "_sc" + it.scale } ?: "null"), null)
+                val body = state?.let {
+                    "sh" + it.shown + "_sc" + it.scale + "_ty" + it.windowType + "_sd" + it.side +
+                        "_r" + (it.zoomRect?.toShortString() ?: "none")
+                } ?: "null"
+                log(Log.INFO, "CONTACT_BAR_WATCH_tick" + watchTicks + "_" + body, null)
             }
             watchTicks++
             if (state != null) {
@@ -881,6 +951,8 @@ internal class ContactBarController(
                 params = layoutParams
                 shownForTaskId = taskId
                 shownSignature = RecentContacts.signature(list)
+                // 迷你 / 侧边态下重建出来的视图必须保持「藏起来」，不能闪一下。
+                container.alpha = if (barVisible) 1f else 0f
                 added = true
                 log(Log.INFO, "CONTACT_BAR_TYPE_" + type, null)
                 break
@@ -941,6 +1013,7 @@ internal class ContactBarController(
 
     /** 按当前变换算出气泡的屏幕像素矩形；没有变换时返回 false。 */
     private fun computeTouchRegion(out: Rect): Boolean {
+        if (!barVisible) return false
         val t = lastTransform ?: return false
         if (barW <= 0 || barH <= 0) return false
         val s = t.scale
@@ -1308,6 +1381,13 @@ internal class ContactBarController(
 
         /** 状态抖成「侧边气泡」后等这么久再拆窗口：躲开迷你窗 ⇄ 小窗切换的瞬态帧。 */
         const val SIDE_GRACE_MS = 220L
+
+        /** 「迷你窗直开」时反推正常小窗尺寸用的屏幕比例（本机实测 1164×2069 / 1440×3168）。 */
+        const val DEFAULT_WIN_W_RATIO = 0.808f
+        const val DEFAULT_WIN_H_RATIO = 0.653f
+
+        /** 气泡顶边相对小窗底边的默认间距（px）：迷你态按 s 等比缩小。 */
+        const val ANCHOR_DY0_PX = 45f
 
         /** 判定「矩形没动」的像素容差，同时用于基准采样去抖。 */
         const val ANCHOR_STABLE_PX = 2f
