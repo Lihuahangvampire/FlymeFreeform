@@ -27,6 +27,7 @@ internal object MiniTaskProbe {
 
     /** 客户端 zoom 状态快照：windowShown=false 就是侧边小气泡，zoomRect 是真实视觉矩形。 */
     data class ZoomClientState(
+        val pkg: String,
         val shown: Boolean,
         val scale: Float,
         val windowType: Int,
@@ -139,6 +140,7 @@ internal object MiniTaskProbe {
         val cls = info.javaClass
         fun field(name: String): Any? = runCatching { cls.getField(name).get(info) }.getOrNull()
         return ZoomClientState(
+            pkg = (field("cpnName") as? String).orEmpty(),
             shown = field("windowShown") as? Boolean ?: return null,
             scale = field("scale") as? Float ?: 1f,
             windowType = field("windowType") as? Int ?: 0,
