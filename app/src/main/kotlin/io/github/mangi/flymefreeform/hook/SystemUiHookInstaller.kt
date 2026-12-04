@@ -64,7 +64,7 @@ internal class SystemUiHookInstaller(
                                 ContactBarController(context) { priority, code, throwable ->
                                     module.log(priority, TAG, code, throwable)
                                 }
-                            ContactBarHook(module, bar).install(classLoader)
+                            ContactBarHook(module, bar, context).install(classLoader)
                         }.onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_HOOK_INSTALL_FAILED", it) }
                         // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
                         // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用

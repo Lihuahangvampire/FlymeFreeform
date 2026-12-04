@@ -71,4 +71,19 @@ internal object SharedStateProtocol {
 
     /** 模块自身包名：广播必须显式指定，避免 Hook 进程（system_server）的 context 包名不是模块包。 */
     const val MODULE_PACKAGE = "io.github.mangi.flymefreeform"
+
+    /**
+     * @author bomo 迷你窗被「点击恢复」的预测信号：system_server → SystemUI。
+     *
+     * 为什么需要：小窗 → 迷你窗是拖拽 / fling，`zoomRect` 逐帧变；而迷你窗 → 小窗是 ColorOS
+     * 自己的一次性恢复动画，实测从抬手到终态矩形 **862ms**，期间每 16ms 采样到的都是旧的迷你
+     * 矩形，动画完全不写这个字段。等终态到了再动，气泡就是「小窗都变完了才突然跳大」。
+     *
+     * 抬手那一刻 system_server 的手势 monitor 就能判定「点在迷你窗内、没滑动」，比终态矩形早
+     * 近 900ms，所以拿它当补间起点。
+     */
+    const val ACTION_MINI_RESTORE = "io.github.mangi.flymefreeform.action.MINI_RESTORE"
+
+    /** 被点的那块迷你窗矩形（`Rect.flattenToString()`），SystemUI 侧用来校验不是伪造。 */
+    const val EXTRA_MINI_RECT = "mini_rect"
 }

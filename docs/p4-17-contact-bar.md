@@ -178,3 +178,20 @@ barScale    = s
 `CONTACT_BAR_WATCH_tick<n>_sh<shown>_sc<scale>_ty<windowType>_sd<side>_r<rect|none>`：每 4 拍一条，`shfalse` 只代表「这一帧没展现」（迷你 / 侧边 / 形态切换瞬态都可能），不代表小窗没了。
 
 `CONTACT_BAR_HIDE_<reason>`：只在 `removeViewImmediate` 真的成功后打，`reason` 说明是谁拆的窗口 —— `gone`（客户端状态彻底为空，真关了）、`mini`（客户端不可用时的兜底迷你判定）、`empty`（聚合结果为空）、`rebuild`（`render` 重建前清场）、`timeout`（`autohide`）、`keyguard`（锁屏）、`caller`（外部显式 `hide()`）。排查「气泡少半拍」时先看这条：迷你态出现 `HIDE_*` 就说明恢复注定要重建。
+
+### 10.7 迷你窗 → 小窗：抬手信号 + 本地补间
+
+**问题**：缩小方向逐帧跟手（`zoomRect` 每 16ms 都在变），放大方向却「等小窗完全变完才突然跳大」。实测（`18:26` 段）抬手瞬间到终态矩形 **862ms**，中间连续 20+ 条 `WATCH_tick` 的 `zoomRect` 一动不动 —— ColorOS 的恢复动画根本不写这个字段，等数据就等于等动画结束。
+
+**做法**：不等数据，用**抬手那一刻**的信号当起点。
+
+- system_server 侧 `MiniWindowMute` 在 `onEvent` 首行、与静音开关无关地跟踪点击：DOWN 记点与时间（`MINI_TAP_ARMED_r<rect>`），MOVE 超 `SLOP_PX` 置拖动，UP 且未拖动、按住 ≤ `TAP_MAX_MS(400ms)` 才回调（避免把长按迷你窗菜单误判成点开）；回调经 `broadcastMiniRestore()` 显式 `setPackage("com.android.systemui")` 发出（`ACTION_MINI_RESTORE` + `EXTRA_MINI_RECT`）。
+- SystemUI 侧 `ContactBarHook` 注册 `RECEIVER_EXPORTED` 接收器，收到打 `CONTACT_BAR_TWEEN_SIGNAL` 并转 `ContactBarController.onMiniRestoreTap()`。
+- 控制器只在这种情况启动：视图在、没在补间、有锚定、任务一致、当前 `scale ≤ 0.5`、量过尺寸；目标用 `normalWindowRef()` + `computeBubbleTransform()` 算，缩放差 < 0.15 就跳过。补间 `300ms`、`PathInterpolator(0.4, 0, 0.2, 1)`，每帧只 `applyTransform()`（纯 RenderThread，零 IPC）。
+- **仲裁**（关键）：补间期间 `applyGeometry` 遇到「真实矩形还等于起手时的迷你矩形」就 `return false` 让补间独占变换；矩形一变立刻 `cancelRestoreTween("real")` 落到真值。补间自然跑完而真值仍没到，就把迷你矩形转成 `tweenHoldRect` **原地保持**等真值（`TWEEN_HOLD` / `TWEEN_RELEASE`）—— 否则下一拍采样会把气泡拍回迷你尺寸，比原来的「跳大」更难看。`hideNow` / `!shown` / 拆窗都会 `cancelRestoreTween`，主动 `cancel()` 用 `tweenCancelled` 标志区分（`cancel` 同样回调 `onAnimationEnd`）。
+
+**为什么不是「顺着点击回调接 `onAnimationUpdate`」**：ColorOS 恢复动画不经过任何能挂的入口（`ZoomStateManager` 双类加载器、`WindowManagerGlobal`、`IOplusActivityTaskManager`、`FlexibleController` 全程静默，已多轮验证）。
+
+**已验证**：跨进程链路 `MINI_TAP_ARMED` → `MINI_RESTORE_TAP_SENT` → `CONTACT_BAR_TWEEN_SIGNAL` 真机打通；补间本身需「窗口打开前 120 秒内有一条聊天消息」（聚合按会话时间过滤），消息静默期无法构造，留待真实消息流复验。
+
+**新增日志码**：`MINI_TAP_ARMED_r<rect>`、`MINI_RESTORE_TAP_SENT_r<rect>`、`MINI_TAP_DISPATCH_FAILED`、`MINI_RESTORE_TAP_FAILED`、`CONTACT_BAR_TWEEN_SIGNAL`、`CONTACT_BAR_TWEEN_START_s<..>_to<..>_d300`、`CONTACT_BAR_TWEEN_HOLD_s<..>`、`CONTACT_BAR_TWEEN_RELEASE_r<..>`、`CONTACT_BAR_TWEEN_END_<real|hide|hidden>_s<..>`、`CONTACT_BAR_TWEEN_SKIP_<noview|running|noanchor|task|notmini|nosize|delta>_*`、`CONTACT_BAR_TWEEN_LISTEN_FAILED`。

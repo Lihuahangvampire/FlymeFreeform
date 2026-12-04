@@ -54,6 +54,38 @@ internal class MiniWindowMute(
     /** 已经报过「按下了一个浮动窗口但不是迷你窗」的任务号：每个窗口只报一次，避免每次点击都刷日志。 */
     private val reportedNonMini = HashSet<Int>()
 
+    /** 在浮动任务里找「按下点所在的迷你窗」（原来内联在本类里，见 [MiniWindowLocator]）。 */
+    private val locator = MiniWindowLocator(
+        metrics = context.resources.displayMetrics,
+        controller = controller,
+        zoomTasks = ::zoomTasks,
+        log = logger,
+        reportedNonMini = reportedNonMini,
+    )
+
+    /**
+     * 迷你窗被「点一下」的回调（抬手时触发，带那块迷你窗的可见矩形）。
+     *
+     * 与长按静音是否开启无关：这是「迷你窗 → 小窗」恢复的早期信号，SystemUI 侧的气泡
+     * 靠它提前起补间（终态矩形要等 800ms 才吐出来）。识别逻辑见 [MiniTapTracker]。
+     */
+    var onMiniTap: ((Rect) -> Unit)?
+        get() = tapTracker.onMiniTap
+        set(value) {
+            tapTracker.onMiniTap = value
+        }
+
+    private val tapTracker = MiniTapTracker(
+        // 只看总开关：应用范围留空 = 用内置清单，按列表非空判会把默认配置的用户全挡掉。
+        isWanted = { configuration.snapshot.enabled },
+        hitTest = { x, y -> locator.miniWindowAt(x, y, quiet = true) },
+        boundsOf = locator::visibleBoundsOf,
+        rectText = locator::rectText,
+        log = logger,
+        slopPx = SLOP_PX,
+        maxTapMs = TAP_MAX_MS,
+    )
+
     /** 系统任务类，用来从控制器的集合字段里挑出真正的 Task 元素。 */
     private val taskClass: Class<*>? =
         runCatching { Class.forName(TASK_CLASS, false, classLoader) }.getOrNull()
@@ -212,6 +244,8 @@ internal class MiniWindowMute(
      * 系统自己的长按逻辑已经不在这条窗口上）。
      */
     fun onEvent(event: MotionEvent): Boolean {
+        // 「点在迷你窗上」的识别与静音功能无关，先做（见 [MiniTapTracker]）。
+        tapTracker.onEvent(event)
         if (!isActive()) {
             if (armed) cancel()
             return false
@@ -223,7 +257,7 @@ internal class MiniWindowMute(
                 downX = event.x
                 downY = event.y
                 downAt = SystemClock.uptimeMillis()
-                val task = miniWindowAt(event.x, event.y) ?: return false
+                val task = locator.miniWindowAt(event.x, event.y) ?: return false
                 pressedTask = task
                 armed = true
                 handler.postDelayed(fire, longPressTimeout)
@@ -275,114 +309,6 @@ internal class MiniWindowMute(
         armed = false
         handler.removeCallbacks(fire)
     }
-
-    /**
-     * 按下位置所在的迷你窗；普通小窗、贴边悬挂、没有浮动窗口都返回 null。
-     *
-     * 「可见矩形」用系统自己的 `getFlexibleTaskVisibleBounds()`：迷你窗是缩放后的窗口，
-     * task 的 bounds 仍是整块显示区域，按它判定会让「在迷你窗外面长按」也算命中。
-     *
-     * 候选任务不止「最上层那一个」：ColorOS 17 把窗口缩成迷你窗之后，最上层的浮动任务
-     * 可能仍是原来那个大窗口（迷你窗是同一任务缩放后的另一层），只问 `getTopZoomTask()`
-     * 会一直拿到那个大窗口、永远判成「不是迷你窗」。所以把所有浮动任务都过一遍，
-     * 取「可见矩形包含按下点」的那个。
-     */
-    private fun miniWindowAt(x: Float, y: Float): Any? {
-        val metrics = context.resources.displayMetrics
-        val screenArea = metrics.widthPixels.toLong() * metrics.heightPixels
-        val candidates = zoomTasks()
-        if (candidates.isEmpty()) return null
-        val trace = StringBuilder()
-        var nonMiniHit: Any? = null
-        var nonMiniTrace = ""
-        var shown = 0
-        val seenMini = StringBuilder()
-        for (task in candidates) {
-            val taskBounds = OemReflect.callNoArg(task, "getBounds") as? Rect ?: continue
-            val visible =
-                (OemReflect.call(controller, "getFlexibleTaskVisibleBounds", task) as? Rect)
-                    ?.takeIf { !it.isEmpty } ?: taskBounds
-            val apiSaysMini = isInState(task, ColorOsFlexibleWindowState.MINI)
-            val state = ColorOsFlexibleWindowState.zoomStateOf(task)
-            val hit = visible.contains(x.toInt(), y.toInt())
-            val area = visible.width().toLong() * visible.height()            // 全屏窗口的可见矩形就是整块屏幕，按点判定必中，但它跟迷你窗没关系；空矩形（在别的
-            // 任务栈里、当前不可见）也不进日志，否则有效行会被几十条 0,0,0,0 挤掉。
-            val floating = area > 0 && area * 100 < screenArea * 80
-            if (floating && shown < 12) {
-                shown++
-                trace
-                    .append("|t").append(OemReflect.taskIdOf(task))
-                    .append("_vb").append(rectText(visible))
-                    .append("_api").append(apiSaysMini)
-                    .append("_z").append(state)
-                    .append(if (hit) "_HIT" else "_miss")
-                    .append("_").append(OemReflect.callNoArg(task, "getBasePackageName") as? String)
-            }
-            // 不管这一下按没按中，只要树里存在迷你窗就每秒记一次：命中判定失手时也能从
-            // 日志看出「迷你窗在哪、当时判成了什么」，不用再猜。
-            if (apiSaysMini == true || state == ColorOsFlexibleWindowState.MINI) {
-                seenMini
-                    .append("|t").append(OemReflect.taskIdOf(task))
-                    .append("_vb").append(rectText(visible))
-                    .append(if (hit) "_HIT" else "_miss")
-            }
-            if (!hit) continue
-            val mini =
-                when {
-                    apiSaysMini == true -> true
-                    state == ColorOsFlexibleWindowState.MINI -> true
-                    apiSaysMini == false -> false
-                    state != ColorOsFlexibleWindowState.UNREADABLE -> false
-                    // 两条系统判据都拿不到时才按尺寸兜底：宽高都明显小于屏幕才算迷你窗。
-                    visible.width() > 0 && visible.height() > 0 ->
-                        visible.width() * 100 <= metrics.widthPixels * MINI_MAX_SIZE_PERCENT &&
-                            visible.height() * 100 <= metrics.heightPixels * MINI_MAX_SIZE_PERCENT
-                    else -> false
-                }
-            if (mini) {
-                logger(
-                    Log.INFO,
-                    "MINI_LONG_PRESS_ARMED_x" + x.toInt() + "_y" + y.toInt() + "_api$apiSaysMini" +
-                        "_zoom${state}_vb" + rectText(visible) + "_cand" + candidates.size,
-                    null,
-                )
-                return task
-            }
-            // 普通小窗上的长按要留给系统的「缩成迷你窗」：不能在这里静音。
-            // 但候选里可能还有真正的迷你窗，先记下来继续找，别急着收手。
-            if (floating && nonMiniHit == null) {
-                nonMiniHit = task
-                nonMiniTrace =
-                    "_api$apiSaysMini" + "_zoom$state" + "_vb" + rectText(visible) +
-                        "_task" + OemReflect.taskIdOf(task) + "_" +
-                        (OemReflect.callNoArg(task, "getBasePackageName") as? String)
-            }
-        }
-        if (seenMini.isNotEmpty()) {
-            val now = SystemClock.uptimeMillis()
-            if (now - lastMiniSeenLog > 1000L) {
-                lastMiniSeenLog = now
-                logger(Log.INFO, "MINI_SEEN$seenMini", null)
-            }
-        }
-        if (nonMiniHit != null) {
-            // 每个窗口只报一次，用来区分「判据说不是迷你窗」和「事件根本没到」。
-            if (reportedNonMini.add(OemReflect.taskIdOf(nonMiniHit))) {
-                logger(Log.INFO, "MINI_LONG_PRESS_NOT_MINI$nonMiniTrace", null)
-            }
-            return null
-        }
-        // 一下都没命中：把候选任务的可见矩形都打出来，直接对坐标就知道差在哪。
-        logger(
-            Log.INFO,
-            "MINI_TOUCH_MISS_x" + x.toInt() + "_y" + y.toInt() + "_n" + candidates.size + trace,
-            null,
-        )
-        return null
-    }
-
-    private fun rectText(rect: Rect): String =
-        rect.left.toString() + "," + rect.top + "," + rect.right + "," + rect.bottom
 
     /** 当前所有浮动任务：先按已知方法取，再扫描控制器上的集合字段兜底（只扫一次记住字段）。 */
     private fun zoomTasks(): List<Any> {
@@ -464,9 +390,6 @@ internal class MiniWindowMute(
 
     private var taskSourcesCache: List<Any>? = null
 
-    /** 上一次打 `MINI_SEEN` 的时间，避免每次按下都刷一行。 */
-    private var lastMiniSeenLog = 0L
-
     private fun collectTasks(value: Any, out: MutableSet<Any>) {
         when (value) {
             is Iterable<*> -> value.forEach { if (looksLikeTask(it)) out.add(it!!) }
@@ -506,9 +429,6 @@ internal class MiniWindowMute(
         listFieldNames = names
         return names
     }
-
-    private fun isInState(task: Any, state: Int): Boolean? =
-        OemReflect.call(controller, "isTaskInFlexibleState", task, state) as? Boolean
 
     private fun toggleMute(task: Any) {
         val packageName = packageNameOf(task)
@@ -829,6 +749,9 @@ internal class MiniWindowMute(
     private companion object {
         /** 位移超过这个像素数就不再算长按。 */
         const val SLOP_PX = 40f
+
+        /** 超过这个按住时长就按「长按（迷你窗菜单）」处理，不再当作「点开恢复」。 */
+        const val TAP_MAX_MS = 400L
 
         /**
          * 判定长按的按住时长。

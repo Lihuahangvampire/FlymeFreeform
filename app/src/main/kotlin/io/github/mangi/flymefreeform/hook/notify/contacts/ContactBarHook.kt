@@ -23,12 +23,14 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 
 internal class ContactBarHook(
     private val module: XposedModule,
     private val controller: ContactBarController,
+    private val context: Context,
 ) {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -45,6 +47,7 @@ internal class ContactBarHook(
     fun install(classLoader: ClassLoader) {
         // 新会话进来时让条子自己刷新，不用等用户再动一下小窗。
         runCatching { RecentContactsStore.instance?.onChanged = { controller.refresh() } }
+        registerMiniRestoreReceiver()
         // 重算时先问一次「现在最前面是谁、是不是小窗」，别拿旧矩形硬撑。
         // ActivityTaskManager.getTasks 在 C17 的 SystemUI 里始终返回空列表（四种布尔组合都试过，
         // 无异常、无数据），这条路走不通，不能拿它当「小窗还在不在」的判据 —— 20:40 那轮就是它
@@ -53,6 +56,35 @@ internal class ContactBarHook(
         // 装完自己先算一次：只看通知的话，小窗先开、消息后到中间那段就一直是空的。
         handler.postDelayed({ runCatching { controller.refresh() } }, FIRST_REFRESH_MS)
         tryLoad(classLoader)
+    }
+
+    /**
+     * 接 system_server 发来的「迷你窗被点了一下」。
+     *
+     * 迷你窗 → 小窗是 ColorOS 自己的一次性恢复动画，`zoomRect` 全程不动（实测抬手到终态
+     * 862ms），气泡要提前起补间就只能靠这个抬手信号。载荷只用来核对，判断「现在是不是迷你
+     * 尺度」由控制器自己按当前变换算——伪造这条广播最多让气泡补间一次，不动任何数据。
+     */
+    private fun registerMiniRestoreReceiver() {
+        try {
+            context.registerReceiver(
+                object : android.content.BroadcastReceiver() {
+                    override fun onReceive(receiverContext: Context?, intent: android.content.Intent?) {
+                        if (intent?.action != SharedStateProtocol.ACTION_MINI_RESTORE) return
+                        log(Log.INFO, "CONTACT_BAR_TWEEN_SIGNAL", null)
+                        controller.onMiniRestoreTap()
+                    }
+                },
+                android.content.IntentFilter(SharedStateProtocol.ACTION_MINI_RESTORE),
+                Context.RECEIVER_EXPORTED,
+            )
+        } catch (error: RuntimeException) {
+            log(Log.WARN, "CONTACT_BAR_TWEEN_LISTEN_FAILED", error)
+        }
+    }
+
+    private fun log(priority: Int, code: String, throwable: Throwable?) {
+        runCatching { module.log(priority, TAG, code, throwable) }
     }
 
     /**

@@ -175,6 +175,8 @@ internal class ColorOsFreeformCoordinator(
             PillTouchMuteHook(module, configuration) { packageName, taskId ->
                 miniWindowMute?.toggleFromPill(packageName, taskId)
             }.install(classLoader)
+            // 迷你窗被点一下 → 通知 SystemUI 提前起气泡补间（终态矩形要等 800ms 才吐出来）。
+            miniWindowMute?.onMiniTap = { rect -> broadcastMiniRestore(rect) }
             registerToolRequestReceiver()
             registerConfigPushReceiver()
             // @author bomo 侧滑扩展：SystemUI 判出「滑够了」之后从这里落地动作。
@@ -721,15 +723,10 @@ internal class ColorOsFreeformCoordinator(
         }
     }
 
-    /**
-     * Hook 进程的框架远端配置是只读的（实测 `edit()` 抛 `UnsupportedOperationException`），
-     * 因此「最近小窗」经广播交给模块 App 落盘，侧边栏进程随后按只读方式读取渲染。
-     */
-    /**
-     * 把侧边栏工具目录转发给模块 App。
-     * system_server 发出的广播不受厂商「后台启动管控」限制（实测侧边栏进程会被拦），
-     * App 收到后落盘，设置界面的工具列表与扇形的工具图标都读这份数据。
-     */
+    /** 迷你窗被点一下（抬手那一刻）→ 通知 SystemUI 提前起补间，见 [MiniRestoreSender]。 */
+    private fun broadcastMiniRestore(rect: android.graphics.Rect) =
+        MiniRestoreSender.send(context, rect, logger)
+
     /**
      * App 打开设置时会广播索要工具目录（被动中继可能赶上 App 冷启动被厂商启动策略延迟），
      * 这里注册接收器：收到请求就回发一次目录广播并刷新 Settings 文本副本。

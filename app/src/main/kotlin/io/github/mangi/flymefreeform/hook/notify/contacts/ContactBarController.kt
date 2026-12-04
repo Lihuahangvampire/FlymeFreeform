@@ -13,6 +13,9 @@
 
 package io.github.mangi.flymefreeform.hook.notify.contacts
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -29,6 +32,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.widget.ImageView
 import android.widget.LinearLayout
 
@@ -102,6 +106,18 @@ internal class ContactBarController(
     /** 看门狗心跳计数，用来节流日志。 */
     private var watchTicks = 0
 
+    /** 迷你窗 → 小窗的本地补间（点恢复时启动，真实矩形一到就撤）。 */
+    private var restoreTween: ValueAnimator? = null
+
+    /** 补间启动那一刻的迷你矩形：之后只要这个矩形变了，就说明真实数据来了，立刻撤补间。 */
+    private var tweenBaseRect: Rect? = null
+
+    /** 补间跑完、真实矩形还没到时的「原地保持」标记（等于当时的迷你矩形）。 */
+    private var tweenHoldRect: Rect? = null
+
+    /** 这次结束是不是我们主动 cancel 的（cancel 也会回调 onAnimationEnd）。 */
+    private var tweenCancelled = false
+
     /** 上一轮探针输出，值没变就不刷日志。 */
     private var lastProbeText = ""
 
@@ -124,6 +140,108 @@ internal class ContactBarController(
     internal fun screenWidth(): Int = context.resources.displayMetrics.widthPixels
 
     internal fun screenHeight(): Int = context.resources.displayMetrics.heightPixels
+
+    /**
+     * 迷你窗被点了一下（system_server 在抬手那一刻发来）。
+     *
+     * ColorOS 的「迷你窗 → 小窗」是一次性恢复动画，实测抬手到终态矩形 862ms，中间 `zoomRect`
+     * 一动不动（每 16ms 采样全是旧迷你矩形）。所以不能等数据：抬手就按「目标 = 正常小窗基准」
+     * 起一条本地补间，和小窗自己的放大动画同时走；真实矩形一到（[applyGeometry]）就撤掉补间、
+     * 落到真实值做最后校正。
+     *
+     * 只在「当前确实是迷你尺度」时启动，正常态点一下不会触发。
+     */
+    fun onMiniRestoreTap() {
+        handler.post {
+            val skip = when {
+                view == null || content == null -> "noview"
+                restoreTween != null -> "running"
+                anchor == null -> "noanchor"
+                anchor!!.taskId != floatingTaskId -> "task"
+                (lastTransform?.scale ?: 1f) > MINI_TWEEN_MAX_SCALE -> "notmini"
+                barW <= 0 || barH <= 0 -> "nosize"
+                else -> ""
+            }
+            if (skip.isNotEmpty()) {
+                log(Log.INFO, "CONTACT_BAR_TWEEN_SKIP_" + skip + "_s" + barScale + "_a" + anchor?.taskId + "_f" + floatingTaskId, null)
+                return@post
+            }
+            val a = anchor ?: return@post
+            val from = lastTransform ?: return@post
+            val displayW = screenWidth()
+            val displayH = screenHeight()
+            val w = barW.toFloat()
+            val h = barH.toFloat()
+            if (w <= 0f || h <= 0f) return@post
+            val target = computeBubbleTransform(
+                normalWindowRef(displayW, displayH),
+                a,
+                w,
+                h,
+                safeInsets(),
+                displayW,
+                displayH,
+            )
+            if (kotlin.math.abs(target.scale - from.scale) < MINI_TWEEN_MIN_DELTA) {
+                log(Log.INFO, "CONTACT_BAR_TWEEN_SKIP_delta_s" + from.scale + "_t" + target.scale, null)
+                return@post
+            }
+            tweenBaseRect = MiniTaskProbe.clientState()?.zoomRect?.let { Rect(it) }
+            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = RESTORE_TWEEN_MS
+                interpolator = TWEEN_INTERPOLATOR
+                addUpdateListener { va ->
+                    applyTransform(lerpTransform(from, target, va.animatedFraction), w)
+                }
+            }
+            animator.addListener(
+                object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (restoreTween !== animator) return
+                        restoreTween = null
+                        if (tweenCancelled) {
+                            tweenCancelled = false
+                            tweenBaseRect = null
+                            return
+                        }
+                        // 补间跑完但真实矩形还没到（实测终态比抬手晚 860ms）：把迷你矩形留作
+                        // 「保持标记」，否则下一拍采样又把气泡拍回迷你尺寸 —— 那才是更大的跳变。
+                        tweenHoldRect = tweenBaseRect
+                        tweenBaseRect = null
+                        log(Log.INFO, "CONTACT_BAR_TWEEN_HOLD_s" + barScale, null)
+                    }
+                },
+            )
+            restoreTween = animator
+            log(
+                Log.INFO,
+                "CONTACT_BAR_TWEEN_START_s" + from.scale + "_to" + target.scale + "_d" + RESTORE_TWEEN_MS,
+                null,
+            )
+            animator.start()
+        }
+    }
+
+    /** 撤掉补间：真实几何到来、窗口被拆、任务换人时都必须立刻停，绝不让补间压住真数据。 */
+    private fun cancelRestoreTween(reason: String) {
+        val current = restoreTween
+        val holding = tweenHoldRect
+        if (current == null && holding == null) return
+        restoreTween = null
+        tweenBaseRect = null
+        tweenHoldRect = null
+        if (current != null) {
+            // 标记成「主动取消」：cancel() 也会回调 onAnimationEnd，不能让它再把保持标记立起来。
+            tweenCancelled = true
+            runCatching { current.cancel() }
+        }
+        log(Log.INFO, "CONTACT_BAR_TWEEN_END_" + reason + "_s" + barScale, null)
+    }
+
+    /** 补间用：两个变换之间按比例插值（见 [ContactBarGeometry.lerp]）。 */
+    private fun lerpTransform(from: BarTransform, to: BarTransform, f: Float): BarTransform =
+        ContactBarGeometry.lerp(from, to, f)
+
 
     /**
      * 小窗任务变化：只有聊天应用处于「小窗形态」时才允许聚合条出现。
@@ -289,6 +407,8 @@ internal class ContactBarController(
             .isSuccess
         if (!removed) return
         log(Log.INFO, "CONTACT_BAR_HIDE_$reason", null)
+        // 窗口没了，补间必须停：它每一帧都在往已经分离的视图上写 translation。
+        cancelRestoreTween("hide")
         view = null
         content = null
         params = null
@@ -475,6 +595,8 @@ internal class ContactBarController(
             // 恢复时零 addView，才可能跟手。真没了由 onTaskGone / clientState()==null 收尾。
             sideHidden = true
             setBarVisible(false)
+            // 藏起来的条子不该继续补间：下一拍亮出来时位置已经过期。
+            cancelRestoreTween("hidden")
             return true
         }
         sideHidden = false
@@ -506,6 +628,21 @@ internal class ContactBarController(
         val h = barH.toFloat()
         if (w <= 0f || h <= 0f) return false
         val box = rect ?: MiniTaskProbe.clientState()?.zoomRect
+        // 补间期间真实矩形还没变（恢复动画不写这个字段）：让补间独占变换，别每拍把迷你值拍回去。
+        if (restoreTween != null) {
+            val base = tweenBaseRect
+            if (box == null || base == null || !sameRect(box, base, TWEEN_RECT_TOLERANCE_PX)) {
+                cancelRestoreTween("real")
+            } else {
+                return false
+            }
+        }
+        // 补间跑完、终态还没到：保持补间终点，等真实矩形一变就交还控制权。
+        tweenHoldRect?.let { hold ->
+            if (box == null || sameRect(box, hold, TWEEN_RECT_TOLERANCE_PX)) return false
+            tweenHoldRect = null
+            log(Log.INFO, "CONTACT_BAR_TWEEN_RELEASE_r" + box.toShortString(), null)
+        }
         val a = anchor ?: run {
             // 基准还没稳：先按老版本几何摆着，绝不用半截数据算。
             if (box != null && trySampleAnchor(RectF(box), displayW, displayH, w, h)) {
@@ -590,19 +727,10 @@ internal class ContactBarController(
         }
     }
 
-    /** 老版本几何：屏幕横向居中、距底 120dp，气泡分布完全不变。 */
-    private fun legacyTransform(
-        displayW: Int,
-        displayH: Int,
-        barW: Float,
-        barH: Float,
-    ): BarTransform {
-        val minX = dp(SCREEN_INSET_DP)
-        val maxX = (displayW - barW.toInt() - minX).coerceAtLeast(minX)
-        val left = ((displayW - barW) / 2f).toInt().coerceIn(minX, maxX).toFloat()
-        val top = (displayH - barH - dp(BOTTOM_MARGIN_DP))
-        return BarTransform(left.toInt(), top.toInt(), 1f, 0f, 0f)
-    }
+    private fun legacyTransform(displayW: Int, displayH: Int, barW: Float, barH: Float): BarTransform =
+        ContactBarGeometry.legacyTransform(
+            displayW, displayH, barW, barH, dp(SCREEN_INSET_DP), dp(BOTTOM_MARGIN_DP),
+        )
 
     /**
      * 试采基准 W0（正常小窗稳态视觉矩形）。
@@ -704,11 +832,7 @@ internal class ContactBarController(
             )
         }.getOrDefault(SafeInsets())
 
-    /**
-     * 刚体变换：位置与尺寸共用同一个 s，四向安全区兜底。
-     *
-     * `left` 用未缩放的 barW 折半，是因为 pivotX = barW/2；屏幕防裁剪判断用缩放后的半宽。
-     */
+    /** 刚体变换（见 [ContactBarGeometry.computeBubbleTransform]）。 */
     private fun computeBubbleTransform(
         r: RectF,
         anchor: AnchorState,
@@ -717,43 +841,16 @@ internal class ContactBarController(
         insets: SafeInsets,
         displayW: Int,
         displayH: Int,
-    ): BarTransform {
-        if (anchor.w0.width() <= 0f || anchor.w0.height() <= 0f) {
-            return BarTransform(
-                left = ((displayW - barW) / 2f).toInt(),
-                top = (displayH - barH - dp(BOTTOM_MARGIN_DP)).toInt(),
-                scale = 1f,
-                subX = 0f,
-                subY = 0f,
-            )
-        }
-        val sx = r.width() / anchor.w0.width()
-        val sy = r.height() / anchor.w0.height()
-        val s = minOf(sx, sy).coerceIn(MIN_BAR_SCALE, 1f)
-        val rawCenterX = r.centerX() + anchor.dx0 * s
-        val rawTop = r.bottom + anchor.dy0 * s
-        val halfScaledW = barW * s * 0.5f
-        val loX = insets.left + halfScaledW
-        val hiX = (displayW - insets.right - halfScaledW).coerceAtLeast(loX)
-        val centerX = rawCenterX.coerceIn(loX, hiX)
-        val loY = insets.top.toFloat()
-        val hiY = (displayH - insets.bottom - barH * s).coerceAtLeast(loY)
-        val top = rawTop.coerceIn(loY, hiY)
-        val leftF = centerX - barW * 0.5f
-        val winX = kotlin.math.floor(leftF).toInt()
-        val winY = kotlin.math.floor(top).toInt()
-        return BarTransform(
-            left = winX,
-            top = winY,
-            scale = s,
-            subX = leftF - winX,
-            subY = top - winY,
-        )
-    }
+    ): BarTransform = ContactBarGeometry.computeBubbleTransform(
+        r, anchor, barW, barH, insets, displayW, displayH, dp(BOTTOM_MARGIN_DP), MIN_BAR_SCALE,
+    )
+
+    /** 两个矩形是否几乎重合（补间用：容忍 1~2px 的取整差）。 */
+    private fun sameRect(a: Rect, b: Rect, tolerance: Int): Boolean =
+        ContactBarGeometry.sameRect(a, b, tolerance)
 
     /** 迷你窗：矩形小到摆不下，或者被系统最小化成了边缘小气泡。 */
-    private fun isMiniNow(): Boolean =
-        taskIsMini ||
+    private fun isMiniNow(): Boolean =        taskIsMini ||
             (lastBounds?.let { isMiniWindow(it) } == true) ||
             MiniTaskProbe.isMinimized(floatingTaskId)
 
@@ -972,44 +1069,9 @@ internal class ContactBarController(
      * 只能反射 + 动态代理挂上去。返回 false 表示挂不上——此时宿主不能开成全屏，
      * 否则会吞掉底层所有点击，调用方必须退回老的小窗口模式。
      */
-    private fun installTouchableRegion(root: View): Boolean = runCatching {
-        val vtoClass = android.view.ViewTreeObserver::class.java
-        val listenerClass = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
-        val infoClass = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
-        val setInsets = infoClass.getMethod("setTouchableInsets", Int::class.javaPrimitiveType)
-        val regionField = infoClass.getField("touchableRegion")
-        val proxy = java.lang.reflect.Proxy.newProxyInstance(
-            listenerClass.classLoader,
-            arrayOf(listenerClass),
-        ) { _, method, args ->
-            when (method.name) {
-                "onComputeInternalInsets" -> {
-                    val info = args?.getOrNull(0)
-                    if (info != null) {
-                        setInsets.invoke(info, TOUCHABLE_INSETS_REGION)
-                        val region = regionField.get(info) as android.graphics.Region
-                        if (computeTouchRegion(touchRegionRect)) {
-                            region.set(touchRegionRect)
-                        } else {
-                            // 还没有变换就先什么都别要：空区等于整窗不接触摸。
-                            region.setEmpty()
-                        }
-                    }
-                }
-                "toString" -> return@newProxyInstance "ContactBarTouchRegion"
-                "hashCode" -> return@newProxyInstance System.identityHashCode(root)
-                "equals" -> return@newProxyInstance args?.getOrNull(0) === root
-            }
-            null
-        }
-        vtoClass.getMethod("addOnComputeInternalInsetsListener", listenerClass)
-            .invoke(root.viewTreeObserver, proxy)
-        log(Log.INFO, "CONTACT_BAR_FULLSCREEN_HOST", null)
-        true
-    }.getOrElse {
-        log(Log.WARN, "CONTACT_BAR_TOUCH_REGION_FAILED", it)
-        false
-    }
+    /** 触摸区收紧（见 [installTouchableRegion]）。 */
+    private fun installTouchableRegion(root: View): Boolean =
+        installTouchableRegion(root, touchRegionRect, ::computeTouchRegion, log)
 
     /** 按当前变换算出气泡的屏幕像素矩形；没有变换时返回 false。 */
     private fun computeTouchRegion(out: Rect): Boolean {
@@ -1029,26 +1091,9 @@ internal class ContactBarController(
         return !out.isEmpty
     }
 
-    /** 没有头像时按会话名画一张「首字 + 由名字决定的底色」。 */
-    private fun initialBitmap(name: String, size: Int): android.graphics.Bitmap {
-        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        val palette = intArrayOf(0xFF5B8DEF.toInt(), 0xFF34C759.toInt(), 0xFFFF9500.toInt(), 0xFFAF52DE.toInt(), 0xFFFF3B30.toInt())
-        val color = palette[(name.hashCode() and 0x7FFFFFFF) % palette.size]
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-        }
-        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
-        val text = name.trim().take(1).ifEmpty { "?" }
-        val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = android.graphics.Color.WHITE
-            textSize = size * 0.52f
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
-        val baseline = size / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
-        canvas.drawText(text, size / 2f, baseline, textPaint)
-        return bitmap
-    }
+    /** 没有头像时按会话名画一张「首字 + 由名字决定的底色」（见 [initialBitmap]）。 */
+    private fun initialBitmap(name: String, size: Int): android.graphics.Bitmap = initialBitmap(name, size)
+
 
     /**
      * 头像右下角的应用角标；拿不到图标就返回 null。
@@ -1389,6 +1434,26 @@ internal class ContactBarController(
         /** 气泡顶边相对小窗底边的默认间距（px）：迷你态按 s 等比缩小。 */
         const val ANCHOR_DY0_PX = 45f
 
+        /**
+         * 迷你窗 → 小窗的本地补间时长（ms）。
+         *
+         * 实测抬手到终态矩形 862ms，其中窗口自己的恢复动画约 300ms；补间跟着这段走，
+         * 气泡才和小窗一起放大，而不是等小窗放完再跳。
+         */
+        const val RESTORE_TWEEN_MS = 300L
+
+        /** 只有迷你尺度（s ≤ 0.5）才起补间：正常小窗上点一下不该动。 */
+        const val MINI_TWEEN_MAX_SCALE = 0.5f
+
+        /** 缩放差小于这个值就不补间，直接落位（避免为 1~2px 起动画）。 */
+        const val MINI_TWEEN_MIN_DELTA = 0.15f
+
+        /** 补间期间判定「真实矩形变了」的容差（px）。 */
+        const val TWEEN_RECT_TOLERANCE_PX = 2
+
+        /** 补间曲线：Material 标准减速（等价 FastOutSlowIn），system 的恢复动画也是这条手感。 */
+        val TWEEN_INTERPOLATOR = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+
         /** 判定「矩形没动」的像素容差，同时用于基准采样去抖。 */
         const val ANCHOR_STABLE_PX = 2f
 
@@ -1430,34 +1495,3 @@ internal data class BarConfig(
     val maxBubbles: Int = 5,
 )
 
-/**
- * 刚性锚定基准：只在正常小窗稳态采样一次。
- *
- * `dx0 / dy0` 是条子在基准态相对小窗的像素偏移，运行时统一乘缩放比 s 还原，
- * 保证「气泡与小窗是一个刚体」。
- */
-internal data class AnchorState(
-    val taskId: Int,
-    val displayW: Int,
-    val displayH: Int,
-    val w0: RectF,
-    val dx0: Float,
-    val dy0: Float,
-)
-
-/** 气泡的最终落位：left/top 是整数像素，subX/subY 是补足亚像素的 translation。 */
-internal data class BarTransform(
-    val left: Int,
-    val top: Int,
-    val scale: Float,
-    val subX: Float = 0f,
-    val subY: Float = 0f,
-)
-
-/** 屏幕安全区（px）。 */
-internal data class SafeInsets(
-    val left: Int = 0,
-    val top: Int = 0,
-    val right: Int = 0,
-    val bottom: Int = 0,
-)
