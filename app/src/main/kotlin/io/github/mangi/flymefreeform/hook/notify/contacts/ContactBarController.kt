@@ -74,6 +74,19 @@ internal class ContactBarController(
     /** 上一轮几何日志，值没变就不重复打。 */
     private var lastGeoText = ""
 
+    /** 条子未缩放的像素尺寸（窗口是全屏宿主，尺寸由这里记着）。 */
+    private var barW = 0
+    private var barH = 0
+
+    /** 最近一次生效的变换：触摸区收紧与日志都用它。 */
+    private var lastTransform: BarTransform? = null
+
+    /** 是否用「全屏宿主 + 纯 translation」模式；触摸区装不上就为 false，退回老的小窗口模式。 */
+    private var fullscreenHost = false
+
+    /** 触摸区复用的矩形，避免每帧遍历都新建对象。 */
+    private val touchRegionRect = android.graphics.Rect()
+
 
     /** 条子是否因「最小化成侧边小气泡」而隐藏：隐藏不清除，恢复即回来。 */
     private var sideHidden = false
@@ -264,6 +277,9 @@ internal class ContactBarController(
         view = null
         content = null
         params = null
+        // 视图没了，旧的变换/触摸区一律作废：重建时重新算，别拿上次的位置碰运气。
+        lastTransform = null
+        lastGeoText = ""
         shownForTaskId = -1
         shownSignature = ""
     }
@@ -289,12 +305,10 @@ internal class ContactBarController(
             build(taskId, pkg, list, store, width, height)
         }
         val current = view ?: return
-        val layoutParams = params ?: return
-        val geo = applyGeometry(current, layoutParams)
-        runCatching { windowManager?.updateViewLayout(current, layoutParams) }
-            .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
+        applyGeometry()
         if (samples <= 20) {
-            log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + geo.first + "_y" + geo.second + "_cnt" + list.size + "_w" + width + "_sc" + barScale, null)
+            val at = lastTransform
+            log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + (at?.left ?: 0) + "_y" + (at?.top ?: 0) + "_cnt" + list.size + "_w" + width + "_sc" + barScale, null)
         }
         scheduleRecheck()
         scheduleAutoHide()
@@ -400,18 +414,9 @@ internal class ContactBarController(
         }
         sideHidden = false
         if (baselineScale <= 0f) baselineScale = state.scale
-        val current = view ?: return false
-        val layoutParams = params ?: return false
-        val before = layoutParams.x to layoutParams.y
-        val beforeScale = barScale
-        applyGeometry(current, layoutParams)
-        val changed = kotlin.math.abs(barScale - beforeScale) > SCALE_EPSILON ||
-            layoutParams.x != before.first || layoutParams.y != before.second
-        if (changed) {
-            runCatching { windowManager?.updateViewLayout(current, layoutParams) }
-                .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
-        }
-        return changed
+        if (view == null) return false
+        // 全屏宿主 + 纯 translation：跟随路径上不再调 updateViewLayout，零 Binder relayout。
+        return applyGeometry()
     }
 
     /**
@@ -420,7 +425,7 @@ internal class ContactBarController(
      * 正常小窗（R = W0）时公式恒等于老版本位置；迷你窗时气泡尺寸与相对小窗的距离
      * 严格按同一个 s 收缩，实现「气泡跟小窗锚成一个整体」。
      */
-    private fun applyGeometry(current: View, layoutParams: WindowManager.LayoutParams): Pair<Int, Int> {
+    private fun applyGeometry(): Boolean {
         val displayW = screenWidth()
         val displayH = screenHeight()
         // 屏幕尺寸变了（旋转/折叠屏）→ 基准全部过期，清掉重新锚定。
@@ -431,78 +436,91 @@ internal class ContactBarController(
                 lastSeenRect = null
             }
         }
-        val barW = layoutParams.width.toFloat()
-        val barH = layoutParams.height.toFloat()
+        val w = barW.toFloat()
+        val h = barH.toFloat()
+        if (w <= 0f || h <= 0f) return false
         val rect = MiniTaskProbe.clientState()?.zoomRect
         val a = anchor ?: run {
             // 基准还没稳：先按老版本几何摆着，绝不用半截数据算。
-            if (rect != null && trySampleAnchor(RectF(rect), displayW, displayH, barW, barH)) {
+            if (rect != null && trySampleAnchor(RectF(rect), displayW, displayH, w, h)) {
                 anchor
             } else {
                 null
             }
         }
-        if (a == null || rect == null || rect.isEmpty) {
-            return applyLegacyGeometry(layoutParams, displayW, displayH, barW, barH)
+        val beforeScale = barScale
+        val before = lastTransform
+        val t = if (a == null || rect == null || rect.isEmpty) {
+            legacyTransform(displayW, displayH, w, h)
+        } else {
+            computeBubbleTransform(RectF(rect), a, w, h, safeInsets(), displayW, displayH)
         }
-        val t = computeBubbleTransform(RectF(rect), a, barW, barH, safeInsets(), displayW, displayH)
-        applyTransform(t, barW)
-        layoutParams.x = t.left
-        layoutParams.y = t.top
+        applyTransform(t, w)
         // 值变了才打一行：排查「到底跟没跟、跟到哪」用。
-        val geo = rect.toShortString() + "_s" + t.scale + "_x" + t.left + "_y" + t.top
+        val geo = (rect?.toShortString() ?: "none") + "_s" + t.scale + "_x" + t.left + "_y" + t.top
         if (geo != lastGeoText) {
             lastGeoText = geo
             log(Log.INFO, "CONTACT_BAR_GEO_$geo", null)
         }
-        return t.left to t.top
+        return kotlin.math.abs(t.scale - beforeScale) > SCALE_EPSILON || before != t
     }
 
     /**
-     * 把变换落到视图：整数像素交给窗口，小数残差交给 translation，消除 1px 抖动。
+     * 把变换落到视图。
      *
-     * 缩放只动 content 层（root 尺寸永不变），pivot 锁在顶边中点：
-     * 这样 lp 的 (x, y) 与缩放后的视觉顶边中点严格重合，不会多掉 `(1-s)/2×H`。
+     * 全屏宿主模式：只改 View 属性（translation + scale），全程零 WindowManager 调用，
+     * 位置由 RenderThread 直接提交，不再等一次 relayout traversal。
+     * 退路模式：lp.x/y 定位 + 亚像素 translation，仍走 updateViewLayout。
      */
     private fun applyTransform(t: BarTransform, barW: Float) {
         val target = content
         barScale = t.scale
+        lastTransform = t
         if (target == null) return
-        target.pivotX = barW / 2f
-        target.pivotY = 0f
-        if (kotlin.math.abs(target.scaleX - t.scale) > SCALE_EPSILON) {
+        if (target.pivotX != barW / 2f || target.pivotY != 0f) {
+            target.pivotX = barW / 2f
+            target.pivotY = 0f
+        }
+        val scaleChanged = kotlin.math.abs(target.scaleX - t.scale) > SCALE_EPSILON
+        if (scaleChanged) {
             target.scaleX = t.scale
             target.scaleY = t.scale
         }
-        // lp 只能取整，剩下的 0.x 像素用 translation 补，快速拖动时不会一格一格跳。
+        if (fullscreenHost) {
+            // 亚像素也一起给出去：120Hz 下 0.x 像素的取整抖动肉眼可见。
+            target.translationX = t.subX + t.left
+            target.translationY = t.subY + t.top
+            return
+        }
+        val lp = params
+        if (lp == null) {
+            target.translationX = t.subX + t.left
+            target.translationY = t.subY + t.top
+            return
+        }
         target.translationX = t.subX
         target.translationY = t.subY
+        if (lp.x != t.left || lp.y != t.top) {
+            lp.x = t.left
+            lp.y = t.top
+            val root = view ?: return
+            runCatching { windowManager?.updateViewLayout(root, lp) }
+                .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
+        }
     }
 
     /** 老版本几何：屏幕横向居中、距底 120dp，气泡分布完全不变。 */
-    private fun applyLegacyGeometry(
-        layoutParams: WindowManager.LayoutParams,
+    private fun legacyTransform(
         displayW: Int,
         displayH: Int,
         barW: Float,
         barH: Float,
-    ): Pair<Int, Int> {
-        barScale = 1f
-        content?.let {
-            it.pivotX = barW / 2f
-            it.pivotY = 0f
-            it.scaleX = 1f
-            it.scaleY = 1f
-            it.translationX = 0f
-            it.translationY = 0f
-        }
+    ): BarTransform {
         val minX = dp(SCREEN_INSET_DP)
-        val x = ((displayW - barW) / 2f).toInt()
-            .coerceIn(minX, (displayW - barW.toInt() - minX).coerceAtLeast(minX))
-        val y = displayH - barH.toInt() - dp(BOTTOM_MARGIN_DP)
-        layoutParams.x = x
-        layoutParams.y = y
-        return x to y
+        val maxX = (displayW - barW.toInt() - minX).coerceAtLeast(minX)
+        val left = ((displayW - barW) / 2f).toInt().coerceIn(minX, maxX).toFloat()
+        val top = (displayH - barH - dp(BOTTOM_MARGIN_DP))
+        return BarTransform(left.toInt(), top.toInt(), 1f, 0f, 0f)
     }
 
     /**
@@ -670,7 +688,8 @@ internal class ContactBarController(
 
     private fun startWatch() {
         handler.removeCallbacks(watch)
-        handler.postDelayed(watch, WATCH_MS)
+        // 首拍也走高频：否则「刚要开始拖」时要白等一个静止档才动起来。
+        handler.postDelayed(watch, FOLLOW_MS)
     }
 
     private fun stopWatch() {
@@ -767,14 +786,21 @@ internal class ContactBarController(
                 android.widget.FrameLayout.LayoutParams(width, height),
             )
         }
+        barW = width
+        barH = height
+        // 触摸区能收紧成「只有气泡那一块」才敢用全屏宿主；装不上就退回老的小窗口模式，
+        // 否则一个全屏且可触摸的窗口会把底层所有点击都吃掉。
+        fullscreenHost = installTouchableRegion(root)
         // ColorOS 的柔性窗在 APPLICATION_OVERLAY 之上（看得见、点不着），所以按层从高到低试：
         // 状态栏子面板 → 导航栏面板 → 普通应用悬浮窗（兜底）。
         var added = false
         for (type in WINDOW_TYPES) {
             val layoutParams =
                 WindowManager.LayoutParams(
-                    width,
-                    height,
+                    // 全屏宿主时窗口固定不动，气泡靠 translation 走，跟随时零 Binder relayout；
+                    // 退路模式仍按条子实际尺寸开窗，用 lp.x/y 定位。
+                    if (fullscreenHost) WindowManager.LayoutParams.MATCH_PARENT else width,
+                    if (fullscreenHost) WindowManager.LayoutParams.MATCH_PARENT else height,
                     type,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -783,6 +809,8 @@ internal class ContactBarController(
                     android.graphics.PixelFormat.TRANSLUCENT,
                 ).apply {
                     gravity = Gravity.TOP or Gravity.START
+                    x = 0
+                    y = 0
                     title = "FlymeFreeformContactBar"
                     // 关掉系统栏自动避让：否则 WM 会把 y 偷偷顶到状态栏以下，坐标就不再是屏幕坐标。
                     fitInsetsTypes = 0
@@ -807,6 +835,69 @@ internal class ContactBarController(
             content = null
             params = null
         }
+    }
+
+    /**
+     * 把窗口触摸区收紧到气泡的视觉矩形。
+     *
+     * `ViewTreeObserver.OnComputeInternalInsetsListener` 是 @hide 接口，SDK 里拿不到，
+     * 只能反射 + 动态代理挂上去。返回 false 表示挂不上——此时宿主不能开成全屏，
+     * 否则会吞掉底层所有点击，调用方必须退回老的小窗口模式。
+     */
+    private fun installTouchableRegion(root: View): Boolean = runCatching {
+        val vtoClass = android.view.ViewTreeObserver::class.java
+        val listenerClass = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
+        val infoClass = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
+        val setInsets = infoClass.getMethod("setTouchableInsets", Int::class.javaPrimitiveType)
+        val regionField = infoClass.getField("touchableRegion")
+        val proxy = java.lang.reflect.Proxy.newProxyInstance(
+            listenerClass.classLoader,
+            arrayOf(listenerClass),
+        ) { _, method, args ->
+            when (method.name) {
+                "onComputeInternalInsets" -> {
+                    val info = args?.getOrNull(0)
+                    if (info != null) {
+                        setInsets.invoke(info, TOUCHABLE_INSETS_REGION)
+                        val region = regionField.get(info) as android.graphics.Region
+                        if (computeTouchRegion(touchRegionRect)) {
+                            region.set(touchRegionRect)
+                        } else {
+                            // 还没有变换就先什么都别要：空区等于整窗不接触摸。
+                            region.setEmpty()
+                        }
+                    }
+                }
+                "toString" -> return@newProxyInstance "ContactBarTouchRegion"
+                "hashCode" -> return@newProxyInstance System.identityHashCode(root)
+                "equals" -> return@newProxyInstance args?.getOrNull(0) === root
+            }
+            null
+        }
+        vtoClass.getMethod("addOnComputeInternalInsetsListener", listenerClass)
+            .invoke(root.viewTreeObserver, proxy)
+        log(Log.INFO, "CONTACT_BAR_FULLSCREEN_HOST", null)
+        true
+    }.getOrElse {
+        log(Log.WARN, "CONTACT_BAR_TOUCH_REGION_FAILED", it)
+        false
+    }
+
+    /** 按当前变换算出气泡的屏幕像素矩形；没有变换时返回 false。 */
+    private fun computeTouchRegion(out: Rect): Boolean {
+        val t = lastTransform ?: return false
+        if (barW <= 0 || barH <= 0) return false
+        val s = t.scale
+        val halfScaledW = barW * s * 0.5f
+        val cx = t.left + barW * 0.5f
+        val sw = screenWidth()
+        val sh = screenHeight()
+        val left = (cx - halfScaledW).toInt().coerceIn(0, sw)
+        val right = (cx + halfScaledW).toInt().coerceIn(left, sw)
+        val top = t.top.coerceIn(0, sh)
+        val bottom = (t.top + (barH * s).toInt()).coerceIn(top, sh)
+        out.set(left, top, right, bottom)
+        return !out.isEmpty
     }
 
     /** 没有头像时按会话名画一张「首字 + 由名字决定的底色」。 */
@@ -1149,15 +1240,15 @@ internal class ContactBarController(
         /** 条子挂着时多久自检一次「小窗还在不在」。 */
         const val RECHECK_MS = 800L
 
-        /** 形态看门狗的间隔：最小化/恢复/缩放都靠它发现，500ms 跟手一点。 */
-        const val WATCH_MS = 500L
+        /** 形态看门狗的间隔：静止时的兜底采样，也是「开始拖」的最坏发现延迟。 */
+        const val WATCH_MS = 120L
 
         /** 条子缩放钳制：再小头像就点不中了；上限锁 1.0，拉大时尺寸与间距一起锁死。 */
         const val MIN_BAR_SCALE = 0.35f
         const val SCALE_EPSILON = 0.01f
 
-        /** 跟手采样间隔：视觉矩形还在变化时用这个（≈一拍一帧）。 */
-        const val FOLLOW_MS = 40L
+        /** 跟手采样间隔：视觉矩形还在变化时用这个（≈60Hz 一拍）。零 IPC 后拉满不心疼。 */
+        const val FOLLOW_MS = 16L
 
         /** 判定「矩形没动」的像素容差，同时用于基准采样去抖。 */
         const val ANCHOR_STABLE_PX = 2f
@@ -1170,7 +1261,10 @@ internal class ContactBarController(
 
         /** 点完头像等目标页面起来再重算。 */
         const val OPEN_SETTLE_MS = 600L
-    const val PREOPEN_DELAY_MS = 900L
+        const val PREOPEN_DELAY_MS = 900L
+
+        /** ViewTreeObserver.InternalInsetsInfo.TOUCHABLE_INSETS_REGION 的值（@hide 常量）。 */
+        const val TOUCHABLE_INSETS_REGION = 3
         val BAR_COLOR = Color.argb(0xE6, 0x2B, 0x2B, 0x2E)
         val FALLBACK_COLOR = Color.rgb(0x55, 0x55, 0x5A)
 

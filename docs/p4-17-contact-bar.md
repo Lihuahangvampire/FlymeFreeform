@@ -145,13 +145,16 @@ barScale    = s
 
 ### 10.3 窗口与同步层
 
-`rootView`(FrameLayout) 只管挂窗口与整像素定位，尺寸永不改；`contentView`(LinearLayout) 管 `scale` 与亚像素 `translation`：
+滞后优化的最终形态是**全屏宿主 + 纯 translation**：窗口本身固定不动、全屏、`lp.x/y = 0`，气泡的移动与缩放全程只改 `contentView` 的属性（纯 RenderThread，零 Binder IPC）。
 
-- `pivotX = barW / 2`、`pivotY = 0` —— 布局点即缩放后的视觉顶边中点，不会多掉 `(1−s)/2 × H`；
-- `lp` 加 `FLAG_LAYOUT_IN_SCREEN` 与 `fitInsetsTypes = 0`，避免 WM 私自叠状态栏偏移；
+- `rootView`(FrameLayout) 全屏挂窗口，`lp.width/height = MATCH_PARENT`，flags 为 `FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`，`fitInsetsTypes = 0`；
+- `contentView`(LinearLayout) 用 `translationX/Y` 定位 + `scaleX/Y` 缩放；`pivotX = barW / 2`、`pivotY = 0`，所以布局点即缩放后的视觉顶边中点，不会多掉 `(1−s)/2 × H`；亚像素残差（`subX/subY`）一并给 translation，120Hz 下也不抖；
+- 跟随更新**不再调 `wm.updateViewLayout`**：那一次 Binder 进 WMS 的 relayout + 一次 traversal 正是 1~2 帧滞后的主因；
+- 触摸区必须收紧，否则全屏窗口会吞掉底层所有点击：反射 `ViewTreeObserver.OnComputeInternalInsetsListener`（@hide 接口，SDK 拿不到）+ 动态代理挂到 `viewTreeObserver`，`setTouchableInsets(TOUCHABLE_INSETS_REGION=3)` 并把 `touchableRegion` 设成气泡的视觉矩形 `[cx − barW·s/2, top, cx + barW·s/2, top + barH·s]`；还没有变换时设**空区**（等于整窗不接触摸），绝不用 FRAME；
+- 反射失败（隐藏 API 被拦）就 `fullscreenHost = false`，自动退回老的小窗口模式（`lp.x/y` 定位 + `updateViewLayout`），**绝不留一个全屏且可触摸的窗口**；
 - 安全区：X 用 `insets.left/right + halfScaledW`，Y 用 `insets.top / 屏高 − insets.bottom − barH·s`，并对 `lo > hi` 退化做保护；
-- 采样自适应：视觉矩形还在动时 40ms 一拍（`FOLLOW_MS`），静止退回 500ms（`WATCH_MS`）。
-- 未走 SurfaceControl / WMShell Transaction：气泡是 SystemUI 进程内独立悬浮窗，拿不到小窗的 Transaction。
+- 采样：动起来 16ms 一拍（`FOLLOW_MS`，60Hz 一拍）、静止 120ms（`WATCH_MS`，也是「刚要开始拖/刚恢复小窗」的最坏发现延迟），`startWatch` 首拍也走 16ms。
+- 未走 SurfaceControl / WMShell Transaction：气泡是 SystemUI 进程内独立悬浮窗，拿不到小窗的 Transaction；手动接管自己 SurfaceControl 的生命周期泄漏即黑块/SystemUI 崩溃。
 
 ### 10.4 侧边小气泡 / 异常退出
 
@@ -162,4 +165,4 @@ barScale    = s
 
 ### 10.5 新增日志码
 
-`CONTACT_BAR_ANCHOR_<rect>_dx<..>_dy<..>`（基准采样，一次）、`CONTACT_BAR_GEO_<rect>_s<scale>_x<x>_y<y>`（几何变化，值变了才打）。
+`CONTACT_BAR_ANCHOR_<rect>_dx<..>_dy<..>`（基准采样，一次）、`CONTACT_BAR_GEO_<rect>_s<scale>_x<x>_y<y>`（几何变化，值变了才打）、`CONTACT_BAR_FULLSCREEN_HOST`（全屏宿主模式生效）、`CONTACT_BAR_TOUCH_REGION_FAILED`（带栈；触摸区装不上，已退回小窗口模式）。

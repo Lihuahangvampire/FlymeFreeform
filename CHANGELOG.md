@@ -27,6 +27,11 @@
   期间修掉三个真 bug：锚定门禁误用「首次观测 scale」（小窗入场动画期采样导致锚定永久失效）、
   基准拆成两个可变字段互相污染（曾把气泡算到屏外 `y=4437`）、
   wmshell 线程跨线程 `removeView` 抛异常留下删不掉的孤儿气泡。
+- 跟随滞后优化（方案 2）：窗口改成全屏宿主，气泡移动/缩放只走 `translation` + `scale`，
+  跟随路径零 `updateViewLayout`（省掉每帧一次 WMS relayout + traversal）；
+  触摸区用反射挂 `ViewTreeObserver.OnComputeInternalInsetsListener` 收紧到气泡视觉矩形
+  （`TOUCHABLE_INSETS_REGION`，无变换时为空区），装不上则自动退回小窗口模式；
+  采样 40ms→16ms、静止 500ms→120ms，首拍即高频。
 ## 0.3.0-p4.16
 
 **锁屏数字键盘滑动输入：按住不松，滑过别的数字继续输入**（`docs/p4h-keyguard-slide.md`）
