@@ -434,7 +434,9 @@ internal class RecentContactsStore(
     }
 
     private fun saveAvatar(contact: RecentContact, notification: Notification) {
-        val icon = runCatching { notification.getLargeIcon() ?: notification.smallIcon }.getOrNull() ?: return
+        // 只认通知自带的大图标（聊天软件给的联系人头像）。没有就干脆不存 —— 退到 smallIcon
+        // 会把应用的 logo 当成这个人头像，显示出来就是「微信图标气泡」，反而误导。
+        val icon = runCatching { notification.getLargeIcon() }.getOrNull() ?: return
         val bitmap =
             runCatching {
                 val size = AVATAR_PX

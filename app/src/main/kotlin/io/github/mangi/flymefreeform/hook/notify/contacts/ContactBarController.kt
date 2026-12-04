@@ -87,10 +87,11 @@ internal class ContactBarController(
             showAggregated()
             return
         }
-        // 这个任务不再是可挂条的小窗：如果条子正挂的就是它，收掉。
+        // 这个任务不再是可挂条的小窗：如果条子正挂的就是它，收掉并结束这一轮。
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
             RecentContactsStore.instance?.endSession()
+            runCatching { RecentContactsStore.instance?.clearAll() }
             hide()
         }
     }
@@ -99,6 +100,7 @@ internal class ContactBarController(
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
             RecentContactsStore.instance?.endSession()
+            runCatching { RecentContactsStore.instance?.clearAll() }
             hide()
         }
     }
@@ -147,8 +149,6 @@ internal class ContactBarController(
         params = null
         shownForTaskId = -1
         shownSignature = ""
-        // 小窗形态结束：这一轮攒下的会话全部作废，下一轮重新从当下的通知里取。
-        runCatching { RecentContactsStore.instance?.clearAll() }
     }
 
     private fun render(
