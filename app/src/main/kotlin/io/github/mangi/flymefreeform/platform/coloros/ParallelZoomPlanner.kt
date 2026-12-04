@@ -46,8 +46,24 @@ internal class ParallelZoomPlanner(
         return if (decision == ParallelZoom.Decision.Parallel) task.taskId else null
     }
 
-    /** 把指定 task 顶到前台；失败只是「二级页被小窗压住」，不影响小窗本身。 */
-    fun bringToFront(taskId: Int): Boolean =
+    /**
+     * 「原地缩成小窗」用：用户就停在该应用主界面、且那条 task 还是全屏时，返回它的 taskId。
+     *
+     * 只在 `windowingMode == 1` 时给值 —— 已经是自由窗口/迷你窗的 task 再转一次，
+     * 原厂那边会当成 toggle，可能把用户手里的小窗收回全屏。
+     */
+    fun planConvert(
+        packageName: String,
+        entryClass: String?,
+    ): Int? {
+        val task = currentTaskOf(packageName) ?: return null
+        val launcher = launcherClassOf(packageName) ?: entryClass
+        if (!ParallelZoom.onMainPage(task, launcher)) return null
+        if (task.windowingMode != ParallelZoom.WINDOWING_MODE_FULLSCREEN) return null
+        return task.taskId
+    }
+
+    /** 把指定 task 顶到前台；失败只是「二级页被小窗压住」，不影响小窗本身。 */    fun bringToFront(taskId: Int): Boolean =
         runCatching {
             if (taskId <= 0) return@runCatching false
             val service = activityTaskManager() ?: return@runCatching false
@@ -86,6 +102,9 @@ internal class ParallelZoomPlanner(
                     packageName = packageName,
                     taskId = taskId,
                     topClass = top.className,
+                    windowingMode =
+                        (OemReflect.readField(task, "windowingMode") as? Number)?.toInt()
+                            ?: ParallelZoom.WINDOWING_MODE_UNKNOWN,
                 )
             }
             null

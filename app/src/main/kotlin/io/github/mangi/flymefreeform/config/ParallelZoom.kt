@@ -35,6 +35,8 @@ internal object ParallelZoom {
         val packageName: String,
         val taskId: Int,
         val topClass: String?,
+        /** `TaskInfo.windowingMode`：1 = 全屏，5 = 自由窗口。只在「原地转小窗」时用。 */
+        val windowingMode: Int = WINDOWING_MODE_UNKNOWN,
     )
 
     /**
@@ -59,6 +61,18 @@ internal object ParallelZoom {
     }
 
     /**
+     * 用户此刻是否就停在该应用的主界面上（栈顶 == 启动 Activity）。
+     *
+     * 这一半是「原地缩成小窗」的判据：是 → 把这条全屏 task 直接转成小窗；
+     * 不是 → 二级页，走平行小窗或普通开窗。
+     */
+    fun onMainPage(task: FullscreenTask?, launcherClass: String?): Boolean {
+        if (task == null) return false
+        if (launcherClass.isNullOrBlank()) return false
+        return sameClass(task.topClass.orEmpty(), launcherClass)
+    }
+
+    /**
      * 类名比较：`getTasks()` 与 `ComponentName` 两处对同一个类的写法可能不同
      * （`com.tencent.mm.ui.LauncherUI` / `com.tencent.mm/.ui.LauncherUI` / `.ui.LauncherUI`）。
      * 统一取「最后一段简单类名」再比 —— 判错的方向是「以为在主界面」＝退回普通开窗，不会误开两份。
@@ -72,4 +86,8 @@ internal object ParallelZoom {
         val dot = body.lastIndexOf('.')
         return if (dot >= 0) body.substring(dot + 1) else body
     }
+
+    /** `TaskInfo.windowingMode` 里「全屏」的取值，`-1` 表示没读出来。 */
+    const val WINDOWING_MODE_FULLSCREEN = 1
+    const val WINDOWING_MODE_UNKNOWN = -1
 }

@@ -709,6 +709,8 @@ internal class ColorOsFreeformCoordinator(
                     publishRecentFreeform(entry.component)
                     return
                 }
+                // 用户就停在这个应用主界面：交给系统把这条全屏 task 原地转成小窗（原厂「浮窗」同一条路）。
+                if (parallelZoom.tryConvertForeground(entry.component)) { publishRecentFreeform(entry.component); return }
                 launcher.launch(entry.component)
             } else {
                 launcher.launchFullscreen(entry.component)
