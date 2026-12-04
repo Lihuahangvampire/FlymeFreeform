@@ -411,8 +411,8 @@ internal class ContactBarController(
                     }
                 }
             contentDescription = contact.chat
-            isClickable = true
-            setOnClickListener { open(contact, store, pkg) }
+            // 点击统一交给外层 cell：头像铺满整格，自己再抢点击会让角标那一小块点击落空。
+            isClickable = false
         }
 
     /**
