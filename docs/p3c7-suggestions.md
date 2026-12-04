@@ -70,7 +70,8 @@ config/SuggestionKind.kt  TORCH / MUSIC / INSTALL / CLIPBOARD
 
 ## UI
 
-通知页新增「即时建议」卡（`ui/SettingsCards.kt#SuggestionCard`）：第一行总闸，下面四行子项，总闸关闭时子项整排置灰但**不隐藏** —— 与五大类的规则一致，用户随时能看到「关了还有哪些」。
+通知页新增「即时建议」卡（`ui/SettingsCards.kt#SuggestionCard`）：第一行是这张卡自己的总闸，下面四行子项，
+它关闭时子项整排置灰但**不隐藏**（行级门控）；通知大类总闸关闭时整张卡不摆出来（0.3.0 起）。
 
 卡片位置：气泡通知卡之后、占位卡之前。
 

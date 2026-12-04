@@ -116,7 +116,7 @@ val floatHandleMaxActive: Boolean
 ```
 
 UI 侧是小窗页的一张卡「小窗位置与数量」（`ZoomPlacementCard`），两个 COUI spinner：
-「横屏小窗位置」与「贴边浮标数量」，页首小窗大类总闸关闭时整卡置灰不可改。
+「横屏小窗位置」与「贴边浮标数量」，页首小窗大类总闸关闭时整卡不摆出来（0.3.0 起）。
 
 ## 5. 回滚
 
