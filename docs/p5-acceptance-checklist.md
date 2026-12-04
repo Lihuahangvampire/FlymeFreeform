@@ -24,15 +24,16 @@ su -c "ps -A | grep -Ei 'zygiskd|lspd'"
 
 ## 二、待验收（p4.4 / p4.5 / p4.6，均在 root 恢复后跑）
 
-### 1. SystemUI 侧钩子是否装上（最先验，它决定通知域全部功能）
+### 1. SystemUI 侧钩子是否装上 —— ✅ 已验收（0.3.0，2026-12-04 20:50）
 
 ```
 su -c "ps -A | grep com.android.systemui"        # 拿 pid
 adb logcat -d -s FlymeFreeform | findstr SYSTEMUI
 ```
 
-- 期望：`SYSTEMUI_CORNER_SPY_HOOK_INSTALLED`、`STATUS_TICKER_INSTALLED_n<数字>`、
-  `HEADS_UP_SILENCE_INSTALLED_n<数字>`、`NOTIF_BOX_INSTALLED`
+- 实测（SystemUI pid 23103，zygote 重启后一轮）：`SYSTEMUI_CORNER_SPY_HOOK_INSTALLED`（20:50:00.465）、
+  `STATUS_TICKER_INSTALLED_n1`（20:50:04.810）、`HEADS_UP_SILENCE_INSTALLED_n2`（20:50:04.812）、
+  `NOTIF_BOX_INSTALLED`（20:50:04.813）；system_server 侧 `ZOOM_CASCADE_INSTALLED_n1`（20:49:50.614）。
 - 若只有 system_server 的日志、SystemUI 一条没有：先确认上面「前置」两条进程在；
   仍在的话说明 adb 覆盖安装后 lspd 没重扫模块列表 → 完整重启一次再看。
 
@@ -74,7 +75,32 @@ adb logcat -d -s FlymeFreeform | findstr SYSTEMUI
 - 期望：微信付款码 / 扫一扫、支付宝付款码 / 扫一扫各自在小窗里打开；
 - 日志：`PAY_LAUNCH_STARTED <action> freeform=true`；找不到目标时 `PAY_LAUNCH_TARGET_UNAVAILABLE`。
 
-## 三、环境踩坑记录（别再走回头路）
+## 三、0.3.0 收尾验证（2026-12-04，PKJ110 / C17）
+
+### 1. 大类总闸关闭 → 子卡整块不摆出来
+
+四页逐页关掉总闸，`uiautomator dump` 只剩总闸 + 说明卡（「本大类已关闭 / 打开上面的总闸后，
+这里才会出现具体设置项；关闭状态下模块不会挂任何钩子。」）；重新打开总闸，子卡立即回来。
+
+| 页 | 关总闸后的文本节点 | 打开后 |
+|---|---|---|
+| 菜单 | `呼出菜单` + `角落热区…` + `本大类已关闭` + 说明 | 左下角手势 / 右下角手势 / 触发热区形状 / 角落触发范围 … 全回来 |
+| 小窗 | 同上（`小窗` + 说明卡） | 同时最多小窗数 / 叠放错开幅度 / 解除应用准入限制 … 全回来 |
+| 系统 | 同上（`系统增强` + 说明卡） | 横条沉浸 / 内容拖拽 / 重启后清空最近任务 … 全回来 |
+| 通用 | 无大类总闸，不受影响 | — |
+
+### 2. 顺带修掉的整机 ANR（真问题，已复测）
+
+- 现象：关掉「菜单」大类总闸后再触摸，整机弹「进程 "system" 没有响应」，`am_anr` 记录为
+  `[Gesture Monitor] FlymeFreeform-corner is not responding. Waited 5000ms for MotionEvent … action=DOWN`。
+- 取证：`/data/anr/anr_28808_2026-12-04-20-39-23-297` 里 system_server 的 `"main"` 停在
+  `MessageQueue.nativePollOnce`（**空闲**）——不是主线程被阻塞，而是我们的 gesture monitor 通道没人读。
+- 修法：`SystemServerGestureMonitor.stop()` 原来只 dispose `InputEventReceiver`、没注销系统侧通道；
+  现在先 `InputMonitor.dispose()`，无该方法时取 `mInputChannel` 直接 dispose，并打
+  `MONITOR_RELEASED_<dispose|channel>`。
+- 复测：同一路径（关菜单总闸 → 连续点击 → 切页 → 再关系统总闸）3 轮，`am_anr` 计数 0。
+
+## 四、环境踩坑记录（别再走回头路）
 
 - **reboot 会让本机的 root 掉线**：KernelSU 不是持久安装，`adb reboot` 之后 `su` 直接不可用，
   LSPosed 也随之全部离线。要重启 zygote 请用 `su -c "setprop ctl.restart zygote"`（不重启内核）；

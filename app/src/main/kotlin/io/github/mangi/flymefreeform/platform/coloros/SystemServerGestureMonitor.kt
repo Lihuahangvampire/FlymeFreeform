@@ -194,15 +194,38 @@ internal class SystemServerGestureMonitor(
 
     fun stop() {
         val current = receiver
+        val currentMonitor = monitor
         receiver = null
         monitor = null
         pilfered = false
         if (current != null) {
             runCatching { current.javaClass.getMethod("dispose").invoke(current) }
         }
+        // 停读不等于注销：dispatcher 里仍登记着这条通道，光是没人读就会让下一次触摸等满 5s
+        // 被判 not responsive，整机弹出「进程 system 没有响应」。必须把系统侧通道一起释放。
+        if (currentMonitor != null) releaseMonitor(currentMonitor)
         val worker = thread
         thread = null
         runCatching { worker?.quitSafely() }
+    }
+
+    /** 释放 [monitor] 持有的系统侧通道：优先 `dispose()`，否则取 `mInputChannel` 直接 dispose。 */
+    private fun releaseMonitor(instance: Any) {
+        val disposed =
+            runCatching { instance.javaClass.getMethod("dispose").invoke(instance) }.isSuccess
+        if (disposed) {
+            logger(Log.INFO, "MONITOR_RELEASED_dispose", null)
+            return
+        }
+        val channel =
+            runCatching {
+                instance.javaClass
+                    .getDeclaredField("mInputChannel")
+                    .apply { isAccessible = true }
+                    .get(instance)
+            }.getOrNull()
+        releaseQuietly(channel)
+        logger(Log.INFO, "MONITOR_RELEASED_channel", null)
     }
 
     private fun releaseQuietly(channel: Any?) {

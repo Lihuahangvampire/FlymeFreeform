@@ -232,12 +232,11 @@ internal fun ControlScreen(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
 ) {
-    // @author bomo P2：五底栏分类：0 菜单 / 1 小窗 / 2 通知 / 3 系统 / 4 通用。
-    // 顶栏与底栏换成 COUI（ColorOS 17 转录），页内卡片按页逐批迁移；
-    // 还没搬的卡片仍走 Miuix 主题（外层 COUITheme 里嵌着 FlymeFreeformTheme）。
+    // @author bomo P2：五底栏分类：0 菜单 / 1 小窗 / 2 通知 / 3 系统 / 4 通用。顶栏底栏已换 COUI
+    // （ColorOS 17 转录），页内卡片按页逐批迁移，未搬的仍走 Miuix 主题（COUITheme 里嵌着 FlymeFreeformTheme）。
 
-    // @author bomo 拖动任一条触发热区滑条时，用「其余项的已确认值 + 正在拖动的草稿值」
-    // 拼出预览快照；松手即置空收回预览。三条滑条共用同一个预览通道。
+    // @author bomo 拖动任一条触发热区滑条时，用「其余项已确认值 + 本条草稿值」拼预览快照，
+    // 松手置空；三条滑条共用同一个预览通道。
     var cornerRangePreview by remember { mutableStateOf<TriggerRangePreview?>(null) }
     LaunchedEffect(state.canChangeSettings) {
         if (!state.canChangeSettings) cornerRangePreview = null
@@ -249,15 +248,14 @@ internal fun ControlScreen(
     }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val windowWidth = maxWidth
-        // @author bomo 大类总闸关闭时本页其余卡片整体置灰：COUI 行按 enabled=false 变淡且不响应点击。
-        // 只把 canChangeSettings 抹成 false 传给卡片，行本身的开关状态（checked）保持真实值，
-        // 这样用户仍能看出"功能是关的"而不是"配置丢了"。
+        // @author bomo 大类总闸关闭时子卡整块不摆出来，只留总闸 + 说明卡（撤钩后子卡不改变任何行为）。
+        val systemOn = state.settings.categorySystemEnabled
         val categoryOn =
             when (selectedTab) {
                 0 -> state.settings.categoryRadialEnabled
                 1 -> state.settings.categoryZoomEnabled
                 2 -> state.settings.categoryNotifyEnabled
-                3 -> state.settings.categorySystemEnabled
+                3 -> systemOn
                 else -> true
             }
         val cardState = if (categoryOn) state else state.copy(settingsLocked = true)
@@ -300,37 +298,44 @@ internal fun ControlScreen(
                                 },
                             )
                         }
-                        item(key = "settings") {
-                            SettingsCard(
-                                cardState,
-                                onLeftCornerEnabledChange,
-                                onRightCornerEnabledChange,
-                                onCornerTriggerRangeChange,
-                                onTriggerShapeChange = onTriggerShapeChange,
-                                onTriggerHorizontalDpChange = onTriggerHorizontalDpChange,
-                                onTriggerVerticalDpChange = onTriggerVerticalDpChange,
-                                onCornerRangePreviewChange = { cornerRangePreview = it },
-                                onPanelScaleChange = onPanelScaleChange,
-                                onRadialRadiusChange = onRadialRadiusChange,
-                                onSelectionRingWidthChange = onSelectionRingWidthChange,
-                                onSelectionRingColorChange = onSelectionRingColorChange,
-                                onNavigateToPinnedApps = onNavigateToPinnedApps,
-                            )
-                        }
-                        item(key = "radial_apps_policy") {
-                            RadialAppsPolicyCard(
-                                state = cardState,
-                                onFillOuterWithRecentChange = onFillOuterWithRecentChange,
-                            )
-                        }
-                        item(key = "radial_hover") {
-                            RadialHoverCard(
-                                state = cardState,
-                                onHoverTimeoutChange = onHoverTimeoutChange,
-                                onInnerSpinDampingChange = onInnerSpinDampingChange,
-                                onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
-                                onHoverDismissTimeoutChange = onHoverDismissTimeoutChange,
-                            )
+                        // 总闸关掉时整页只留总闸：撤钩之后子卡改不了任何行为。
+                        if (categoryOn) {
+                            item(key = "settings") {
+                                SettingsCard(
+                                    cardState,
+                                    onLeftCornerEnabledChange,
+                                    onRightCornerEnabledChange,
+                                    onCornerTriggerRangeChange,
+                                    onTriggerShapeChange = onTriggerShapeChange,
+                                    onTriggerHorizontalDpChange = onTriggerHorizontalDpChange,
+                                    onTriggerVerticalDpChange = onTriggerVerticalDpChange,
+                                    onCornerRangePreviewChange = { cornerRangePreview = it },
+                                    onPanelScaleChange = onPanelScaleChange,
+                                    onRadialRadiusChange = onRadialRadiusChange,
+                                    onSelectionRingWidthChange = onSelectionRingWidthChange,
+                                    onSelectionRingColorChange = onSelectionRingColorChange,
+                                    onNavigateToPinnedApps = onNavigateToPinnedApps,
+                                )
+                            }
+                            item(key = "radial_apps_policy") {
+                                RadialAppsPolicyCard(
+                                    state = cardState,
+                                    onFillOuterWithRecentChange = onFillOuterWithRecentChange,
+                                )
+                            }
+                            item(key = "radial_hover") {
+                                RadialHoverCard(
+                                    state = cardState,
+                                    onHoverTimeoutChange = onHoverTimeoutChange,
+                                    onInnerSpinDampingChange = onInnerSpinDampingChange,
+                                    onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
+                                    onHoverDismissTimeoutChange = onHoverDismissTimeoutChange,
+                                )
+                            }
+                        } else {
+                            item(key = "menu_off_note") {
+                                CouiNoteCard(stringResource(R.string.category_off_note_title), stringResource(R.string.category_off_note_summary))
+                            }
                         }
                     }
 
@@ -395,43 +400,50 @@ internal fun ControlScreen(
                                 },
                             )
                         }
-                        item(key = "system_chrome") {
-                            SystemChromeCard(cardState, onNavHandleImmersiveChange)
-                        }
-                        item(key = "system_drag") {
-                            SystemDragCard(cardState, onDragUnlockEnabledChange, onNavigateToDragUnlockApps)
-                        }
-                        item(key = "system_recents") {
-                            SystemRecentsCard(cardState, onRecentsClearOnBootChange, onRecentsHideMiniChange)
-                        }
-                        item(key = "system_side_swipe") {
-                            SystemSideSwipeCard(
-                                cardState,
-                                onSideSwipeEnabledChange,
-                                onSideSwipeModeChange,
-                                onSideSwipeDistanceDpChange,
-                            )
-                        }
-                        item(key = "system_game_silence") {
-                            SystemGameSilenceCard(
-                                cardState,
-                                onGameSilenceExtrasChange,
-                                onGameSilenceBubbleChange,
-                                onGameSilenceSuggestionChange,
-                                onGameSilenceAicyChange,
-                            )
-                        }
-                        item(key = "system_keyguard") {
-                            SystemKeyguardCard(cardState, onKeyguardSlideChange)
-                        }
-                        item(key = "system_pay") {
-                            SystemPayCard(cardState, onPayEnabledChange, onPayActionChange)
-                        }
-                        item(key = "system_soft_reboot") {
-                            SystemSoftRebootCard(cardState, onSoftRebootEnabledChange, onSoftRebootRequest)
-                        }
-                        item(key = "system_pending") {
-                            CouiNoteCard(stringResource(R.string.coui_page_pending_title), stringResource(R.string.coui_page_pending_summary))
+                        // 同上：总闸关掉只留总闸，子卡不摆出来。
+                        if (systemOn) {
+                            item(key = "system_chrome") {
+                                SystemChromeCard(cardState, onNavHandleImmersiveChange)
+                            }
+                            item(key = "system_drag") {
+                                SystemDragCard(cardState, onDragUnlockEnabledChange, onNavigateToDragUnlockApps)
+                            }
+                            item(key = "system_recents") {
+                                SystemRecentsCard(cardState, onRecentsClearOnBootChange, onRecentsHideMiniChange)
+                            }
+                            item(key = "system_side_swipe") {
+                                SystemSideSwipeCard(
+                                    cardState,
+                                    onSideSwipeEnabledChange,
+                                    onSideSwipeModeChange,
+                                    onSideSwipeDistanceDpChange,
+                                )
+                            }
+                            item(key = "system_game_silence") {
+                                SystemGameSilenceCard(
+                                    cardState,
+                                    onGameSilenceExtrasChange,
+                                    onGameSilenceBubbleChange,
+                                    onGameSilenceSuggestionChange,
+                                    onGameSilenceAicyChange,
+                                )
+                            }
+                            item(key = "system_keyguard") {
+                                SystemKeyguardCard(cardState, onKeyguardSlideChange)
+                            }
+                            item(key = "system_pay") {
+                                SystemPayCard(cardState, onPayEnabledChange, onPayActionChange)
+                            }
+                            item(key = "system_soft_reboot") {
+                                SystemSoftRebootCard(cardState, onSoftRebootEnabledChange, onSoftRebootRequest)
+                            }
+                            item(key = "system_pending") {
+                                CouiNoteCard(stringResource(R.string.coui_page_pending_title), stringResource(R.string.coui_page_pending_summary))
+                            }
+                        } else {
+                            item(key = "system_off_note") {
+                                CouiNoteCard(stringResource(R.string.category_off_note_title), stringResource(R.string.category_off_note_summary))
+                            }
                         }
                     }
 
@@ -523,10 +535,7 @@ internal fun TriggerShapePreference(
     )
 }
 
-/**
- * @author bomo dp 数值滑条。默认按「角落触发范围」（扇形半径）钳制与取值；
- * 三角形热区的横向 / 纵向长度通过 [coerce] 与 [minDp] / [maxDp] 覆盖为同一量纲的另一组范围。
- */
+/** @author bomo dp 数值滑条。默认按「角落触发范围」钳制，三角形热区的横向 / 纵向长度经 [coerce]、[minDp]、[maxDp] 覆盖。 */
 @Composable
 internal fun RemoteDpSliderPreference(
     icon: ImageVector,
@@ -576,10 +585,8 @@ internal fun RemoteDpSliderPreference(
 }
 
 /**
- * @author bomo 百分比滑条（「全部」面板缩放专用）。
- *
- * 与 [RemoteDpSliderPreference] 的差异只有钳制函数与文案；刻意独立实现而不改写既有 dp 滑条，
- * 以免影响已发布行为。若以后出现第三个同类滑条，应抽出通用实现合并。
+ * @author bomo 百分比滑条（「全部」面板缩放专用）。与 [RemoteDpSliderPreference] 只差钳制函数与文案；
+ * 刻意独立实现以免影响已发布行为，若出现第三个同类滑条再抽通用实现。
  */
 @Composable
 internal fun RemotePercentSliderPreference(
@@ -630,9 +637,8 @@ internal data class TriggerRangePreview(
 )
 
 /**
- * @author bomo 触发热区预览。几何与命中判定同源（见 `CornerTriggerRegion`）：
- * 扇形为四分之一圆；三角形以屏幕角落为直角顶点，两条直角边分别沿底边（横向）与侧边（纵向），
- * 斜边朝内。预览只作示意，不参与任何手势判定。
+ * @author bomo 触发热区预览，几何与命中判定同源（见 `CornerTriggerRegion`）：扇形为四分之一圆，
+ * 三角形以角落为直角顶点、两直角边沿底边与侧边，斜边朝内。预览只作示意，不参与手势判定。
  */
 @Composable
 internal fun CornerRangePreview(

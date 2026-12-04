@@ -154,3 +154,7 @@ navigation3（`NavDisplay` / `rememberNavBackStack`）连同 `miuix-navigation3-
 - 恢复总闸后立即可编辑，无需重进页面。
 
 验证见 `docs/evidence/p2.4-gate-off-dim.png`（小窗页总闸关闭：总闸开关转灰，下方「点击小窗外关闭」「快速上滑切换为迷你窗」两行整体变淡）。
+
+> **0.3.0 起改为隐藏**：真机上"置灰"读起来像"开了但点不动"，用户拍板整块撤掉——关掉总闸后本页只留总闸
+> + 一张「本大类已关闭」说明卡（`ZoomTab` / `NotifyTab` 用 `return` 早退，`ControlScreen` 的菜单页与系统页
+> 用 `if (categoryOn)` 包裹）。`settingsLocked` 机制保留，作为隐藏之外的兜底（如模块总闸关闭、连接未就绪）。

@@ -2,6 +2,19 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0
+
+首个 0.3.0 正式包（versionCode 103）。相对 `0.3.0-p4.17` 的收尾改动：
+
+- **大类总闸关闭时子卡整块不摆出来**（菜单 / 小窗 / 通知 / 系统四页）：原来只是把子卡置灰，
+  看起来像「开了但点不动」；现在关掉总闸后整页只留总闸 + 一张「本大类已关闭」说明卡。
+  钩子本来就已经撤掉，界面这次跟上了实际行为。
+- **修复：停掉角落 gesture monitor 时没释放系统侧通道**，通道仍登记在 input dispatcher 里却没人读，
+  下一次触摸会等满 5 秒被判 not responsive，整机弹「进程 "system" 没有响应」。真机 3 次复现
+  （`/data/anr/anr_28808_*` 里 system_server main 线程是 idle，正是没人读通道而非主线程阻塞）；
+  现在 `stop()` 除 dispose `InputEventReceiver` 外，还会 `InputMonitor.dispose()`（无该方法时取
+  `mInputChannel` 直接 dispose），并打 `MONITOR_RELEASED_<dispose|channel>`。复测 3 轮未再复现。
+
 ## 0.3.0-p4.17
 
 **小窗联系人条：聊天应用开小窗时浮出一排跨应用会话气泡，点一个直达那个会话**（`docs/p4-17-contact-bar.md`）

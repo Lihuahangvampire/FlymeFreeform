@@ -52,6 +52,16 @@ internal fun LazyListScope.notifyTab(
             onCheckedChange = { onCategoryEnabledChange(ModuleCategory.Notify, it) },
         )
     }
+    // 总闸关掉时整页只留总闸（子卡改不了实际行为，留着只会被误当成「已开启」）。
+    if (!state.settings.categoryNotifyEnabled) {
+        item(key = "notify_off_note") {
+            CouiNoteCard(
+                title = stringResource(R.string.category_off_note_title),
+                summary = stringResource(R.string.category_off_note_summary),
+            )
+        }
+        return
+    }
     item(key = "notify_ticker") {
         StatusTickerCard(
             state = cardState,

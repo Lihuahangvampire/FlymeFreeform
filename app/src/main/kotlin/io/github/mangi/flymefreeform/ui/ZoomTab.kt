@@ -8,6 +8,7 @@ import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
+import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
 import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
@@ -48,6 +49,16 @@ internal fun LazyListScope.zoomTab(
             enabled = state.canChangeSettings,
             onCheckedChange = { onCategoryEnabledChange(ModuleCategory.Zoom, it) },
         )
+    }
+    // 总闸关掉时整页只留总闸：撤钩之后这些开关改不了任何行为，摆着只会让人以为「开了」。
+    if (!state.settings.categoryZoomEnabled) {
+        item(key = "zoom_off_note") {
+            CouiNoteCard(
+                title = stringResource(R.string.category_off_note_title),
+                summary = stringResource(R.string.category_off_note_summary),
+            )
+        }
+        return
     }
     item(key = "zoom_limit") {
         ZoomLimitCard(

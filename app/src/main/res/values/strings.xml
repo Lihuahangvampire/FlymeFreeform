@@ -368,4 +368,6 @@
     <string name="notif_box_status_title">状态</string>
     <string name="notif_box_open_done">已打开 %1$s</string>
     <string name="notif_box_open_failed">%1$s 没有可启动的界面</string>
+    <string name="category_off_note_title">本大类已关闭</string>
+    <string name="category_off_note_summary">打开上面的总闸后，这里才会出现具体设置项；关闭状态下模块不会挂任何钩子。</string>
 </resources>
