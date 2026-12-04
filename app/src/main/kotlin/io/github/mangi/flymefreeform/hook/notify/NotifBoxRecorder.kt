@@ -10,6 +10,7 @@ import android.util.Log
 import io.github.mangi.flymefreeform.config.NotifBox
 import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -36,6 +37,9 @@ internal class NotifBoxRecorder(
 
     private val recordedCount = AtomicInteger()
 
+    /** 同一条通知的 `sbn.key` → 上次收录时间；两个裁决入口会各问一遍，这里按 key 去重。 */
+    private val recordedKeys = ConcurrentHashMap<String, Long>()
+
     fun install() {
         runCatching {
             val filter = IntentFilter(SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR)
@@ -50,6 +54,7 @@ internal class NotifBoxRecorder(
     fun record(sbn: StatusBarNotification) {
         val pkg = sbn.packageName ?: return
         if (pkg == MODULE_PACKAGE) return
+        if (isRepeat(sbn)) return
         val notification = sbn.notification ?: return
         val entry =
             NotifBox.entry(
@@ -71,6 +76,22 @@ internal class NotifBoxRecorder(
                 SharedSettings.writeNotificationBox(context, next)
             }.onFailure { error -> log(Log.WARN, "NOTIF_BOX_WRITE_FAILED", error) }
         }
+    }
+
+    /**
+     * 同一条通知只收一次。
+     *
+     * 一条横幅会先后经过 `makeAndLogHeadsUpDecision` 与 `makeUnloggedHeadsUpDecision`，
+     * 两个入口都被挂了，不去重就会在收纳箱里出现「同一条通知的两行」，其中一行还可能
+     * 因为拿到的是精简过的 `sbn` 而只有包名、没有标题正文。按 `sbn.key` 认通知本身
+     * （同一通知的重复更新 key 不变），窗口开得比一次裁决链长就够。
+     */
+    private fun isRepeat(sbn: StatusBarNotification): Boolean {
+        val key = sbn.key ?: return false
+        val now = System.currentTimeMillis()
+        recordedKeys.entries.removeIf { now - it.value > REPEAT_WINDOW_MS }
+        val previous = recordedKeys.put(key, now)
+        return previous != null && now - previous <= REPEAT_WINDOW_MS
     }
 
     /** 清空：同样是排队执行，避免和正在写入的一条交错。 */
@@ -101,5 +122,8 @@ internal class NotifBoxRecorder(
 
     private companion object {
         const val MODULE_PACKAGE = "io.github.mangi.flymefreeform"
+
+        /** 去重窗口：一次横幅裁决链在毫秒级走完，开 10 秒足够覆盖，又不会吃掉应用的重发。 */
+        const val REPEAT_WINDOW_MS = 10_000L
     }
 }

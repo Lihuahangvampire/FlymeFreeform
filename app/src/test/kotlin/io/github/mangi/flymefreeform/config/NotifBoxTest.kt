@@ -44,12 +44,20 @@ internal class NotifBoxTest {
     }
 
     @Test
-    fun `同包同标题只留最新的一条`() {
-        val first = NotifBox.entry(now - 500, "com.example.chat", "张三", "旧内容")
-        val second = NotifBox.entry(now, "com.example.chat", "张三", "新内容")
+    fun `同包同标题同正文只留最新的一条`() {
+        val first = NotifBox.entry(now - 500, "com.example.chat", "张三", "同一句话")
+        val second = NotifBox.entry(now, "com.example.chat", "张三", "同一句话")
         val next = NotifBox.record(listOf(first), second, now)
         assertEquals(1, next.size)
-        assertEquals("新内容", next.first().text)
+        assertEquals(now, next.first().timeMs)
+    }
+
+    @Test
+    fun `同包同标题但正文不同，两条都留着`() {
+        val first = NotifBox.entry(now - 500, "com.example.chat", "张三", "第一条")
+        val second = NotifBox.entry(now, "com.example.chat", "张三", "第二条")
+        val next = NotifBox.record(listOf(first), second, now)
+        assertEquals(listOf("第二条", "第一条"), next.map { it.text })
     }
 
     @Test

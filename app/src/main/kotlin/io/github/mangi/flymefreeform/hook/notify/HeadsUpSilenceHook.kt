@@ -128,12 +128,16 @@ internal class HeadsUpSilenceHook(
                                 val silent = buildSilentDecision()
                                 if (silent != null) {
                                     noteSilenced(name, entry, result)
-                                    // 只有在真的换成「不弹」之后才收纳：裁决为弹的照常弹，不该进箱。
-                                    val sbn =
-                                        runCatching {
-                                            (OemReflect.callNoArg(entry, "getSbn") as? StatusBarNotification)
-                                        }.getOrNull()
-                                    if (sbn != null) notifBox.record(sbn)
+                                    // 只有「系统本来要弹、被我们改成不弹」才收纳：原判就是 false
+                                    // （重要级别不够、应用级横幅没开）时根本没有横幅被按掉，
+                                    // 收进去等于凭空多出一条用户从没见过的记录。
+                                    if (wasHeadsUp(result)) {
+                                        val sbn =
+                                            runCatching {
+                                                (OemReflect.callNoArg(entry, "getSbn") as? StatusBarNotification)
+                                            }.getOrNull()
+                                        if (sbn != null) notifBox.record(sbn)
+                                    }
                                     return@intercept silent
                                 }
                             }
@@ -148,6 +152,10 @@ internal class HeadsUpSilenceHook(
         // 收纳箱的清空请求要有一侧接：数据在这一侧，就在这里注册。
         if (count > 0) notifBox.install()
     }
+
+    /** 系统原判是不是「要弹横幅」；读不出来时按「不是」处理，宁可少收一条也不凭空记。 */
+    private fun wasHeadsUp(decision: Any?): Boolean =
+        OemReflect.readField(decision, "shouldInterrupt") == true
 
     /**
      * 静音决策对象：`DecisionImpl(false, 原因)`，构造器缓存复用。

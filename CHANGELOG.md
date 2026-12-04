@@ -14,6 +14,12 @@
   （`/data/anr/anr_28808_*` 里 system_server main 线程是 idle，正是没人读通道而非主线程阻塞）；
   现在 `stop()` 除 dispose `InputEventReceiver` 外，还会 `InputMonitor.dispose()`（无该方法时取
   `mInputChannel` 直接 dispose），并打 `MONITOR_RELEASED_<dispose|channel>`。复测 3 轮未再复现。
+- **修复：通知收纳箱把不属于横幅的通知也收了，还会一条记两遍**。真机验证时发现三点：
+  一条横幅会连续经过三个裁决入口（`makeUnlogged` → `makeAndLog` → `makeUnlogged`），三个都调收录，
+  于是「一条通知两行」，其中第二行常常只剩包名；而系统原判就是 `shouldInterrupt=false` 的通知
+  （shell 命令、提示音之类）根本没横幅被按掉，却照样进箱。现在：只在**系统原判为弹**时收录；
+  同一条通知按 `sbn.key` 在 10 秒窗口内只收一次；去重键补上正文（同名不同内容的消息各留一条）。
+  真机回归：QQ 两条 + 微信支付三条各占一行，shell 通知条数不变（`docs/p5-acceptance-checklist.md` 二.2）。
 
 ## 0.3.0-p4.17
 

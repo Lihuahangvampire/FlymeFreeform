@@ -53,7 +53,12 @@ internal object NotifBox {
             text = sanitize(text, MAX_TEXT_LENGTH),
         )
 
-    /** 把一条塞进列表：先按时间淘汰，再去重（同包同标题只留最新），最后截断。 */
+    /**
+     * 把一条塞进列表：先按时间淘汰，再去重（同包 + 同标题 + 同正文只留最新），最后截断。
+     *
+     * 正文也算进去：同一个应用连发几条、标题都是「新消息」时，那是几条不同的消息，
+     * 只按标题去重会把前几条悄悄吃掉。
+     */
     fun record(
         existing: List<NotifBoxEntry>,
         entry: NotifBoxEntry,
@@ -64,7 +69,7 @@ internal object NotifBox {
         val head = listOf(entry)
         val rest =
             kept.filterNot { item ->
-                item.pkg == entry.pkg && item.title == entry.title
+                item.pkg == entry.pkg && item.title == entry.title && item.text == entry.text
             }
         return (head + rest).take(MAX_ENTRIES)
     }
