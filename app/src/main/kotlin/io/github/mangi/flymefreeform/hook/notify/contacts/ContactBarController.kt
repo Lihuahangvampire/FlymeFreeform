@@ -49,6 +49,9 @@ internal class ContactBarController(
     private var samples = 0
     private var floatingTaskId = -1
 
+    /** 当前小窗是不是被收缩成了迷你窗；迷你窗期间条子整体不显示。 */
+    private var taskIsMini = false
+
     /**
      * 当前最前那个任务的包名（ActivityManager.getRunningTasks 版）。
      *
@@ -80,18 +83,30 @@ internal class ContactBarController(
         lastPackage = pkg
         lastBounds = Rect(bounds)
         val floating = RecentContacts.wanted(pkg) && !isFullscreen(bounds)
+        // 上滑收缩成迷你窗（巴掌大的一小块）时把条子收起来：那点空间连头像都摆不下，
+        // 也跟着一起缩只会挡住内容。变回正常小窗时下面这段会自动重新聚合出来。
+        val mini = floating && isMiniWindow(bounds)
         if (floating) {
             // 从小窗「刚出现」到「出现」只开一轮：条子展示的是这一轮里到达的会话。
             if (floatingTaskId != taskId) {
                 RecentContactsStore.instance?.beginSession()
             }
             floatingTaskId = taskId
+            if (mini) {
+                taskIsMini = true
+                val wasVisible = view != null
+                hideNow()
+                if (wasVisible) log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
+                return
+            }
+            taskIsMini = false
             showAggregated()
             return
         }
         // 这个任务不再是可挂条的小窗：如果条子正挂的就是它，收掉并结束这一轮。
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
+            taskIsMini = false
             RecentContactsStore.instance?.endSession()
             runCatching { RecentContactsStore.instance?.clearAll() }
             hide()
@@ -101,6 +116,7 @@ internal class ContactBarController(
     fun onTaskGone(taskId: Int) {
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
+            taskIsMini = false
             RecentContactsStore.instance?.endSession()
             runCatching { RecentContactsStore.instance?.clearAll() }
             hide()
@@ -115,6 +131,7 @@ internal class ContactBarController(
     /** 把 QQ/微信/TIM 里「点得动」的最近会话合成一排（前提：有聊天小窗在前台）。 */
     fun showAggregated() {
         if (floatingTaskId < 0) return
+        if (taskIsMini) return
         // 锁屏上系统自带概览，条子浮在上面既没用也难看，直接不显示。
         if (isKeyguardLocked()) {
             hide()
@@ -637,6 +654,15 @@ internal class ContactBarController(
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
+    /**
+     * 迷你窗：往上滑之后缩成一小块的那种形态。
+     *
+     * 用相对屏幕的比例判断而不是绝对 dp：不同分辨率下「巴掌大」的像素数不一样。
+     */
+    private fun isMiniWindow(bounds: Rect): Boolean =
+        bounds.width() < screenWidth() * MINI_MAX_WIDTH_RATIO ||
+            bounds.height() < screenHeight() * MINI_MAX_HEIGHT_RATIO
+
     /** 全屏任务：宽高都贴着屏幕（留 2% 容差，状态栏/挖孔会让它略微不满）。 */
     private fun isFullscreen(bounds: Rect): Boolean {
         val metrics = context.resources.displayMetrics
@@ -654,6 +680,10 @@ internal class ContactBarController(
 
         /** 最多折两行：再多会盖住小窗内容。 */
         const val MAX_ROWS = 2
+
+        /** 小于屏幕这个比例的窗口算迷你窗：此时条子整体收起。 */
+        const val MINI_MAX_WIDTH_RATIO = 0.45f
+        const val MINI_MAX_HEIGHT_RATIO = 0.32f
         const val AVATAR_DP = 40
     const val BADGE_DP = 16
         const val AVATAR_GAP_DP = 6
