@@ -175,8 +175,8 @@ internal class ContactBarHook(
             }
             return
         }
-        MiniTaskProbe.install(classLoader)
-        module.log(Log.INFO, TAG, "CONTACT_BAR_MINI_PROBE_" + MiniTaskProbe.available, null)
+        val probe = MiniTaskProbe.install(classLoader)
+        module.log(Log.INFO, TAG, "CONTACT_BAR_MINI_PROBE_" + probe + "_focus" + (MiniTaskProbe.focusBounds()?.toShortString() ?: "none") + "_min" + MiniTaskProbe.minimizedTaskId() + "_" + MiniTaskProbe.flags(), null)
         dumpMethods(target)
         // 顺手 dump 两个可能带「启动/收纳小窗」能力的宿主类，找直达会话 + 小窗的入口。
         listOf("com.oplus.flexiblewindow.FlexibleWindowManager", "com.oplus.flexibletask.FlexibleTaskManager")

@@ -49,8 +49,26 @@ internal class ContactBarController(
     private var samples = 0
     private var floatingTaskId = -1
 
-    /** 当前小窗是不是被收缩成了迷你窗；迷你窗期间条子整体不显示。 */
+    /** 当前小窗是不是被收缩成了迷你窗（客户端不可用的兜底路径才用）。 */
     private var taskIsMini = false
+
+    /** 正常小窗的 scale 基准：当前任务第一次见到的 scale 就是 1.0 基准。 */
+    private var baselineScale = 0f
+
+    /** 条子当前缩放比（相对正常小窗），迷你窗时跟小窗等比例。 */
+    private var barScale = 1f
+
+    /** 迷你窗的窗口矩形：条子要锚在它下面跟随；null 时退回屏幕底部居中。 */
+    private var anchorBounds: Rect? = null
+
+    /** 条子是否因「最小化成侧边小气泡」而隐藏：隐藏不清除，恢复即回来。 */
+    private var sideHidden = false
+
+    /** 看门狗心跳计数，用来节流日志。 */
+    private var watchTicks = 0
+
+    /** 上一轮探针输出，值没变就不刷日志。 */
+    private var lastProbeText = ""
 
     /**
      * 当前最前那个任务的包名（ActivityManager.getRunningTasks 版）。
@@ -83,22 +101,17 @@ internal class ContactBarController(
         lastPackage = pkg
         lastBounds = Rect(bounds)
         val floating = RecentContacts.wanted(pkg) && !isFullscreen(bounds)
-        // 上滑收缩成迷你窗（巴掌大的一小块）时把条子收起来：那点空间连头像都摆不下，
-        // 也跟着一起缩只会挡住内容。变回正常小窗时下面这段会自动重新聚合出来。
-        val mini = floating && isMiniWindow(bounds)
         if (floating) {
             // 从小窗「刚出现」到「出现」只开一轮：条子展示的是这一轮里到达的会话。
             if (floatingTaskId != taskId) {
                 RecentContactsStore.instance?.beginSession()
+                baselineScale = 0f
+                barScale = 1f
+                anchorBounds = null
+                sideHidden = false
             }
             floatingTaskId = taskId
-            if (mini) {
-                taskIsMini = true
-                val wasVisible = view != null
-                hideNow()
-                if (wasVisible) log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
-                return
-            }
+            startWatch()
             taskIsMini = false
             showAggregated()
             return
@@ -107,16 +120,37 @@ internal class ContactBarController(
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
             taskIsMini = false
+            baselineScale = 0f
+            stopWatch()
             RecentContactsStore.instance?.endSession()
             runCatching { RecentContactsStore.instance?.clearAll() }
             hide()
         }
     }
 
+    /**
+     * 小窗被「最小化」成侧边小气泡 / 从小气泡恢复。
+     *
+     * 平台侧没有回调，这个信号由 [ZoomBubbleHook] 从 SystemUI 自己的悬浮窗标题里拿到。
+     * 气泡出现就收起（不清会话），气泡消失就按当前会话重新聚合。
+     */
+    fun onZoomBubble(taskId: Int, shown: Boolean) {
+        if (taskId != floatingTaskId) return
+        if (shown) {
+            sideHidden = true
+            hideNow()
+            return
+        }
+        sideHidden = false
+        showAggregated()
+    }
+
     fun onTaskGone(taskId: Int) {
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
             taskIsMini = false
+            baselineScale = 0f
+            stopWatch()
             RecentContactsStore.instance?.endSession()
             runCatching { RecentContactsStore.instance?.clearAll() }
             hide()
@@ -131,7 +165,14 @@ internal class ContactBarController(
     /** 把 QQ/微信/TIM 里「点得动」的最近会话合成一排（前提：有聊天小窗在前台）。 */
     fun showAggregated() {
         if (floatingTaskId < 0) return
-        if (isMiniNow()) {
+        // 侧边小气泡期间：只隐藏不清除，这时不许把条子又画出来。
+        val client = MiniTaskProbe.clientState()
+        if (client?.shown == false) {
+            sideHidden = true
+            if (view != null) hideNow()
+            return
+        }
+        if (client == null && isMiniNow()) {
             if (view != null) {
                 hideNow()
                 log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
@@ -143,8 +184,12 @@ internal class ContactBarController(
             hide()
             return
         }
-        val store = RecentContactsStore.instance ?: return
+        val store = RecentContactsStore.instance ?: run {
+            log(Log.INFO, "CONTACT_BAR_AGGTRY_no_store", null)
+            return
+        }
         val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
+        log(Log.INFO, "CONTACT_BAR_AGGTRY_n" + list.size + "_t" + floatingTaskId + "_side" + sideHidden, null)
         if (list.isEmpty()) {
             hide()
             return
@@ -192,23 +237,17 @@ internal class ContactBarController(
         val rows = rowsOf(list.size, max)
         val width = barWidth(columns)
         val height = dp(BAR_HEIGHT_DP) * rows
-        // 用户明确要「消息条居中、别太靠底」：横向按屏幕居中，纵向离屏幕底留一段，
-        // 不再贴着聊天窗的下沿（真机上 QQ 小窗本身就在底部，贴窗会掉出屏幕）。
-        val x = ((screenWidth() - width) / 2)
-            .coerceIn(dp(SCREEN_INSET_DP), screenWidth() - width - dp(SCREEN_INSET_DP))
-        val y = screenHeight() - height - dp(BOTTOM_MARGIN_DP)
         if (rebuild) {
             hideNow()
             build(taskId, pkg, list, store, width, height)
         }
         val current = view ?: return
         val layoutParams = params ?: return
-        layoutParams.x = x
-        layoutParams.y = y
+        val geo = applyGeometry(current, layoutParams)
         runCatching { windowManager?.updateViewLayout(current, layoutParams) }
             .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
         if (samples <= 20) {
-            log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + x + "_y" + y + "_cnt" + list.size + "_w" + width, null)
+            log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + geo.first + "_y" + geo.second + "_cnt" + list.size + "_w" + width + "_sc" + barScale, null)
         }
         scheduleRecheck()
         scheduleAutoHide()
@@ -279,15 +318,8 @@ internal class ContactBarController(
     private val recheck = object : Runnable {
         override fun run() {
             if (view == null) return
-            // 系统「最小化」不发回调、矩形也不变，只能自己问；问到了就收起来，别再刷日志。
-            if (isMiniNow()) {
-                if (!taskIsMini) {
-                    taskIsMini = true
-                    hideNow()
-                    log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
-                }
-                return
-            }
+            evaluateForm()
+            if (sideHidden) return
             val store = RecentContactsStore.instance
             if (store != null) {
                 val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
@@ -304,11 +336,138 @@ internal class ContactBarController(
         }
     }
 
+    /**
+     * 按客户端 zoom 状态更新条子的缩放/锚点。
+     *
+     * @return 形态是否发生了变化（缩放或锚点）；客户端不可用时返回 false。
+     */
+    private fun evaluateForm(): Boolean {
+        val state = MiniTaskProbe.clientState() ?: return false
+        if (!state.shown) {
+            if (!sideHidden) {
+                sideHidden = true
+                hideNow()
+                log(Log.INFO, "CONTACT_BAR_HIDE_side", null)
+            }
+            return true
+        }
+        if (baselineScale <= 0f) baselineScale = state.scale
+        val newScale = (state.scale / baselineScale).coerceIn(MIN_BAR_SCALE, MAX_BAR_SCALE)
+        val anchor = MiniTaskProbe.zoomBounds(floatingTaskId)
+        val scaleChanged = kotlin.math.abs(newScale - barScale) > SCALE_EPSILON
+        val anchorChanged = anchor != anchorBounds
+        sideHidden = false
+        barScale = newScale
+        anchorBounds = anchor
+        val current = view
+        val layoutParams = params
+        if (current != null && layoutParams != null && (scaleChanged || anchorChanged)) {
+            applyGeometry(current, layoutParams)
+            runCatching { windowManager?.updateViewLayout(current, layoutParams) }
+                .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
+        }
+        return scaleChanged || anchorChanged
+    }
+
+    /**
+     * 把缩放和锚点落到窗口上：窗口本身保持正常尺寸，只对内容做 scale，
+     * 窗口位置按缩放后的实际占位计算，锚在迷你窗下方（放不下就翻到上方）。
+     */
+    private fun applyGeometry(current: View, layoutParams: WindowManager.LayoutParams): Pair<Int, Int> {
+        val scaledW = (layoutParams.width * barScale).toInt().coerceAtLeast(1)
+        val scaledH = (layoutParams.height * barScale).toInt().coerceAtLeast(1)
+        current.pivotX = 0f
+        current.pivotY = 0f
+        current.scaleX = barScale
+        current.scaleY = barScale
+        val anchor = anchorBounds
+        val centerX: Int
+        val y: Int
+        if (anchor != null && !anchor.isEmpty) {
+            centerX = anchor.centerX()
+            val below = anchor.bottom + dp(BOTTOM_GAP_DP)
+            y = if (below + scaledH <= screenHeight()) {
+                below
+            } else {
+                (anchor.top - dp(BOTTOM_GAP_DP) - scaledH).coerceAtLeast(0)
+            }
+        } else {
+            centerX = screenWidth() / 2
+            y = screenHeight() - scaledH - dp(BOTTOM_MARGIN_DP)
+        }
+        val minX = dp(SCREEN_INSET_DP)
+        val x = (centerX - scaledW / 2)
+            .coerceIn(minX, (screenWidth() - scaledW - minX).coerceAtLeast(minX))
+        layoutParams.x = x
+        layoutParams.y = y
+        return x to y
+    }
+
     /** 迷你窗：矩形小到摆不下，或者被系统最小化成了边缘小气泡。 */
     private fun isMiniNow(): Boolean =
         taskIsMini ||
             (lastBounds?.let { isMiniWindow(it) } == true) ||
             MiniTaskProbe.isMinimized(floatingTaskId)
+
+    /**
+     * 小窗存活期间每秒问一次形态。
+     *
+     * `FlexibleController` 在「最小化」这一步什么都不发，只能自己轮询；顺便当作条子的
+     * 形态看门狗：最小化就收起，恢复成正常小窗就重新聚合出来。
+     */
+    private val watch = object : Runnable {
+        override fun run() {
+            if (floatingTaskId < 0) return
+            val state = MiniTaskProbe.clientState()
+            if (watchTicks % 4 == 0) {
+                log(Log.INFO, "CONTACT_BAR_WATCH_tick" + watchTicks + "_" + (state?.let { "sh" + it.shown + "_sc" + it.scale } ?: "null"), null)
+            }
+            watchTicks++
+            if (state != null) {
+                val wasHidden = sideHidden
+                evaluateForm()
+                // 从侧边小气泡恢复，或条子还没建出来：按当前会话重新聚合。
+                if (state.shown && (wasHidden || view == null)) showAggregated()
+            } else {
+                // 客户端 zoom 类不可用的兜底：退回矩形/旧探针判断。
+                probeState()
+                if (isMiniNow()) {
+                    if (!taskIsMini) {
+                        taskIsMini = true
+                        hideNow()
+                        log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
+                    }
+                } else if (taskIsMini) {
+                    taskIsMini = false
+                    showAggregated()
+                }
+            }
+            handler.postDelayed(this, WATCH_MS)
+        }
+    }
+
+    private fun startWatch() {
+        handler.removeCallbacks(watch)
+        handler.postDelayed(watch, WATCH_MS)
+    }
+
+    private fun stopWatch() {
+        handler.removeCallbacks(watch)
+    }
+
+    /** 形态探针：值变了才打一行，用来定位「最小化/缩放」到底是什么状态。 */
+    private fun probeState() {
+        val text =
+            "min" + MiniTaskProbe.minimizedTaskId() +
+                "_minB" + (MiniTaskProbe.minimizedBounds(floatingTaskId)?.toShortString() ?: "none") +
+                "_focus" + (MiniTaskProbe.focusBounds()?.toShortString() ?: "none") +
+                "_info" + MiniTaskProbe.minimizedInfoText(context) +
+                "_zoom" + MiniTaskProbe.zoomText()
+        if (text != lastProbeText) {
+            lastProbeText = text
+            log(Log.INFO, "CONTACT_BAR_FLEX_" + text, null)
+        }
+    }
 
     private fun shownTaskId(): Int = shownForTaskId
 
@@ -745,6 +904,14 @@ internal class ContactBarController(
 
         /** 条子挂着时多久自检一次「小窗还在不在」。 */
         const val RECHECK_MS = 800L
+
+        /** 形态看门狗的间隔：最小化/恢复/缩放都靠它发现，500ms 跟手一点。 */
+        const val WATCH_MS = 500L
+
+        /** 条子缩放钳制：再小头像就点不中了，再大没意义。 */
+        const val MIN_BAR_SCALE = 0.35f
+        const val MAX_BAR_SCALE = 1.2f
+        const val SCALE_EPSILON = 0.01f
 
         /** 点完头像等目标页面起来再重算。 */
         const val OPEN_SETTLE_MS = 600L
