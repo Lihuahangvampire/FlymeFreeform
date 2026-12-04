@@ -121,7 +121,7 @@ internal class ContactBarController(
             return
         }
         val store = RecentContactsStore.instance ?: return
-        val list = store.liveAll(MAX_AVATARS)
+        val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
         if (list.isEmpty()) {
             hide()
             return
@@ -163,8 +163,12 @@ internal class ContactBarController(
         if (bounds.width() <= 0 || bounds.height() <= 0) return
         val signature = RecentContacts.signature(list)
         val rebuild = view == null || shownTaskId() != taskId || shownSignature != signature
-        val width = barWidth(list.size)
-        val height = dp(BAR_HEIGHT_DP)
+        // 数量可配（默认 5）：一行最多 maxBubbles 个，超出折到第二行，最多两行。
+        val max = barConfig().maxBubbles
+        val columns = list.size.coerceIn(1, max)
+        val rows = rowsOf(list.size, max)
+        val width = barWidth(columns)
+        val height = dp(BAR_HEIGHT_DP) * rows
         // 用户明确要「消息条居中、别太靠底」：横向按屏幕居中，纵向离屏幕底留一段，
         // 不再贴着聊天窗的下沿（真机上 QQ 小窗本身就在底部，贴窗会掉出屏幕）。
         val x = ((screenWidth() - width) / 2)
@@ -224,6 +228,9 @@ internal class ContactBarController(
             openWindow = (map["open"] ?: "window") == "window",
             keepAfterOpen = (map["keep"] ?: "1") != "0",
             autoHideMs = map["autohide"]?.toLongOrNull() ?: 0L,
+            // 每行最多几个气泡：默认 5，允许 1..MAX_AVATARS（再多一行放不下）。
+            maxBubbles = (map["max"]?.toIntOrNull() ?: DEFAULT_MAX_BUBBLES)
+                .coerceIn(1, MAX_AVATARS),
         )
     }
 
@@ -251,7 +258,7 @@ internal class ContactBarController(
             if (view == null) return
             val store = RecentContactsStore.instance
             if (store != null) {
-                val list = store.liveAll(MAX_AVATARS)
+                val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
                 if (list.isEmpty()) {
                     hideNow()
                     return
@@ -276,9 +283,11 @@ internal class ContactBarController(
         height: Int,
     ) {
         val manager = windowManager ?: return
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val max = barConfig().maxBubbles
+        // 外层竖排：超过一行就折到第二行（用户要「滚动或双排」，双排不依赖手势，更稳）。
+        val container = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(SIDE_PAD_DP), 0, dp(SIDE_PAD_DP), 0)
             // 用户要求去掉胶囊背景：只留头像本身，别在屏幕上再糊一块深色底。
             setBackgroundColor(Color.TRANSPARENT)
@@ -291,24 +300,36 @@ internal class ContactBarController(
                 false
             }
         }
-        list.forEach { contact ->
-            // 头像右下角叠一个所属应用的小图标：几个应用的头像长得像时，靠角标区分是谁的消息。
-            val cell =
-                android.widget.FrameLayout(context).apply {
-                    layoutParams =
-                        LinearLayout.LayoutParams(dp(AVATAR_DP), dp(AVATAR_DP)).apply {
-                            marginStart = dp(AVATAR_GAP_DP / 2)
-                            marginEnd = dp(AVATAR_GAP_DP / 2)
+        list.chunked(max).take(MAX_ROWS).forEach { chunk ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(BAR_HEIGHT_DP),
+                )
+                isClickable = false
+            }
+            chunk.forEach { contact ->
+                // 头像右下角叠一个所属应用的小图标：几个应用的头像长得像时，靠角标区分是谁的消息。
+                val cell =
+                    android.widget.FrameLayout(context).apply {
+                        layoutParams =
+                            LinearLayout.LayoutParams(dp(AVATAR_DP), dp(AVATAR_DP)).apply {
+                                marginStart = dp(AVATAR_GAP_DP / 2)
+                                marginEnd = dp(AVATAR_GAP_DP / 2)
+                            }
+                        isClickable = true
+                        setOnClickListener {
+                            log(Log.INFO, "CONTACT_BAR_CELL_CLICK_" + contact.pkg + "#" + contact.uid + "_" + contact.chat, null)
+                            open(contact, store, pkg)
                         }
-                    isClickable = true
-                    setOnClickListener {
-                        log(Log.INFO, "CONTACT_BAR_CELL_CLICK_" + contact.pkg + "#" + contact.uid + "_" + contact.chat, null)
-                        open(contact, store, pkg)
                     }
-                }
-            cell.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
-            badge(contact.pkg, contact.uid)?.let { cell.addView(it) }
-            row.addView(cell)
+                cell.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
+                badge(contact.pkg, contact.uid)?.let { cell.addView(it) }
+                row.addView(cell)
+            }
+            container.addView(row)
         }
         // ColorOS 的柔性窗在 APPLICATION_OVERLAY 之上（看得见、点不着），所以按层从高到低试：
         // 状态栏子面板 → 导航栏面板 → 普通应用悬浮窗（兜底）。
@@ -328,11 +349,11 @@ internal class ContactBarController(
                     title = "FlymeFreeformContactBar"
                 }
             val ok =
-                runCatching { manager.addView(row, layoutParams) }
+                runCatching { manager.addView(container, layoutParams) }
                     .onFailure { log(Log.WARN, "CONTACT_BAR_ADD_FAILED_t" + type, it) }
                     .isSuccess
             if (ok) {
-                view = row
+                view = container
                 params = layoutParams
                 shownForTaskId = taskId
                 shownSignature = RecentContacts.signature(list)
@@ -610,6 +631,10 @@ internal class ContactBarController(
     private fun barWidth(count: Int): Int =
         dp(SIDE_PAD_DP) * 2 + count * dp(AVATAR_DP) + count * dp(AVATAR_GAP_DP)
 
+    /** 气泡折成几行：一行 maxBubbles 个，最多 MAX_ROWS 行。 */
+    private fun rowsOf(count: Int, max: Int): Int =
+        ((count + max - 1) / max).coerceIn(1, MAX_ROWS)
+
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
     /** 全屏任务：宽高都贴着屏幕（留 2% 容差，状态栏/挖孔会让它略微不满）。 */
@@ -623,6 +648,12 @@ internal class ContactBarController(
 
     private companion object {
         const val MAX_AVATARS = 5
+
+        /** 默认每行 5 个；配置项 `max` 可以在 1..5 之间改。 */
+        const val DEFAULT_MAX_BUBBLES = 5
+
+        /** 最多折两行：再多会盖住小窗内容。 */
+        const val MAX_ROWS = 2
         const val AVATAR_DP = 40
     const val BADGE_DP = 16
         const val AVATAR_GAP_DP = 6
@@ -689,4 +720,6 @@ internal data class BarConfig(
     val openWindow: Boolean,
     val keepAfterOpen: Boolean,
     val autoHideMs: Long,
+    /** 每行最多几个气泡；超出的折到第二行（最多两行）。 */
+    val maxBubbles: Int = 5,
 )

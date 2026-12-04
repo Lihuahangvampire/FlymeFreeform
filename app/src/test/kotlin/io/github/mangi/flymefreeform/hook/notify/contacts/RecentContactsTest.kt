@@ -72,13 +72,14 @@ internal class RecentContactsTest {
     }
 
     @Test
-    fun `按时间倒序且最多 6 条`() {
+    fun `按时间倒序且最多 MAX_CONTACTS 条`() {
         var list = emptyList<RecentContact>()
-        for (index in 0 until 9) {
+        val total = RecentContacts.MAX_CONTACTS + 5
+        for (index in 0 until total) {
             list = RecentContacts.record(list, contact("会话$index", timeMs = now + index))
         }
         assertEquals(RecentContacts.MAX_CONTACTS, list.size)
-        assertEquals("会话8", list.first().chat)
+        assertEquals("会话${total - 1}", list.first().chat)
         assertEquals(
             list.map { it.timeMs }.sortedDescending(),
             list.map { it.timeMs },

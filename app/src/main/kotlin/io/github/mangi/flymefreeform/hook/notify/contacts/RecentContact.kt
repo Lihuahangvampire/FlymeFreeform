@@ -75,8 +75,8 @@ internal object RecentContacts {
         "com.android.mms",
     )
 
-    /** 一条最多挂几个头像：再多小窗底边就放不下，且滑不到。 */
-    const val MAX_CONTACTS = 6
+    /** 最多留几条：条子默认一行 5 个、可折两行，留 10 条够用且不至于无限长。 */
+    const val MAX_CONTACTS = 10
 
     /** 保留 7 天：一周没说过话的会话没有「最近」的意义。 */
     const val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
