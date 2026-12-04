@@ -179,7 +179,7 @@ internal class ContactBarController(
         runCatching { windowManager?.updateViewLayout(current, layoutParams) }
             .onFailure { log(Log.WARN, "CONTACT_BAR_UPDATE_FAILED", it) }
         if (samples <= 20) {
-            log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + x + "_y" + y, null)
+            log(Log.INFO, "CONTACT_BAR_SHOWN_n" + samples + "_" + pkg + "_x" + x + "_y" + y + "_cnt" + list.size + "_w" + width, null)
         }
         scheduleRecheck()
         scheduleAutoHide()
@@ -282,6 +282,12 @@ internal class ContactBarController(
             setBackgroundColor(Color.TRANSPARENT)
             // 条子自身不抢焦点，点空白处透给小窗
             isClickable = false
+            setOnTouchListener { _, event ->
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                    log(Log.INFO, "CONTACT_BAR_TOUCH_x" + event.x.toInt() + "_y" + event.y.toInt() + "_w" + this.width, null)
+                }
+                false
+            }
         }
         list.forEach { contact ->
             // 头像右下角叠一个所属应用的小图标：几个应用的头像长得像时，靠角标区分是谁的消息。
