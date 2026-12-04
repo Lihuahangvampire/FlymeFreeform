@@ -79,7 +79,7 @@ COUITheme(controller = remember { ThemeController(colorSchemeMode = ColorSchemeM
 | 五底栏存在且可切换 | 通过（菜单/小窗/通用三页截图见 evidence） |
 | 顶栏/底栏配色跟随系统动态取色 | 通过（深蓝主题，与壁纸同源） |
 | 每页首卡为总闸且可点 | 通过（呼出菜单开关渲染正常） |
-| 总闸与旧卡片实时联动 | 通过（关掉呼出菜单后旧卡片仍在，属"置灰不隐藏"未做，见待办） |
+| 总闸与旧卡片实时联动 | 通过（关掉呼出菜单后旧卡片仍在；0.3.0 起改为整块隐藏，见 §6.2） |
 | 旧 Miuix 卡片在 COUI 背景上的观感 | 过渡态：圆角/间距/开关样式两套混排，逐页替换中 |
 
 证据：`docs/evidence/p2-coui-menu-tab.png`、`p2-coui-zoom-tab.png`、`p2-coui-general-tab.png`。
@@ -87,7 +87,7 @@ COUITheme(controller = remember { ThemeController(colorSchemeMode = ColorSchemeM
 ## 4. 待办
 
 - 逐页把旧 Miuix 卡片换成 COUI 行组件（`SettingsCards.kt` / `RadialSettingsCard.kt` / `SettingsPickers.kt` / `PinnedAppsScreen.kt`，约 2100 行）。
-- 总闸关闭后本页其余卡片整体置灰（当前只有占位说明卡）。
+- 总闸关闭后本页其余卡片整块不摆出来（0.3.0 已做，见 §6.2）。
 - `CategoryMasterCard` 里重复的四个大类开关随迁移一并删掉。
 - 迁完后移除 Miuix 依赖与 `FlymeFreeformTheme` 桥接。
 
@@ -137,7 +137,7 @@ COUI 的浮层宿主（`LocalDialogStates`）是由 `Scaffold` **向下**提供�
 
 修法：`FrameworkConnectionRepository.hasDistinctFrameworks()` 按「框架名 + 框架版本」去重——同源的多实例只当一次，继续连第一个并打 `MULTI_SERVICE_SAME_FRAMEWORK` 日志；只有真出现两套不同框架（会争抢同一份配置）才拦。验证：装完立即打开，通用页直接显示 `LSPosed 2.2.2 · Service API 102 已连接`，`50 dp / 90% / 100% / 250%` 原值全部保留。
 
-## 6. p2.4：页面栈自管（弃 navigation3）+ 大类总闸置灰
+## 6. p2.4：页面栈自管（弃 navigation3）+ 大类总闸关闭
 
 ### 6.1 `ui/nav/PageStackHost.kt`
 
@@ -145,16 +145,15 @@ COUI 的浮层宿主（`LocalDialogStates`）是由 `Scaffold` **向下**提供�
 
 navigation3（`NavDisplay` / `rememberNavBackStack`）连同 `miuix-navigation3-ui` 一起从 `libs.versions.toml` 与 `app/build.gradle.kts` 移除，APK 少约 295 KB。真机验证：进入扇形应用页 → 系统返回键回设置页 → 底栏切换、滑条、行点击全部正常，无"返回后首次点击被吞"。
 
-### 6.2 总闸关闭 → 本页置灰
+### 6.2 总闸关闭 → 子卡隐藏（原设计为置灰）
 
 `FrameworkConnectionState` 新增 `settingsLocked: Boolean = false`，`canChangeSettings` 首位判它。`ControlScreen` 按当前 tab 取对应大类总闸，关闭时把 `state.copy(settingsLocked = true)` 传给该页卡片：
 
 - 开关本身保持真实 `checked`（关掉的是功能，不是配置），
-- 其余卡片走 COUI 的 `enabled = false` 变淡 + 不可点，属于"置灰不隐藏"，
+- 其余卡片走 COUI 的 `enabled = false` 变淡 + 不可点（行级门控保留），大类级则整块隐藏，
 - 恢复总闸后立即可编辑，无需重进页面。
-
-验证见 `docs/evidence/p2.4-gate-off-dim.png`（小窗页总闸关闭：总闸开关转灰，下方「点击小窗外关闭」「快速上滑切换为迷你窗」两行整体变淡）。
 
 > **0.3.0 起改为隐藏**：真机上"置灰"读起来像"开了但点不动"，用户拍板整块撤掉——关掉总闸后本页只留总闸
 > + 一张「本大类已关闭」说明卡（`ZoomTab` / `NotifyTab` 用 `return` 早退，`ControlScreen` 的菜单页与系统页
 > 用 `if (categoryOn)` 包裹）。`settingsLocked` 机制保留，作为隐藏之外的兜底（如模块总闸关闭、连接未就绪）。
+> 原「置灰」截图 `docs/evidence/p2.4-gate-off-dim.png` 仅作历史对照。
