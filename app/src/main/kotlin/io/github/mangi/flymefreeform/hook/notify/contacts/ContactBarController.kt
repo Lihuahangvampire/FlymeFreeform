@@ -229,7 +229,7 @@ internal class ContactBarController(
         val client = MiniTaskProbe.clientState()
         if (client?.shown == false) {
             sideHidden = true
-            if (view != null) hideNow("side")
+            scheduleSideHide()
             return
         }
         if (client == null && isMiniNow()) {
@@ -311,7 +311,9 @@ internal class ContactBarController(
             hideNow("rebuild")
             build(taskId, pkg, list, store, width, height)
         }
-        val current = view ?: return
+        view ?: return
+        // 重建出来的新视图默认停在原点：先把上一拍的变换原样补上，否则会闪一帧「初始位置」。
+        if (rebuild) lastTransform?.takeIf { anchor != null }?.let { applyTransform(it, barW.toFloat()) }
         applyGeometry()
         if (samples <= 20) {
             val at = lastTransform
@@ -362,6 +364,26 @@ internal class ContactBarController(
             maxBubbles = (map["max"]?.toIntOrNull() ?: DEFAULT_MAX_BUBBLES)
                 .coerceIn(1, MAX_AVATARS),
         )
+    }
+
+    /**
+     * 侧边气泡确认：`windowShown` 在迷你窗 ⇄ 小窗切换的那几帧会短暂变 false。
+     *
+     * 立刻拆窗口的话，点回来就得重新 addView —— 真机上就是「迷你窗先变、气泡条慢半拍」。
+     * 所以先挂着视图等一小会儿，确认真的还是侧边气泡（或拿不到状态）才拆。
+     */
+    private val sideHide = object : Runnable {
+        override fun run() {
+            if (view == null) return
+            val st = MiniTaskProbe.clientState()
+            if (st != null && st.shown) return
+            hideNow("side")
+        }
+    }
+
+    private fun scheduleSideHide() {
+        handler.removeCallbacks(sideHide)
+        handler.postDelayed(sideHide, SIDE_GRACE_MS)
     }
 
     private val autoHide = object : Runnable {
@@ -421,11 +443,14 @@ internal class ContactBarController(
         if (!state.shown) {
             if (!sideHidden) {
                 sideHidden = true
-                hideNow("side")
+                // 不立刻拆：迷你窗 ⇄ 小窗切换的那几帧里 `windowShown` 会短暂为 false，
+                // 立刻拆窗口就把恢复变成「重建 → 慢半拍」。等一小会儿仍不显示才真拆。
+                scheduleSideHide()
             }
             return true
         }
         sideHidden = false
+        handler.removeCallbacks(sideHide)
         if (baselineScale <= 0f) baselineScale = state.scale
         if (view == null) return false
         // 全屏宿主 + 纯 translation：跟随路径上不再调 updateViewLayout，零 Binder relayout。
@@ -463,14 +488,29 @@ internal class ContactBarController(
         }
         val beforeScale = barScale
         val before = lastTransform
-        val t = if (a == null || rect == null || rect.isEmpty) {
+        // 客户端这一刻没有矩形（窗口正在创建/销毁/换形态的瞬态帧）：**原地保持**。
+        // 以前这里退回 legacy 初始位置，真机日志里就是 `GEO_none_s1.0_x604_y2480` 一闪 ——
+        // 用户看到的就是「移动或缩放结束、气泡跳一下」。
+        if (box == null || box.isEmpty) {
+            if (a != null && before != null) {
+                if (lastGeoText != "hold") {
+                    lastGeoText = "hold"
+                    log(Log.INFO, "CONTACT_BAR_GEO_HOLD_s" + barScale, null)
+                }
+                return false
+            }
+            applyTransform(legacyTransform(displayW, displayH, w, h), w)
+            return true
+        }
+        val t = if (a == null) {
+            // 还没有基准（首次出现 / 基准采样中）：先按老几何摆着，绝不用半截数据算。
             legacyTransform(displayW, displayH, w, h)
         } else {
-            computeBubbleTransform(RectF(rect), a, w, h, safeInsets(), displayW, displayH)
+            computeBubbleTransform(RectF(box), a, w, h, safeInsets(), displayW, displayH)
         }
         applyTransform(t, w)
         // 值变了才打一行：排查「到底跟没跟、跟到哪」用。
-        val geo = (rect?.toShortString() ?: "none") + "_s" + t.scale + "_x" + t.left + "_y" + t.top
+        val geo = box.toShortString() + "_s" + t.scale + "_x" + t.left + "_y" + t.top
         if (geo != lastGeoText) {
             lastGeoText = geo
             log(Log.INFO, "CONTACT_BAR_GEO_$geo", null)
@@ -1265,6 +1305,9 @@ internal class ContactBarController(
 
         /** 跟手采样间隔：视觉矩形还在变化时用这个（≈60Hz 一拍）。零 IPC 后拉满不心疼。 */
         const val FOLLOW_MS = 16L
+
+        /** 状态抖成「侧边气泡」后等这么久再拆窗口：躲开迷你窗 ⇄ 小窗切换的瞬态帧。 */
+        const val SIDE_GRACE_MS = 220L
 
         /** 判定「矩形没动」的像素容差，同时用于基准采样去抖。 */
         const val ANCHOR_STABLE_PX = 2f
