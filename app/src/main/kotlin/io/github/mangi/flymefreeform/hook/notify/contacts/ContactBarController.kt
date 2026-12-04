@@ -293,7 +293,10 @@ internal class ContactBarController(
                             marginEnd = dp(AVATAR_GAP_DP / 2)
                         }
                     isClickable = true
-                    setOnClickListener { open(contact, store, pkg) }
+                    setOnClickListener {
+                        log(Log.INFO, "CONTACT_BAR_CELL_CLICK_" + contact.pkg + "_" + contact.chat, null)
+                        open(contact, store, pkg)
+                    }
                 }
             cell.addView(avatar(contact, store, dp(AVATAR_DP), contact.pkg))
             badge(contact.pkg)?.let { cell.addView(it) }
