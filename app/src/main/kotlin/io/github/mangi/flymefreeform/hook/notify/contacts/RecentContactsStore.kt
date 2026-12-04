@@ -80,6 +80,8 @@ internal class RecentContactsStore(
     private var uriSamples = 0
     private var targetSamples = 0
     private var resolveSamples = 0
+    /** 会话名认不出来时打几条原始 extras 样本，用来补规则（只打前几条，不刷日志）。 */
+    private var genericSamples = 0
 
     fun install() {
         contacts = runCatching { RecentContacts.decode(storeFile.takeIf { it.isFile }?.readText()) }
@@ -389,10 +391,20 @@ internal class RecentContactsStore(
         // 微信聚合通知（title 恒为「微信」）会把「谁发的」写在正文里：「张三发来 3 条消息」。
         // 真机 extras 里既没有 conversationTitle 也没有 MessagingStyle，这是唯一能拿到会话名的线索。
         val fromText =
+            RecentContacts.senderFromText(payload.body.orEmpty())
+                ?.let { RecentContacts.sanitize(it, RecentContacts.MAX_NAME_LENGTH) }
+                .orEmpty()
+        // 有 MessagingStyle 的应用（QQ、Telegram、短信）发送者就在 messages 里，
+        // 不用再拿正文去猜措辞 —— 微信个别文案抽不出来就是漏了这一层。
+        val fromSender =
             runCatching {
-                val body = payload.body.orEmpty()
-                Regex("^(.{1,24}?)发来\\s*\\d+\\s*条消息").find(body)?.groupValues?.get(1)
-                    ?: Regex("^(.{1,24}?)[:：]").find(body)?.groupValues?.get(1)
+                notification.extras
+                    ?.getParcelableArray("android.messages")
+                    ?.let { Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }
+                    ?.lastOrNull()
+                    ?.senderPerson
+                    ?.name
+                    ?.toString()
             }.getOrNull()
                 ?.let { RecentContacts.sanitize(it, RecentContacts.MAX_NAME_LENGTH) }
                 .orEmpty()
@@ -405,6 +417,8 @@ internal class RecentContactsStore(
                 conversation
             } else if (!RecentContacts.isGenericName(rawTitle, payload.appName)) {
                 rawTitle
+            } else if (fromSender.isNotEmpty() && !RecentContacts.isGenericName(fromSender, payload.appName)) {
+                fromSender
             } else if (fromText.isNotEmpty()) {
                 fromText
             } else {
@@ -416,6 +430,13 @@ internal class RecentContactsStore(
         val generic = RecentContacts.isGenericName(title, payload.appName)
         if (generic) {
             log(Log.INFO, "CONTACT_BAR_GENERIC_" + pkg + "_" + title, null)
+            // 还是认不出会话时留一条原始样本（键名 + 正文前 40 字），下次遇到新措辞照它补规则。
+            if (genericSamples < 4) {
+                genericSamples++
+                val keys = runCatching { notification.extras?.keySet()?.joinToString(",") }
+                    .getOrNull().orEmpty()
+                log(Log.INFO, "CONTACT_BAR_GENERIC_SAMPLE_" + pkg + "_keys=" + keys + "_txt=" + text.take(40), null)
+            }
         }
         val uri = RecentContacts.chatUriOf(intentOf(notification.contentIntent)?.dataString).orEmpty()
         // 已经能认出这个应用的具体会话时，就别再挂一个「应用图标」兜底气泡 ——

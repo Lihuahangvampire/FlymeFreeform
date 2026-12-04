@@ -163,4 +163,21 @@ internal class RecentContactsTest {
         assertEquals("a b c", value)
         assertEquals(3, RecentContacts.sanitize("abcdef", 3).length)
     }
+
+    @Test
+    fun `聚合通知正文抽出会话名`() {
+        assertEquals("张三", RecentContacts.senderFromText("张三发来 3 条消息"))
+        assertEquals("张三", RecentContacts.senderFromText("张三给你发来 1 条新消息"))
+        assertEquals("设计组", RecentContacts.senderFromText("设计组: [图片]"))
+        assertEquals("Alice", RecentContacts.senderFromText("Alice：晚上见"))
+    }
+
+    @Test
+    fun `正文没有署名时不瞎猜`() {
+        assertNull(RecentContacts.senderFromText(""))
+        assertNull(RecentContacts.senderFromText("你收到了一条新消息"))
+        assertNull(RecentContacts.senderFromText("3 条新消息"))
+        // 冒号前面没内容（正文以冒号开头的畸形文案）不该产出一个空名字。
+        assertNull(RecentContacts.senderFromText("：内容"))
+    }
 }

@@ -162,6 +162,18 @@ internal object RecentContacts {
             .replace(Regex("（\\s*\\d+\\s*条?.*）$"), "")
             .trim()
 
+    /**
+     * 从「聚合通知」正文里抽发送者。微信/企业微信在 title 恒为应用名时会把发送者写进正文：
+     * 「张三发来 3 条消息」「张三给你发来 1 条新消息」「张三: 你好」。
+     *
+     * 顺序不能换：「发来 N 条」限定得最死，先试它；再退到通用的「名字：」。
+     * 「你收到一条新消息」这类没有名字的文案抽不出东西，返回 null，由调用方退回应用名。
+     */
+    fun senderFromText(body: String): String? =
+        SENDER_PATTERNS.firstNotNullOfOrNull { it.find(body)?.groupValues?.getOrNull(1) }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
     fun sanitize(value: String?, maxLength: Int): String {
         if (value.isNullOrEmpty()) return ""
         val builder = StringBuilder(value.length.coerceAtMost(maxLength))
@@ -228,6 +240,12 @@ internal object RecentContacts {
         }
         return hash.toString(16)
     }
+
+    private val SENDER_PATTERNS =
+        listOf(
+            Regex("^(.{1,24}?)(?:给你)?发来\\s*\\d+\\s*条(?:新)?消息"),
+            Regex("^(.{1,24}?)[:：]"),
+        )
 
     private val CHAT_URI_HINTS =
         listOf("chat", "conversation", "session", "talk", "im/", "msg")
