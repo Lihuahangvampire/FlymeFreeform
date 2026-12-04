@@ -145,6 +145,8 @@
     <string name="inner_ring_name">内圈</string>
     <string name="action_cancel">取消</string>
     <string name="action_overwrite">覆盖</string>
+    <string name="action_got_it">知道了</string>
+    <string name="settings_help_mark">查看说明</string>
 
     <string name="implementation_principle_title">实现方式</string>
     <string name="implementation_principle_summary">直接使用当前 ColorOS 已有自由窗能力，只调整快捷入口与交互编排，不另建窗口引擎。</string>
@@ -302,6 +304,8 @@
     <string name="side_swipe_mode_title">滑上去做什么</string>
     <string name="side_swipe_mode_summary">往上滑是主方向；往下拉做相反的那件事</string>
     <string name="side_swipe_mode_form">上一个：全屏的变回小窗，小窗的变回全屏</string>
+    <string name="side_swipe_mode_form_short">切换窗口形态</string>
+    <string name="side_swipe_mode_panel_short">打开「更多」面板</string>
     <string name="side_swipe_mode_panel">上一个：打开「更多」面板</string>
     <string name="side_swipe_distance_title">触发距离</string>
     <string name="side_swipe_distance_summary">手指要滑这么远才算数；嫌误触就调大，嫌不跟手就调小</string>

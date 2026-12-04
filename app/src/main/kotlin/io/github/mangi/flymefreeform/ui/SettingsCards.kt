@@ -827,6 +827,8 @@ internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () ->
                 title = stringResource(R.string.framework_service_title),
                 summary = presentation.summary,
                 endActions = { CouiValueText(presentation.label) },
+                // 连接状态说明（等待 / 不兼容原因）是状态，不能收进 `?`。
+                summaryPinned = true,
             )
         }
         item {
@@ -843,6 +845,8 @@ internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () ->
                         },
                     onClick = onRequestScopes,
                     enabled = state.canRequestScope,
+                    // 缺哪些权限 / 正在申请是状态。
+                    summaryPinned = true,
                 )
             } else {
                 CouiInfo(
@@ -854,6 +858,8 @@ internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () ->
                         } else {
                             stringResource(R.string.scope_waiting)
                         },
+                    // 已授权 / 等待授权是状态。
+                    summaryPinned = true,
                 )
             }
         }

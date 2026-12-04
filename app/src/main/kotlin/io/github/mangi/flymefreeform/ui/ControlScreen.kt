@@ -454,7 +454,7 @@ internal fun ControlScreen(
                                 summary = moduleSummary,
                                 checked = state.settings.enabled,
                                 enabled = state.canChangeSettings,
-                                onCheckedChange = onModuleEnabledChange,
+                                onCheckedChange = onModuleEnabledChange, summaryPinned = true, // 运行状态不是说明。
                             )
                         }
                         item(key = "runtime") { RuntimeCard(state, onRequestScopes) }

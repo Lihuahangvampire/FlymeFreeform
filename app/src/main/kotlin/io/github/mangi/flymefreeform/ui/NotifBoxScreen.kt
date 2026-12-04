@@ -152,6 +152,8 @@ internal fun NotifBoxScreen(
                                 summary = entrySummary(entry, labels[entry.pkg]),
                                 valueText = formatBoxTime(entry.timeMs),
                                 onClick = { status = openApp(context, entry.pkg) },
+                                // 这里是通知正文，属于内容，不能收进 `?`。
+                                summaryPinned = true,
                             )
                         }
                     }

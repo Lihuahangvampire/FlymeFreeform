@@ -2,6 +2,23 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.2
+
+（versionCode 105）改完设置立刻生效 + 设置页说明收进「?」。
+
+- **修复：改完设置必须重启才生效**（本次反馈的「屏蔽悬浮通知改回关闭，横幅照旧被压」就是它）。
+  `pushConfigToHooks()` 一直在发 `ACTION_CONFIG_CHANGED` 广播，但全仓库没有一个接收端，
+  而 Hook 进程的 `RemotePreferences` 只是 `start()` 时的进程内缓存、监听器不跨进程回调，
+  于是 `applyExternal()` 从没被调用。新增 `hook/ConfigPushReceiver.kt`（解码 → `applyExternal`），
+  SystemUI 与 system_server 各注册一份；system_server 极早期 AMS 还没接上会抛 NPE，
+  所以按 1s × 30 次退避重试。真机日志 `CONFIG_PUSH_RECEIVER_INSTALLED` + `CONFIG_PUSH_APPLIED`，
+  开关改完当场生效，不用重启。详见 `docs/p4k-config-push-receiver.md`。
+- **设置页说明改成行尾「?」点开看**：标题下的长说明原来把值挤走（下拉行的值被压成三行），
+  现在统一收进行尾「?」，点开是 COUI 卡片弹层；状态类文案（模块状态、版本号、检查更新、
+  框架服务、权限、备份结果、通知正文、扇形应用数）仍留在标题下。
+  下拉行从 `OverlaySpinnerPreference` 改成「值 + ? + 箭头」的 `ArrowPreference`，
+  点开是自绘选项卡（限高滚动 + 打勾 + 取消）。详见 `docs/p4l-help-marks.md`。
+
 ## 0.3.1
 
 （versionCode 104）窗口形态智能分流 + 联系人名修复。

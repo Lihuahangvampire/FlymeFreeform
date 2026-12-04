@@ -41,6 +41,11 @@ internal class SystemUiHookInstaller(
                     val result = chain.proceed()
                     val context = chain.thisObject as? Context
                     if (context != null && bound.compareAndSet(false, true)) {
+                        // @author bomo 配置热生效：App 改完设置推过来的整份快照得有人接，
+                        // 否则本进程一直用开机时那份（「改回关闭还压横幅」就是这么来的）。
+                        ConfigPushReceiver.install(context, configuration) { priority, code, throwable ->
+                            module.log(priority, TAG, code, throwable)
+                        }
                         // @author bomo 轻量打开·通知路径：需要 Context 查 KeyguardManager，
                         // 所以必须等 SystemUI 的 Application 起来才装。
                         SystemUiNotificationZoomHook(module, configuration, context).install(classLoader)

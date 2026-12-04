@@ -1,5 +1,7 @@
 package io.github.mangi.flymefreeform.hook
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
@@ -33,6 +35,8 @@ internal class SystemServerHookInstaller(
 
     fun install(classLoader: ClassLoader) {
         installResourcesFallback()
+        // @author bomo 配置热生效：App 改完设置推过来的整份快照得有人接（详见 ConfigPushReceiver）。
+        installConfigPushReceiver()
         // @author bomo 必须早于协调器：角区按下的第一条流就要被吞掉，否则系统手势已经起势。
         SystemGestureSuppressor(module).install(classLoader)
         OutsideTapCloseHookInstaller(module, configuration, environment).install(classLoader)
@@ -111,6 +115,29 @@ internal class SystemServerHookInstaller(
     }
 
     /**
+     * @author bomo 挂配置推送接收器。
+     *
+     * system_server 极早期 `getSystemContext()` 能拿到 Context，但里面的 ActivityManager 还没
+     * 接上（`registerReceiver` 会 NPE），所以拿不到上下文或注册失败都退避重试，直到成功或次数用尽。
+     */
+    private fun installConfigPushReceiver(attempt: Int = 0) {
+        val context = systemProcessContext()
+        if (context != null &&
+            ConfigPushReceiver.install(context, configuration) { priority, code, throwable ->
+                module.log(priority, TAG, code, throwable)
+            }
+        ) {
+            return
+        }
+        if (attempt >= MAX_CONTEXT_ATTEMPTS) {
+            module.log(Log.WARN, TAG, "CONFIG_PUSH_CONTEXT_MISSING", null)
+            return
+        }
+        Handler(Looper.getMainLooper())
+            .postDelayed({ installConfigPushReceiver(attempt + 1) }, CONTEXT_RETRY_DELAY_MS)
+    }
+
+    /**
      * @author bomo 资源漂移宽容：侧边栏混淆代码在无障碍/UI 查询里对不存在的资源 ID
      * 调 getText/getString 会抛 Resources$NotFoundException，且未被捕获时会把
      * system_server 主线程带崩（实测：打开自绘面板触发无障碍遍历即重启）。
@@ -140,5 +167,7 @@ internal class SystemServerHookInstaller(
     private companion object {
         const val TAG = "FlymeFreeform"
         const val FLEXIBLE_TASK_CONTROLLER_CLASS = "com.android.server.wm.FlexibleTaskController"
+        const val MAX_CONTEXT_ATTEMPTS = 30
+        const val CONTEXT_RETRY_DELAY_MS = 1_000L
     }
 }

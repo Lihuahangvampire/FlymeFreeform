@@ -144,6 +144,13 @@ internal fun SystemSideSwipeCard(
                 selectedIndex = state.settings.sideSwipeMode,
                 enabled = enabled,
                 onSelectedIndexChange = onSideSwipeModeChange,
+                // 选项全文很长（「上一个：全屏的变回小窗…」），行尾只放短标签，全文在选项卡里看。
+                valueText =
+                    if (state.settings.sideSwipeMode == 1) {
+                        stringResource(R.string.side_swipe_mode_panel_short)
+                    } else {
+                        stringResource(R.string.side_swipe_mode_form_short)
+                    },
             )
         }
         item {

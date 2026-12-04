@@ -248,6 +248,8 @@ internal fun SettingsCard(
                 summary = appsSummary,
                 onClick = onNavigateToPinnedApps,
                 enabled = state.canChangeSettings,
+                // 已添加几个 / 是否沿用最近小窗是状态，保留在标题下。
+                summaryPinned = true,
             )
         }
     }

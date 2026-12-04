@@ -1,12 +1,19 @@
 package io.github.mangi.flymefreeform.ui.coui
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
@@ -16,7 +23,6 @@ import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
-import io.github.suqi8.coui.kmp.preference.OverlaySpinnerPreference
 import io.github.suqi8.coui.kmp.preference.SliderPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -63,7 +69,7 @@ internal fun CouiIcon(icon: ImageVector, enabled: Boolean = true) {
     )
 }
 
-/** 行尾次要文字（状态、数值）。 */
+/** 行尾次要文字（状态、数值）。长文本单行截断：行高固定，列表不会被撑歪。 */
 @Composable
 internal fun CouiValueText(text: String, enabled: Boolean = true) {
     Text(
@@ -72,6 +78,8 @@ internal fun CouiValueText(text: String, enabled: Boolean = true) {
         color =
             if (enabled) COUITheme.colorScheme.labelSecondary
             else COUITheme.colorScheme.labelTertiary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -89,13 +97,15 @@ internal fun CouiSwitch(
         checked = checked,
         onCheckedChange = onCheckedChange,
         title = title,
-        summary = summary,
+        // 说明统一收进行尾 `?`（见 CouiHelpMark），不占行高。
+        summary = null,
         enabled = enabled,
         startAction = { CouiIcon(icon, enabled) },
+        endActions = { summary?.let { CouiHelpMark(it) } },
     )
 }
 
-/** 跳转行（右侧箭头）。 */
+/** 跳转行（右侧箭头）。[summaryPinned] 见 [CouiSwitchRow]。 */
 @Composable
 internal fun CouiArrow(
     icon: ImageVector,
@@ -104,21 +114,26 @@ internal fun CouiArrow(
     onClick: () -> Unit,
     enabled: Boolean = true,
     valueText: String? = null,
+    summaryPinned: Boolean = false,
 ) {
     ArrowPreference(
         title = title,
-        summary = summary,
+        summary = if (summaryPinned) summary else null,
         onClick = onClick,
         enabled = enabled,
         startAction = { CouiIcon(icon, enabled) },
-        endActions = { if (valueText != null) CouiValueText(valueText, enabled) },
+        endActions = {
+            if (valueText != null) CouiValueText(valueText, enabled)
+            if (!summaryPinned) summary?.let { CouiHelpMark(it) }
+        },
     )
 }
 
 /**
- * 只读信息行：标题 + 说明 + 行尾内容，不响应点击。
+ * 只读信息行：标题 + 行尾内容，不响应点击；说明走 `?`。
  *
  * [endActions] 用于放状态文字或自定义色块（如选中圈颜色样本）。
+ * [summaryPinned] 给「状态」用（版本号、连接状态），照旧显示在标题下。
  */
 @Composable
 internal fun CouiInfo(
@@ -126,14 +141,18 @@ internal fun CouiInfo(
     title: String,
     summary: String? = null,
     enabled: Boolean = true,
+    summaryPinned: Boolean = false,
     endActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     BasicComponent(
         title = title,
-        summary = summary,
+        summary = if (summaryPinned) summary else null,
         enabled = enabled,
         startAction = { CouiIcon(icon, enabled) },
-        endActions = endActions,
+        endActions = {
+            endActions?.invoke(this)
+            if (!summaryPinned) summary?.let { CouiHelpMark(it) }
+        },
     )
 }
 
@@ -156,10 +175,11 @@ internal fun CouiSlider(
         value = value,
         onValueChange = onValueChange,
         title = title,
-        summary = summary,
+        summary = null,
         valueText = valueText,
         enabled = enabled,
         startAction = { CouiIcon(icon, enabled) },
+        endActions = { summary?.let { CouiHelpMark(it) } },
         valueRange = valueRange,
         steps = steps,
         // @author bomo 原生 ColorOS 滑条不画步进圆点；我们的滑条步进动辄几十上百档，
@@ -171,7 +191,13 @@ internal fun CouiSlider(
     )
 }
 
-/** 下拉选择行（COUI 原生 spinner，展开为就地浮层）。 */
+/**
+ * 下拉选择行：行尾显示当前值，点开是一张选项卡。
+ *
+ * 为什么不用 COUI 的 `OverlaySpinnerPreference`：那个组件的槽位只有 startAction / bottomAction，
+ * 没法把说明收成行尾 `?`（插在行首会把标题挤得和同卡其它行不对齐）。这里用跳转行 + 选项卡，
+ * 行尾槽位就能放「当前值 + ?」，和开关行、滑条行的说明入口对齐。
+ */
 @Composable
 internal fun CouiSpinner(
     icon: ImageVector,
@@ -181,14 +207,32 @@ internal fun CouiSpinner(
     selectedIndex: Int,
     enabled: Boolean,
     onSelectedIndexChange: (Int) -> Unit,
+    /** 行尾显示的值；默认用选中项文本，选项文案太长时由调用方给短标签。 */
+    valueText: String? = entries.getOrNull(selectedIndex),
 ) {
-    OverlaySpinnerPreference(
-        items = entries.map { DropdownItem(text = it) },
-        selectedIndex = selectedIndex.coerceAtLeast(0),
+    var expanded by remember { mutableStateOf(false) }
+    ArrowPreference(
         title = title,
-        summary = summary,
+        summary = null,
+        onClick = { expanded = true },
         enabled = enabled,
         startAction = { CouiIcon(icon, enabled) },
-        onSelectedIndexChange = onSelectedIndexChange,
+        endActions = {
+            CouiValueText(valueText.orEmpty(), enabled)
+            summary?.let { CouiHelpMark(it) }
+        },
     )
+    if (expanded) {
+        CouiChoiceDialog(
+            title = title,
+            entries = entries,
+            selectedIndex = selectedIndex,
+            enabled = enabled,
+            onDismiss = { expanded = false },
+            onSelect = { index ->
+                expanded = false
+                onSelectedIndexChange(index)
+            },
+        )
+    }
 }

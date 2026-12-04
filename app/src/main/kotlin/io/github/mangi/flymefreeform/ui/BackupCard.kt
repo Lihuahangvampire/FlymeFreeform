@@ -110,6 +110,8 @@ internal fun BackupCard(
                     icon = Icons.Rounded.Info,
                     title = stringResource(R.string.backup_status_title),
                     summary = text,
+                    // 导出/导入结果就是这一行的正文，必须一直显示。
+                    summaryPinned = true,
                 )
             }
         }

@@ -57,6 +57,9 @@ internal fun CouiSection(
  *
  * [enabled] 为 false 时整行置灰（COUI 会画 disabled 色调），不隐藏——
  * 用户要能看到"开关还在，只是现在不能动"，而不是以为功能被删了。
+ *
+ * [summary] 是这一项的说明，改成行尾 `?` 点开才显示（见 [CouiHelpMark]），列表不再被长文案撑高。
+ * [summaryPinned] 给「状态」用（如模块运行中/等待连接）：这不是说明，照旧显示在标题下。
  */
 @Composable
 internal fun CouiSwitchRow(
@@ -65,6 +68,7 @@ internal fun CouiSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    summaryPinned: Boolean = false,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         CardListGroup {
@@ -73,8 +77,9 @@ internal fun CouiSwitchRow(
                     checked = checked,
                     onCheckedChange = onCheckedChange,
                     title = title,
-                    summary = summary,
+                    summary = if (summaryPinned) summary else null,
                     enabled = enabled,
+                    endActions = { if (!summaryPinned) summary?.let { CouiHelpMark(it) } },
                 )
             }
         }

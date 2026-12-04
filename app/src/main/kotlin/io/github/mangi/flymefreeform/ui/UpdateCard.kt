@@ -56,6 +56,8 @@ internal fun UpdateCard() {
                 icon = Icons.Rounded.SystemUpdate,
                 title = stringResource(R.string.version_title),
                 summary = stringResource(R.string.version_summary, localVersion),
+                // 版本号是状态，必须一直看得见。
+                summaryPinned = true,
             )
         }
         item {
@@ -104,6 +106,8 @@ internal fun UpdateCard() {
                     }.start()
                 },
                 enabled = !checking,
+                // 「检查中 / 已是最新 / 有新版本」是状态，钉在标题下。
+                summaryPinned = true,
             )
         }
     }
