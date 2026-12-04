@@ -153,8 +153,10 @@ barScale    = s
 - 触摸区必须收紧，否则全屏窗口会吞掉底层所有点击：反射 `ViewTreeObserver.OnComputeInternalInsetsListener`（@hide 接口，SDK 拿不到）+ 动态代理挂到 `viewTreeObserver`，`setTouchableInsets(TOUCHABLE_INSETS_REGION=3)` 并把 `touchableRegion` 设成气泡的视觉矩形 `[cx − barW·s/2, top, cx + barW·s/2, top + barH·s]`；还没有变换时设**空区**（等于整窗不接触摸），绝不用 FRAME；
 - 反射失败（隐藏 API 被拦）就 `fullscreenHost = false`，自动退回老的小窗口模式（`lp.x/y` 定位 + `updateViewLayout`），**绝不留一个全屏且可触摸的窗口**；
 - 安全区：X 用 `insets.left/right + halfScaledW`，Y 用 `insets.top / 屏高 − insets.bottom − barH·s`，并对 `lo > hi` 退化做保护；
-- 采样：动起来 16ms 一拍（`FOLLOW_MS`，60Hz 一拍）、静止 120ms（`WATCH_MS`，也是「刚要开始拖/刚恢复小窗」的最坏发现延迟），`startWatch` 首拍也走 16ms。
+- 采样：动起来 16ms 一拍（`FOLLOW_MS`，60Hz 一拍）、静止 120ms（`WATCH_MS`）；**迷你态 / 侧边小气泡态恒 16ms**（`awaitingRestore`），因为这两种形态随时会被点开，而恢复是系统动画、只有几百毫秒，等一个低频拍再动就已经晚了。`startWatch` 首拍也走 16ms。
+- 一拍只反射取一次状态：`watch` 里取一次 `MiniTaskProbe.clientState()`，`evaluateForm(snapshot)` 与 `applyGeometry(rect)` 都复用这份快照（早期一拍取三次，白白多两次 JNI/反射）。
 - 未走 SurfaceControl / WMShell Transaction：气泡是 SystemUI 进程内独立悬浮窗，拿不到小窗的 Transaction；手动接管自己 SurfaceControl 的生命周期泄漏即黑块/SystemUI 崩溃。
+- 恢复路径不许重建：迷你 / 侧边态时，`liveAll` 空列表不再 `hide`（会话只是暂时没进这一轮，恢复后要原样回来），`autohide` 到点也顺延，只有侧边气泡`windowShown=false`才拆窗口。拆了就得重新 `addView`，1~2 帧就是这么来的 —— 真机日志里「迷你窗先变、气泡才跟着变」正是这个重建窗口期。
 
 ### 10.4 侧边小气泡 / 异常退出
 
@@ -166,3 +168,5 @@ barScale    = s
 ### 10.5 新增日志码
 
 `CONTACT_BAR_ANCHOR_<rect>_dx<..>_dy<..>`（基准采样，一次）、`CONTACT_BAR_GEO_<rect>_s<scale>_x<x>_y<y>`（几何变化，值变了才打）、`CONTACT_BAR_FULLSCREEN_HOST`（全屏宿主模式生效）、`CONTACT_BAR_TOUCH_REGION_FAILED`（带栈；触摸区装不上，已退回小窗口模式）。
+
+`CONTACT_BAR_HIDE_<reason>`：只在 `removeViewImmediate` 真的成功后打，`reason` 说明是谁拆的窗口 —— `side`（侧边小气泡 / `onZoomBubble` / `evaluateForm` 里 `!shown`）、`mini`（客户端不可用时的兜底迷你判定）、`empty`（聚合结果为空）、`rebuild`（`render` 重建前清场）、`timeout`（`autohide`）、`keyguard`（锁屏）、`caller`（外部显式 `hide()`）。排查「气泡少半拍」时先看这条：迷你态出现 `HIDE_*` 就说明恢复注定要重建。

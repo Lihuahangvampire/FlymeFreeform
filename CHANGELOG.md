@@ -32,6 +32,11 @@
   触摸区用反射挂 `ViewTreeObserver.OnComputeInternalInsetsListener` 收紧到气泡视觉矩形
   （`TOUCHABLE_INSETS_REGION`，无变换时为空区），装不上则自动退回小窗口模式；
   采样 40ms→16ms、静止 500ms→120ms，首拍即高频。
+- 恢复路径收尾：迷你态 / 侧边小气泡态恒 16ms 采样（这两种形态随时会被点开，恢复是系统动画，
+  等低频拍再动就已经晚了），一拍只反射取一次 zoom 状态；迷你态不再因「聚合为空」或 `autohide` 到点
+  拆窗口（一拆，点回小窗就得重新 `addView`，正是「迷你窗先变、气泡慢半拍」的来源）；
+  `hideNow(reason)` 记录 `CONTACT_BAR_HIDE_<side|mini|empty|rebuild|timeout|keyguard|caller>`
+  只在实际移除成功后打，拆窗人可溯。
 ## 0.3.0-p4.16
 
 **锁屏数字键盘滑动输入：按住不松，滑过别的数字继续输入**（`docs/p4h-keyguard-slide.md`）

@@ -185,7 +185,7 @@ internal class ContactBarController(
         if (taskId != floatingTaskId) return
         if (shown) {
             sideHidden = true
-            hideNow()
+            hideNow("side")
             return
         }
         sideHidden = false
@@ -229,25 +229,25 @@ internal class ContactBarController(
         val client = MiniTaskProbe.clientState()
         if (client?.shown == false) {
             sideHidden = true
-            if (view != null) hideNow()
+            if (view != null) hideNow("side")
             return
         }
         if (client == null && isMiniNow()) {
-            if (view != null) {
-                hideNow()
-                log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
-            }
+            if (view != null) hideNow("mini")
             return
         }
         // 锁屏上系统自带概览，条子浮在上面既没用也难看，直接不显示。
         if (isKeyguardLocked()) {
-            hide()
+            hide("keyguard")
             return
         }
         val store = RecentContactsStore.instance ?: return
         val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
         if (list.isEmpty()) {
-            hide()
+            // 迷你窗 / 侧边气泡期间不清窗：会话只是暂时没进这一轮，恢复后还要原样回来，
+            // 真拆了窗口下次恢复就得多花一次 addView，看起来就是「气泡慢半拍」。
+            if (client != null && (!client.shown || barScale < 0.999f)) return
+            hide("empty")
             return
         }
         if (samples < 20) {
@@ -263,17 +263,24 @@ internal class ContactBarController(
             (context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
         }.getOrDefault(false)
 
-    fun hide() {
-        handler.post { hideNow() }
+    fun hide(reason: String = "caller") {
+        handler.post { hideNow(reason) }
     }
 
-    private fun hideNow() {
+    /**
+     * 拆窗口。
+     *
+     * @param reason 为什么拆，打日志用 —— 恢复小窗时条子要重建一次、多花 1~2 帧，
+     *   而「谁把它拆了」以前是无声的，排查只能靠猜。
+     */
+    private fun hideNow(reason: String) {
         val current = view ?: return
         // 移除失败（如线程不对）时保留引用，绝不能把视图孤儿留在屏幕上；下轮还能再试。
         val removed = runCatching { windowManager?.removeViewImmediate(current) }
             .onFailure { log(Log.WARN, "CONTACT_BAR_REMOVE_FAILED", it) }
             .isSuccess
         if (!removed) return
+        log(Log.INFO, "CONTACT_BAR_HIDE_$reason", null)
         view = null
         content = null
         params = null
@@ -301,7 +308,7 @@ internal class ContactBarController(
         val width = barWidth(columns)
         val height = dp(BAR_HEIGHT_DP) * rows
         if (rebuild) {
-            hideNow()
+            hideNow("rebuild")
             build(taskId, pkg, list, store, width, height)
         }
         val current = view ?: return
@@ -360,8 +367,14 @@ internal class ContactBarController(
     private val autoHide = object : Runnable {
         override fun run() {
             if (view == null) return
-            log(Log.INFO, "CONTACT_BAR_HIDE_timeout", null)
-            hideNow()
+            // 迷你 / 侧边气泡态：条子正贴着小窗走，这时候绝不能拆窗口 —— 一拆，点回小窗就得
+            // 重新 addView，看起来就是「迷你窗先变、气泡慢半拍」。顺延到小窗恢复后再收。
+            val st = MiniTaskProbe.clientState()
+            if (st != null && (!st.shown || barScale < 0.999f)) {
+                handler.postDelayed(this, autoHideMs.coerceAtLeast(1000L))
+                return
+            }
+            hideNow("timeout")
         }
     }
 
@@ -385,7 +398,7 @@ internal class ContactBarController(
             if (store != null) {
                 val list = store.liveAll(barConfig().maxBubbles * MAX_ROWS)
                 if (list.isEmpty()) {
-                    hideNow()
+                    hideNow("empty")
                     return
                 }
                 if (RecentContacts.signature(list) != shownSignature) {
@@ -400,15 +413,15 @@ internal class ContactBarController(
     /**
      * 按客户端 zoom 状态更新条子的缩放/锚点。
      *
+     * @param snapshot 本拍已经取到的状态，避免一拍里反射取三四次。
      * @return 形态是否发生了变化（缩放或锚点）；客户端不可用时返回 false。
      */
-    private fun evaluateForm(): Boolean {
-        val state = MiniTaskProbe.clientState() ?: return false
+    private fun evaluateForm(snapshot: MiniTaskProbe.ZoomClientState? = null): Boolean {
+        val state = snapshot ?: MiniTaskProbe.clientState() ?: return false
         if (!state.shown) {
             if (!sideHidden) {
                 sideHidden = true
-                hideNow()
-                log(Log.INFO, "CONTACT_BAR_HIDE_side", null)
+                hideNow("side")
             }
             return true
         }
@@ -416,7 +429,7 @@ internal class ContactBarController(
         if (baselineScale <= 0f) baselineScale = state.scale
         if (view == null) return false
         // 全屏宿主 + 纯 translation：跟随路径上不再调 updateViewLayout，零 Binder relayout。
-        return applyGeometry()
+        return applyGeometry(state.zoomRect)
     }
 
     /**
@@ -425,7 +438,7 @@ internal class ContactBarController(
      * 正常小窗（R = W0）时公式恒等于老版本位置；迷你窗时气泡尺寸与相对小窗的距离
      * 严格按同一个 s 收缩，实现「气泡跟小窗锚成一个整体」。
      */
-    private fun applyGeometry(): Boolean {
+    private fun applyGeometry(rect: Rect? = null): Boolean {
         val displayW = screenWidth()
         val displayH = screenHeight()
         // 屏幕尺寸变了（旋转/折叠屏）→ 基准全部过期，清掉重新锚定。
@@ -439,10 +452,10 @@ internal class ContactBarController(
         val w = barW.toFloat()
         val h = barH.toFloat()
         if (w <= 0f || h <= 0f) return false
-        val rect = MiniTaskProbe.clientState()?.zoomRect
+        val box = rect ?: MiniTaskProbe.clientState()?.zoomRect
         val a = anchor ?: run {
             // 基准还没稳：先按老版本几何摆着，绝不用半截数据算。
-            if (rect != null && trySampleAnchor(RectF(rect), displayW, displayH, w, h)) {
+            if (box != null && trySampleAnchor(RectF(box), displayW, displayH, w, h)) {
                 anchor
             } else {
                 null
@@ -654,7 +667,7 @@ internal class ContactBarController(
             watchTicks++
             if (state != null) {
                 val wasHidden = sideHidden
-                evaluateForm()
+                evaluateForm(state)
                 // 从侧边小气泡恢复，或条子还没建出来：按当前会话重新聚合。
                 if (state.shown && (wasHidden || view == null)) showAggregated()
             } else {
@@ -663,16 +676,16 @@ internal class ContactBarController(
                 if (isMiniNow()) {
                     if (!taskIsMini) {
                         taskIsMini = true
-                        hideNow()
-                        log(Log.INFO, "CONTACT_BAR_HIDE_mini", null)
+                        hideNow("mini")
                     }
                 } else if (taskIsMini) {
                     taskIsMini = false
                     showAggregated()
                 }
             }
-            // 跟手：视觉矩形还在变就高频采样（约一拍一帧），静止后退回低频，省电也不抖。
-            val now = MiniTaskProbe.clientState()?.zoomRect
+            // 跟手：矩形还在变、或者小窗正处在「迷你 / 侧边气泡」这种随时会被点开的状态，
+            // 就一直高频采样 —— 恢复小窗是系统动画，等它把状态刷出来才动就已经晚了。
+            val now = state?.zoomRect
             val prev = lastTickRect
             val moving = now != null && (
                 prev == null ||
@@ -682,7 +695,10 @@ internal class ContactBarController(
                     kotlin.math.abs(prev.bottom - now.bottom) > ANCHOR_STABLE_PX
                 )
             lastTickRect = now?.let { Rect(it) }
-            handler.postDelayed(this, if (moving) FOLLOW_MS else WATCH_MS)
+            // 迷你态 / 侧边气泡态一律高频：这两种状态下小窗随时会被点开，恢复动画只有几百毫秒，
+            // 等一个低频拍才动就已经晚了。正常小窗态（s=1）没东西要动，退回低频省电。
+            val awaitingRestore = state != null && (!state.shown || barScale < 0.999f)
+            handler.postDelayed(this, if (moving || awaitingRestore) FOLLOW_MS else WATCH_MS)
         }
     }
 
