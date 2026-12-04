@@ -56,12 +56,12 @@ import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiCardSpacing
+import io.github.mangi.flymefreeform.ui.coui.CouiDialogCard
 import io.github.mangi.flymefreeform.ui.coui.CouiIcon
 import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiScreenMargin
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
-import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Scaffold
 import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
@@ -485,7 +485,7 @@ internal fun PinnedAppsScreen(
     // @author bomo 跨圈重复选择：弹「取消 / 覆盖」卡片。
     conflictApp?.let { app ->
         Dialog(onDismissRequest = { conflictApp = null }) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            CouiDialogCard {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
                         text = stringResource(R.string.duplicate_app_title),

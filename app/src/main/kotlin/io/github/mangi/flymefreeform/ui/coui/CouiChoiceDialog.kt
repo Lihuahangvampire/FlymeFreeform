@@ -19,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import io.github.mangi.flymefreeform.R
-import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
@@ -44,7 +43,7 @@ internal fun CouiChoiceDialog(
     onSelect: (Int) -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        CouiDialogCard {
             Column(modifier = Modifier.padding(vertical = 16.dp)) {
                 Text(
                     text = title,

@@ -2,9 +2,11 @@ package io.github.mangi.flymefreeform.ui.coui
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
@@ -69,11 +72,19 @@ internal fun CouiIcon(icon: ImageVector, enabled: Boolean = true) {
     )
 }
 
-/** 行尾次要文字（状态、数值）。长文本单行截断：行高固定，列表不会被撑歪。 */
+/**
+ * 行尾次要文字（状态、数值）。长文本单行截断：行高固定，列表不会被撑歪。
+ *
+ * 宽度写死并右对齐：同一张卡里「值」的长短不一样（`未选择` / `切换窗口形态`），
+ * 若按内容排版，后面的 `?` 就会跟着左右漂，几行叠起来看着像锯齿。占一个固定宽度的槽，
+ * `?` 就能落在同一条竖线上。
+ */
 @Composable
 internal fun CouiValueText(text: String, enabled: Boolean = true) {
     Text(
         text = text,
+        modifier = Modifier.width(TrailingValueWidth),
+        textAlign = TextAlign.End,
         style = COUITheme.textStyles.bodyS,
         color =
             if (enabled) COUITheme.colorScheme.labelSecondary
@@ -82,6 +93,15 @@ internal fun CouiValueText(text: String, enabled: Boolean = true) {
         overflow = TextOverflow.Ellipsis,
     )
 }
+
+/** 行尾「值」的固定槽宽：容得下最长的一条（「切换窗口形态」「内置聊天应用清单」）。 */
+private val TrailingValueWidth = 104.dp
+
+/**
+ * 开关行的 `?` 比「值 + ? + 箭头」行更靠左（开关比箭头宽）。
+ * 给开关行的 `?` 补一段左内边距，两种行的说明入口就落在同一条竖线上。
+ */
+internal val CouiHelpLeadForSwitch = 36.dp
 
 /** 开关行。 */
 @Composable

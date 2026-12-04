@@ -81,7 +81,7 @@ internal fun CouiHelpMark(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun CouiHelpDialog(text: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        CouiDialogCard {
             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                 Text(
                     text = text,
