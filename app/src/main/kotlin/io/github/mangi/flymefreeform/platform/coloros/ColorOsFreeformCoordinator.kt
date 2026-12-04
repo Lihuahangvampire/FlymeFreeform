@@ -68,6 +68,7 @@ internal class ColorOsFreeformCoordinator(
     private val launcher = ColorOsFreeformLauncher(context)
     /** @author bomo 平行小窗：判定 + 另起 task 启动 + 顶回原全屏 task。 */
     private val parallelZoom = ParallelZoomLauncher(context, handler, logger)
+    private val zoomSwitcher = ColorOsZoomSwitcher(controller, context, logger)
     private val sidebar = ColorOsSidebarClient(context, handler, logger)
 
     /**
@@ -698,19 +699,18 @@ internal class ColorOsFreeformCoordinator(
         // @author bomo 三级门禁第二级：小窗大类关闭 → 不建小窗、不写「最近小窗」，
         // 只做一次普通全屏启动，保证点击仍有反馈。
         val zoomEnabled = lastSettings.categoryZoomEnabled
-        if (!zoomEnabled) {
-            logger(Log.INFO, "ZOOM_CATEGORY_OFF_FULLSCREEN ${entry.component.className}", null)
-        }
+        if (!zoomEnabled) logger(Log.INFO, "ZOOM_CATEGORY_OFF_FULLSCREEN ${entry.component.className}", null)
         val launchResult =
             if (zoomEnabled) {
-                // @author bomo 平行小窗（P4-F）：应用停在全屏二级页时另开「主界面」小窗，
-                // 原全屏页原地留着。判定失败或不在二级页时返回 false，走原来的原地缩成小窗。
+                // @author bomo 平行小窗（P4-F）：停在全屏二级页时另开「主界面」小窗，原页原地留着。
                 if (parallelZoom.tryLaunch(entry.component, lastSettings.parallelZoomActive)) {
                     publishRecentFreeform(entry.component)
                     return
                 }
-                // 用户就停在这个应用主界面：交给系统把这条全屏 task 原地转成小窗（原厂「浮窗」同一条路）。
-                if (parallelZoom.tryConvertForeground(entry.component)) { publishRecentFreeform(entry.component); return }
+                // 按窗口形态分流：焦点全屏→就地变小窗；可见小窗→迷你窗；迷你窗/贴边→恢复小窗。
+                if (zoomSwitcher.cycleWindowForm(entry.component.packageName)) {
+                    return publishRecentFreeform(entry.component)
+                }
                 launcher.launch(entry.component)
             } else {
                 launcher.launchFullscreen(entry.component)

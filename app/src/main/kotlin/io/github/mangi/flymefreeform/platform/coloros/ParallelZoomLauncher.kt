@@ -25,24 +25,6 @@ internal class ParallelZoomLauncher(
 ) {
     private val planner = ParallelZoomPlanner(context)
     private val launcher = ColorOsFreeformLauncher(context)
-    private val bridge = OplusTaskBridge(logger)
-
-    /**
-     * 「应用已经停在全屏主界面，再点它」—— 设计上应该是原地缩成小窗。
-     *
-     * 走 ColorOS 自己的 `startFlexibleWindowForRecentTasks(taskId)`（最近任务「浮窗」按钮同一条路），
-     * 因为普通 launch 对已在前台的 singleTask 应用只是「回到前台」，系统不会顺手改窗口形态。
-     *
-     * @return true = 已经交给系统转窗口，调用方不必再普通启动。
-     */
-    fun tryConvertForeground(component: ComponentName): Boolean {
-        val taskId =
-            runCatching { planner.planConvert(component.packageName, component.className) }
-                .getOrNull() ?: return false
-        if (!bridge.toFlexible(taskId)) return false
-        logger(Log.INFO, "ZOOM_CONVERT_STARTED task=$taskId ${component.packageName}", null)
-        return true
-    }
 
     /**
      * @return true = 已按「保留全屏 + 另开小窗」启动；false = 调用方继续按普通开窗处理。

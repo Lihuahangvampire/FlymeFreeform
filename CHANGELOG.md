@@ -2,6 +2,26 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.1
+
+（versionCode 104）窗口形态智能分流 + 联系人名修复。
+
+- **全屏应用原地变小窗**：应用已经全屏停在前台时，从扇形再点它，现在走 ColorOS 自己的
+  `FlexibleWindowManagerService#switchFocusedTaskToZoom(Task)` —— 同一个窗口和 Surface 直接变形，
+  不重启 Activity、不建新任务、没有 OPEN 转场，点下去立刻就能看到。此前这条需求试过三条路
+  都不通（柔性分屏接口把 task 挪到屏幕外、`startZoomWindow` 返回 -1、`MULTIPLE_TASK` 会把应用关掉），
+  记录在 `docs/p4j-foreground-convert.md`。
+- **形态按状态分流**（同一套判断，与 `Free` 4.1.8 同源）：全屏 → 小窗（`switchFocusedTaskToZoom`）；
+  可见小窗 → 迷你窗（`switchState(task, 2, ...)`，在 `mAtms` 全局锁内调）；
+  迷你窗 / 贴边悬挂 → 恢复小窗（`switchState(task, 1, "onSingleTapConfirmed")`）。
+  真机三步逐条点通（`ZOOM_SWITCH_STARTED` / `_MINI` / `_RESTORED`），无新建任务、无 Activity 重启。
+- **修复：小窗联系人条抽不出对方名字**。原来只看通知正文的正则，漏了 `MessagingStyle`
+  里结构化的发送者，于是微信聚合通知常显示成统称；现在先读
+  `extras["android.messages"]` 的最后一条 `senderPerson.name`，读不到才退回正文正则
+  （正则挪到 `RecentContacts.senderFromText`）。认不出时打
+  `CONTACT_BAR_GENERIC_SAMPLE_<pkg>_keys=..._txt=...` 采样，便于下次按真机样本补规则。
+  单测新增 8 条（4 正例 / 4 反例），合计 286 例。
+
 ## 0.3.0
 
 首个 0.3.0 正式包（versionCode 103）。相对 `0.3.0-p4.17` 的收尾改动：
