@@ -401,12 +401,16 @@ internal class RecentContactsStore(
                 return
             }
         }
+        // 存进库的会话名去掉尾部「(2条新消息)」「（12）」这类后缀：同一会话换个未读数就
+        // 换了名字，key 会跟着变，于是同一个联系人被记成两条（真机：Test1 / Test1(2条新消息)）。
         val chat =
-            if (generic) {
-                RecentContacts.sanitize(payload.appName.ifEmpty { title }, RecentContacts.MAX_CHAT_LENGTH)
-            } else {
-                RecentContacts.sanitize(title, RecentContacts.MAX_CHAT_LENGTH)
-            }
+            RecentContacts.normalizeChat(
+                if (generic) {
+                    RecentContacts.sanitize(payload.appName.ifEmpty { title }, RecentContacts.MAX_CHAT_LENGTH)
+                } else {
+                    RecentContacts.sanitize(title, RecentContacts.MAX_CHAT_LENGTH)
+                },
+            )
         val contact =
             RecentContact(
                 timeMs = System.currentTimeMillis(),
