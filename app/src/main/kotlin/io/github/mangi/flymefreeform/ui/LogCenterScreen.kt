@@ -1,39 +1,30 @@
 /*
- * FlymeFreeform — 通用页：日志中心（二级页）。
+ * FlymeFreeform — 通用页：日志中心（COUI 17 重写）。
  *
  * 只显示 App 进程自己的记录：system_server / SystemUI 的日志在 logcat 里对普通应用不可见，
  * 那边的内容仍然只能在 LSPosed 面板的模块日志里看。这一点写在页面上，避免用户以为导出的就是全部。
+ *
+ * 外观：CouiPage（顶栏自带返回）+ 操作卡 + 预览卡，导出/刷新/清理三条仍是原来的回调。
  */
 
 package io.github.mangi.flymefreeform.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -44,9 +35,10 @@ import io.github.mangi.flymefreeform.diagnostics.DiagnosticsLog
 import io.github.mangi.flymefreeform.diagnostics.LogReport
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
-import io.github.mangi.flymefreeform.ui.coui.CouiIcon
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiPage
 import io.github.mangi.flymefreeform.ui.coui.CouiSection
-import io.github.suqi8.coui.kmp.basic.CardListGroup
+import io.github.mangi.flymefreeform.ui.coui.isWideWindow
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.SimpleDateFormat
@@ -91,16 +83,13 @@ internal fun LogCenterScreen(
                 )
         }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.padding(top = 8.dp, start = 8.dp).size(48.dp).clip(CircleShape)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            CouiIcon(icon = Icons.AutoMirrored.Rounded.ArrowBack)
-        }
-        CouiSection(title = stringResource(R.string.log_center_title)) {
-            CardListGroup {
+    CouiPage(
+        title = stringResource(R.string.log_center_title),
+        onBack = onBack,
+        wide = isWideWindow(),
+    ) {
+        item(key = "log_actions") {
+            CouiCardGroup {
                 item {
                     CouiArrow(
                         icon = Icons.Rounded.FileUpload,
@@ -135,15 +124,13 @@ internal fun LogCenterScreen(
                 }
             }
         }
-        CouiSection(title = stringResource(R.string.log_preview_title, PREVIEW_LINES)) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
+        item(key = "log_preview") {
+            CouiSection(title = stringResource(R.string.log_preview_title, PREVIEW_LINES)) {
                 Text(
                     text =
                         lines.ifEmpty { listOf(context.getString(R.string.log_empty)) }
                             .joinToString("\n"),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     fontSize = 11.sp,
                     // 日志是对齐着读的：等宽字体能让时间戳与代码列成一条线。
                     fontFamily = FontFamily.Monospace,
@@ -152,14 +139,24 @@ internal fun LogCenterScreen(
             }
         }
         status?.let { text ->
-            CouiSection(title = stringResource(R.string.log_status_title)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(text = text, color = COUITheme.colorScheme.labelSecondary)
-                    Text(
-                        text = stringResource(R.string.log_hook_hint),
-                        fontSize = 11.sp,
-                        color = COUITheme.colorScheme.labelSecondary,
-                    )
+            item(key = "log_status") {
+                CouiSection(title = stringResource(R.string.log_status_title)) {
+                    Column(
+                        modifier =
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            text = text,
+                            style = COUITheme.textStyles.bodyM,
+                            color = COUITheme.colorScheme.labelPrimary,
+                        )
+                        Text(
+                            text = stringResource(R.string.log_hook_hint),
+                            modifier = Modifier.padding(top = 4.dp),
+                            fontSize = 11.sp,
+                            color = COUITheme.colorScheme.labelSecondary,
+                        )
+                    }
                 }
             }
         }
