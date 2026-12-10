@@ -76,7 +76,7 @@ internal fun LazyListScope.zoomTab(
     }
     item(key = "zoom_parallel") {
         // @author bomo 平行小窗（P4-F）：默认关，独立成卡，不与「轻量打开」混在一起。
-        CouiCardGroup {
+        CouiCardGroup(title = stringResource(R.string.category_parallel_title)) {
             item {
                 CouiSwitch(
                     icon = Icons.Rounded.Splitscreen,

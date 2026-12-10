@@ -43,7 +43,7 @@ internal fun ContactBarCard(
     val autoHideOptions = ModulePreferences.CONTACT_BAR_AUTOHIDE_SECONDS
     val autoHideSeconds = (settings.contactBarAutoHideMs / 1000L).toInt()
     val autoHideIndex = autoHideOptions.indexOf(autoHideSeconds).takeIf { it >= 0 } ?: 0
-    CouiCardGroup {
+    CouiCardGroup(title = stringResource(R.string.category_contact_bar_title)) {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Apps,

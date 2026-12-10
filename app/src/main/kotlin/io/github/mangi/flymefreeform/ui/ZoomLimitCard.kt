@@ -62,7 +62,7 @@ internal fun ZoomLimitCard(
     LaunchedEffect(confirmedStep, stepRange, isDraggingStep) {
         if (!isDraggingStep) draftStep = confirmedStep
     }
-    CouiCardGroup {
+    CouiCardGroup(title = stringResource(R.string.category_zoom_limit_title)) {
         item {
             CouiPick(
                 icon = Icons.Rounded.Layers,

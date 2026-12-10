@@ -56,7 +56,7 @@ internal fun SystemChromeCard(
     state: FrameworkConnectionState,
     onNavHandleImmersiveChange: (Boolean) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_chrome_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.VisibilityOff,
@@ -82,7 +82,7 @@ internal fun SystemRecentsCard(
     onRecentsClearOnBootChange: (Boolean) -> Unit,
     onRecentsHideMiniChange: (Boolean) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_recents_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.History,
@@ -120,7 +120,7 @@ internal fun SystemSideSwipeCard(
     onSideSwipeDistanceChange: (Int) -> Unit,
 ) {
     val enabled = state.settings.sideSwipeEnabled && state.canChangeSettings
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_side_swipe_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Swipe,
@@ -186,7 +186,7 @@ internal fun SystemGameSilenceCard(
     onGameSilenceAicyChange: (Boolean) -> Unit,
 ) {
     val enabled = state.settings.gameSilenceExtras && state.canChangeSettings
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_game_silence_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.SportsEsports,
@@ -241,7 +241,7 @@ internal fun SystemKeyguardCard(
     state: FrameworkConnectionState,
     onKeyguardSlideChange: (Boolean) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_keyguard_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Pin,
@@ -277,7 +277,7 @@ internal fun SystemSoftRebootCard(
         delay(CONFIRM_WINDOW_MS)
         armed = false
     }
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_soft_reboot_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.RestartAlt,
@@ -338,7 +338,7 @@ internal fun SystemPayCard(
     onPayActionChange: (String, Boolean) -> Unit,
 ) {
     val enabled = state.settings.payEnabled && state.canChangeSettings
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_pay_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.AccountBalanceWallet,
@@ -408,7 +408,7 @@ internal fun SystemDragCard(
     onDragUnlockEnabledChange: (Boolean) -> Unit,
     onNavigateToDragUnlockApps: () -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_system_drag_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.OpenWith,

@@ -85,7 +85,7 @@ internal fun BackupCard(
             status = context.getString(R.string.backup_import_done, parsed.keys)
         }
 
-    CouiCardGroup {
+    CouiCardGroup(title = stringResource(R.string.category_backup_title)) {
         item {
             CouiArrow(
                 icon = Icons.Rounded.UploadFile,

@@ -73,7 +73,7 @@ internal fun SettingsCard(
         }
     // @author bomo 颜色行的色块与展开的取色盘要共享状态，所以在卡片这一层创建。
     val colorState = rememberSelectionColorState(state.settings.selectionRingColorArgb)
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_trigger_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.SwipeRight,
@@ -262,7 +262,7 @@ internal fun SettingsCard(
         )
     }
     // @author bomo 扇形应用是二级页入口，单独成卡，不跟上面的滑条混在一起。
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_radial_visual_title)) {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Apps,

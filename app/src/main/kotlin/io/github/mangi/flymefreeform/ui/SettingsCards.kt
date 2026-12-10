@@ -67,7 +67,7 @@ internal fun EnvironmentCard(
     onPauseInLandscapeChange: (Boolean) -> Unit,
     onPauseInGameModeChange: (Boolean) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_environment_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.ScreenRotation,
@@ -100,7 +100,7 @@ internal fun RadialAppsPolicyCard(
     state: FrameworkConnectionState,
     onFillOuterWithRecentChange: (Boolean) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_radial_apps_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.History,
@@ -126,7 +126,7 @@ internal fun RadialHoverCard(
     onInnerSpinDepthEffectChange: (Boolean) -> Unit,
     onHoverDismissTimeoutChange: (Int) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_radial_hover_title)) {
         item {
             HoverTimeoutSlider(
                 confirmedValue = state.settings.hoverTimeoutMs,
@@ -315,7 +315,7 @@ internal fun ZoomGestureCard(
     state: FrameworkConnectionState,
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_zoom_gesture_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.OpenInFull,
@@ -342,7 +342,7 @@ internal fun ZoomLaunchCard(
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
     onZoomLaunchInterAppChange: (Boolean) -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_zoom_launch_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Notifications,
@@ -390,7 +390,7 @@ internal fun ZoomPlacementCard(
 ) {
     val sides = listOf(0, 1, 2)
     val handles = (ModulePreferences.MIN_FLOAT_HANDLE_MAX..ModulePreferences.MAX_FLOAT_HANDLE_MAX).toList()
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_zoom_placement_title)) {
         item {
             CouiPick(
                 icon = Icons.Rounded.ScreenRotation,
@@ -450,7 +450,7 @@ internal fun StatusTickerCard(
             200,
             ModulePreferences.MAX_STATUS_SCROLL_SPEED,
         ).distinct()
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_status_ticker_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Notifications,
@@ -501,7 +501,7 @@ internal fun HeadsUpSilenceCard(
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onNavigateToHeadsUpApps: () -> Unit,
 ) {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_heads_up_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.VisibilityOff,
@@ -570,7 +570,7 @@ internal fun BubbleCard(
     val timeoutIndex = timeoutOptions.indexOf(currentTimeout).takeIf { it >= 0 } ?: 1
     val actionOptions = BubbleTimeoutAction.entries
     val actionIndex = actionOptions.indexOf(state.settings.bubbleTimeoutActionEffective).coerceAtLeast(0)
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_bubble_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.NotificationsActive,
@@ -668,7 +668,7 @@ internal fun SuggestionCard(
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
 ) {
     val masterOn = state.settings.suggestionEnabled
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_suggestion_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Lightbulb,
@@ -738,7 +738,7 @@ internal fun WindowInteractionCard(
             ModulePreferences.LONG_PRESS_ACTION_MUTE,
             ModulePreferences.LONG_PRESS_ACTION_PAUSE,
         )
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_window_interaction_title)) {
         item {
             CouiPick(
                 icon = Icons.Rounded.TouchApp,
@@ -820,7 +820,7 @@ internal fun WindowInteractionCard(
 @Composable
 internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () -> Unit) {
     val presentation = frameworkPresentation(state)
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_runtime_title)) {
         item {
             CouiInfo(
                 icon = Icons.Rounded.ElectricalServices,
@@ -878,7 +878,7 @@ internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () ->
 
 @Composable
 internal fun AboutCard() {
-    CouiCardGroup {
+CouiCardGroup(title = stringResource(R.string.category_about_title)) {
         item {
             CouiInfo(
                 icon = Icons.Rounded.Code,

@@ -50,7 +50,7 @@ internal fun UpdateCard() {
         }
     val hasUpdate = latest?.let { UpdateCheck.compare(it.tag, localVersion) > 0 } == true
 
-    CouiCardGroup {
+    CouiCardGroup(title = stringResource(R.string.category_update_title)) {
         item {
             CouiInfo(
                 icon = Icons.Rounded.SystemUpdate,

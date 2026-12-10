@@ -18,7 +18,7 @@ import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 @Composable
 internal fun LogCenterCard(onNavigateToLogCenter: () -> Unit) {
     val sizeKb = DiagnosticsLog.totalBytes() / 1024
-    CouiCardGroup {
+    CouiCardGroup(title = stringResource(R.string.category_log_center_title)) {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Terminal,
