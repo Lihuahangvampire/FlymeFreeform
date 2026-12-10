@@ -38,10 +38,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
-import io.github.mangi.flymefreeform.ui.coui.CouiInfo
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiInfo
+import io.github.mangi.flymefreeform.ui.coui.CouiSection
 import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -145,7 +145,7 @@ internal fun SelectionColorPicker(
     enabled: Boolean,
     onColorChange: (Int) -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    CouiSection(title = stringResource(R.string.category_ring_color_title)) {
         HsvColorPicker(
             hue = state.draftHue,
             saturation = state.draftSaturation,

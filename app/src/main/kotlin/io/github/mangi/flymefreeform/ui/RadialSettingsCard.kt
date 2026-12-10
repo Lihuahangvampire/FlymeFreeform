@@ -2,6 +2,7 @@ package io.github.mangi.flymefreeform.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,8 @@ import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiPick
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /*
  * @author bomo 扇形（呼出菜单）页主体。P2 起整体走 COUI：
@@ -73,7 +76,7 @@ internal fun SettingsCard(
         }
     // @author bomo 颜色行的色块与展开的取色盘要共享状态，所以在卡片这一层创建。
     val colorState = rememberSelectionColorState(state.settings.selectionRingColorArgb)
-CouiCardGroup(title = stringResource(R.string.category_trigger_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_trigger_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.SwipeRight,
@@ -192,8 +195,10 @@ CouiCardGroup(title = stringResource(R.string.category_trigger_title)) {
                 )
             }
         }
-        // @author bomo 面板缩放滑条：写入远端配置后，侧边栏进程在**下次打开面板**时读取，
-        // 因此调整后无需重启/重装即可看到效果。
+    }
+    // @author bomo 面板缩放滑条：写入远端配置后，侧边栏进程在**下次打开面板**时读取，
+    // 因此调整后无需重启/重装即可看到效果。
+    CouiCardGroup(title = stringResource(R.string.category_panel_scale_title)) {
         item {
             RemotePercentSliderPreference(
                 icon = Icons.Rounded.Dashboard,
@@ -209,8 +214,10 @@ CouiCardGroup(title = stringResource(R.string.category_trigger_title)) {
                 onCommit = onPanelScaleChange,
             )
         }
-        // @author bomo 扇形半径滑条：两圈（外圈 + 内圈）同心缩放，写入远端配置后
-        // 侧边栏进程在**下次呼出扇形**时读取，调整后无需重启/重装即可看到效果。
+    }
+    // @author bomo 扇形半径滑条：两圈（外圈 + 内圈）同心缩放，写入远端配置后
+    // 侧边栏进程在**下次呼出扇形**时读取，调整后无需重启/重装即可看到效果。
+    CouiCardGroup(title = stringResource(R.string.category_radial_visual_title)) {
         item {
             RemotePercentSliderPreference(
                 icon = Icons.Rounded.Straighten,
@@ -262,7 +269,7 @@ CouiCardGroup(title = stringResource(R.string.category_trigger_title)) {
         )
     }
     // @author bomo 扇形应用是二级页入口，单独成卡，不跟上面的滑条混在一起。
-CouiCardGroup(title = stringResource(R.string.category_radial_visual_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_pinned_apps_title)) {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Apps,
@@ -301,7 +308,7 @@ internal fun RingColorSwatch(
                         Modifier.background(Color(argb))
                     },
                 )
-                .border(1.dp, Color(0x33000000), CircleShape),
+                .border(1.dp, COUITheme.colorScheme.labelTertiary.copy(alpha = 0.2f), CircleShape),
     )
 }
 
@@ -314,15 +321,15 @@ internal fun SwatchEndRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    androidx.compose.foundation.layout.Row(
+    Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (label != null) {
-            io.github.suqi8.coui.kmp.basic.Text(
+            Text(
                 text = label,
-                style = io.github.suqi8.coui.kmp.theme.COUITheme.textStyles.bodyS,
-                color = io.github.suqi8.coui.kmp.theme.COUITheme.colorScheme.labelSecondary,
+                style = COUITheme.textStyles.bodyS,
+                color = COUITheme.colorScheme.labelSecondary,
             )
         }
         if (!enabled) {

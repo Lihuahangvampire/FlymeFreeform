@@ -403,4 +403,7 @@
     <string name="category_log_center_title">日志中心</string>
     <string name="category_update_title">应用更新</string>
     <string name="category_about_title">关于</string>
+    <string name="category_panel_scale_title">面板缩放</string>
+    <string name="category_pinned_apps_title">扇形应用</string>
+    <string name="category_ring_color_title">选中圈颜色</string>
 </resources>
