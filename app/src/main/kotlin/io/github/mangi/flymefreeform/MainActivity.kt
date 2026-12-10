@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.ui.FlymeFreeformNavHost
-import io.github.mangi.flymefreeform.ui.theme.FlymeFreeformTheme
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
 import io.github.suqi8.coui.kmp.theme.ThemeController
@@ -31,10 +30,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state = repository.state.collectAsStateWithLifecycle().value
             val apps = appRepository.apps.collectAsStateWithLifecycle().value
-            // @author bomo P2：外层 COUI 主题（跟随系统深浅色 + 壁纸取色），内层保留 Miuix 主题
-            // 给尚未迁移的旧卡片用，逐页搬完后内层会被摘掉。
-            COUITheme(controller = couiController) {
-            FlymeFreeformTheme {
+            // @author bomo COUI 17 重写：只留一层 COUITheme（跟随系统深浅色 + Monet 取色）。
+            // ThemeController 不可变，参数（将来的 colorMode 设置）变化时必须重建，
+            // 所以按参数 remember；现在项目没有持久化的外观设置，跟随系统即可。
+            val controller = remember(couiController) { couiController }
+            COUITheme(controller = controller) {
                 FlymeFreeformNavHost(
                     state = state,
                     apps = apps,
@@ -115,7 +115,6 @@ class MainActivity : ComponentActivity() {
                     onPinnedComponentsChange = repository::setPinnedComponents,
                     onInnerPinnedComponentsChange = repository::setInnerPinnedComponents,
                 )
-            }
             }
         }
     }

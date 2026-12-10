@@ -19,7 +19,7 @@ import io.github.mangi.flymefreeform.config.SettingsBackup
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiInfo
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -85,7 +85,7 @@ internal fun BackupCard(
             status = context.getString(R.string.backup_import_done, parsed.keys)
         }
 
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiArrow(
                 icon = Icons.Rounded.UploadFile,

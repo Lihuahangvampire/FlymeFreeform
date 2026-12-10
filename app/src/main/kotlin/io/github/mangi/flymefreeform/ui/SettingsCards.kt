@@ -47,9 +47,9 @@ import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiInfo
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiSlider
-import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
+import io.github.mangi.flymefreeform.ui.coui.CouiPick
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.ui.coui.CouiValueText
 import kotlin.math.roundToInt
@@ -57,7 +57,7 @@ import kotlin.math.roundToInt
 /*
  * @author bomo 设置页除扇形页主体以外的卡片（P2 已整体换成 COUI 组件）。
  *
- * 约定：一张卡 = 一个 [CouiRowGroup]，行与行之间的分割线、首尾圆角都由 COUI 自己算，
+ * 约定：一张卡 = 一个 [CouiCardGroup]，行与行之间的分割线、首尾圆角都由 COUI 自己算，
  * 这里只负责"放哪些行、行上挂什么数据"。四个大类总闸不在这里（各自页面的第一张卡）。
  */
 
@@ -67,7 +67,7 @@ internal fun EnvironmentCard(
     onPauseInLandscapeChange: (Boolean) -> Unit,
     onPauseInGameModeChange: (Boolean) -> Unit,
 ) {
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.ScreenRotation,
@@ -100,7 +100,7 @@ internal fun RadialAppsPolicyCard(
     state: FrameworkConnectionState,
     onFillOuterWithRecentChange: (Boolean) -> Unit,
 ) {
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.History,
@@ -126,7 +126,7 @@ internal fun RadialHoverCard(
     onInnerSpinDepthEffectChange: (Boolean) -> Unit,
     onHoverDismissTimeoutChange: (Int) -> Unit,
 ) {
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             HoverTimeoutSlider(
                 confirmedValue = state.settings.hoverTimeoutMs,
@@ -315,7 +315,7 @@ internal fun ZoomGestureCard(
     state: FrameworkConnectionState,
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
 ) {
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.OpenInFull,
@@ -342,7 +342,7 @@ internal fun ZoomLaunchCard(
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
     onZoomLaunchInterAppChange: (Boolean) -> Unit,
 ) {
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Notifications,
@@ -390,9 +390,9 @@ internal fun ZoomPlacementCard(
 ) {
     val sides = listOf(0, 1, 2)
     val handles = (ModulePreferences.MIN_FLOAT_HANDLE_MAX..ModulePreferences.MAX_FLOAT_HANDLE_MAX).toList()
-    CouiRowGroup {
+    CouiCardGroup {
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.ScreenRotation,
                 title = stringResource(R.string.zoom_landscape_side_title),
                 summary = stringResource(R.string.zoom_landscape_side_summary),
@@ -408,7 +408,7 @@ internal fun ZoomPlacementCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Layers,
                 title = stringResource(R.string.float_handle_max_title),
                 summary = stringResource(R.string.float_handle_max_summary),
@@ -450,7 +450,7 @@ internal fun StatusTickerCard(
             200,
             ModulePreferences.MAX_STATUS_SCROLL_SPEED,
         ).distinct()
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Notifications,
@@ -462,7 +462,7 @@ internal fun StatusTickerCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.History,
                 title = stringResource(R.string.status_scroll_rounds_title),
                 summary = stringResource(R.string.status_scroll_rounds_summary),
@@ -473,7 +473,7 @@ internal fun StatusTickerCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Speed,
                 title = stringResource(R.string.status_scroll_speed_title),
                 summary = stringResource(R.string.status_scroll_speed_summary),
@@ -501,7 +501,7 @@ internal fun HeadsUpSilenceCard(
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onNavigateToHeadsUpApps: () -> Unit,
 ) {
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.VisibilityOff,
@@ -513,7 +513,7 @@ internal fun HeadsUpSilenceCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Apps,
                 title = stringResource(R.string.heads_up_scope_title),
                 summary = stringResource(R.string.heads_up_scope_summary),
@@ -570,7 +570,7 @@ internal fun BubbleCard(
     val timeoutIndex = timeoutOptions.indexOf(currentTimeout).takeIf { it >= 0 } ?: 1
     val actionOptions = BubbleTimeoutAction.entries
     val actionIndex = actionOptions.indexOf(state.settings.bubbleTimeoutActionEffective).coerceAtLeast(0)
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.NotificationsActive,
@@ -600,7 +600,7 @@ internal fun BubbleCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Timer,
                 title = stringResource(R.string.bubble_timeout_title),
                 summary = stringResource(R.string.bubble_timeout_summary),
@@ -613,7 +613,7 @@ internal fun BubbleCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.VisibilityOff,
                 title = stringResource(R.string.bubble_timeout_action_title),
                 summary = stringResource(R.string.bubble_timeout_action_summary),
@@ -668,7 +668,7 @@ internal fun SuggestionCard(
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
 ) {
     val masterOn = state.settings.suggestionEnabled
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Lightbulb,
@@ -738,9 +738,9 @@ internal fun WindowInteractionCard(
             ModulePreferences.LONG_PRESS_ACTION_MUTE,
             ModulePreferences.LONG_PRESS_ACTION_PAUSE,
         )
-    CouiRowGroup {
+    CouiCardGroup {
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.TouchApp,
                 title = stringResource(R.string.outside_tap_close_title),
                 summary = stringResource(R.string.outside_tap_close_summary),
@@ -768,7 +768,7 @@ internal fun WindowInteractionCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.VolumeOff,
                 title = stringResource(R.string.mini_long_press_action_title),
                 summary = stringResource(R.string.mini_long_press_action_summary),
@@ -820,7 +820,7 @@ internal fun WindowInteractionCard(
 @Composable
 internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () -> Unit) {
     val presentation = frameworkPresentation(state)
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiInfo(
                 icon = Icons.Rounded.ElectricalServices,
@@ -878,7 +878,7 @@ internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () ->
 
 @Composable
 internal fun AboutCard() {
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiInfo(
                 icon = Icons.Rounded.Code,

@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.ui.coui.CouiInfo
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Card
 import io.github.suqi8.coui.kmp.basic.Icon

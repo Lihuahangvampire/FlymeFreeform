@@ -13,8 +13,8 @@ import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
-import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiPick
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 
 /**
@@ -43,7 +43,7 @@ internal fun ContactBarCard(
     val autoHideOptions = ModulePreferences.CONTACT_BAR_AUTOHIDE_SECONDS
     val autoHideSeconds = (settings.contactBarAutoHideMs / 1000L).toInt()
     val autoHideIndex = autoHideOptions.indexOf(autoHideSeconds).takeIf { it >= 0 } ?: 0
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Apps,
@@ -63,7 +63,7 @@ internal fun ContactBarCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.OpenInFull,
                 title = stringResource(R.string.contact_bar_open_row),
                 summary = stringResource(R.string.contact_bar_open_row_summary),
@@ -88,7 +88,7 @@ internal fun ContactBarCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Face,
                 title = stringResource(R.string.contact_bar_shape_row),
                 summary = stringResource(R.string.contact_bar_shape_row_summary),
@@ -106,7 +106,7 @@ internal fun ContactBarCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Crop32,
                 title = stringResource(R.string.contact_bar_corner_row),
                 summary = stringResource(R.string.contact_bar_corner_row_summary),
@@ -119,7 +119,7 @@ internal fun ContactBarCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Timer,
                 title = stringResource(R.string.contact_bar_autohide_row),
                 summary = stringResource(R.string.contact_bar_autohide_row_summary),

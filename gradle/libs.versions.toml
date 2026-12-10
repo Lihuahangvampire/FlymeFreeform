@@ -23,6 +23,9 @@ miuix-ui = { group = "top.yukonga.miuix.kmp", name = "miuix-ui-android", version
 coui-ui = { group = "io.github.suqi8.coui.kmp", name = "coui-ui-android", version.ref = "coui" }
 coui-preference = { group = "io.github.suqi8.coui.kmp", name = "coui-preference-android", version.ref = "coui" }
 coui-icons = { group = "io.github.suqi8.coui.kmp", name = "coui-icons-android", version.ref = "coui" }
+coui-blur = { group = "io.github.suqi8.coui.kmp", name = "coui-blur-android", version.ref = "coui" }
+coui-nav = { group = "io.github.suqi8.coui.kmp", name = "coui-nav-android", version.ref = "coui" }
+coui-squircle = { group = "io.github.suqi8.coui.kmp", name = "coui-squircle-android", version.ref = "coui" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

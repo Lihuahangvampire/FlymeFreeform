@@ -32,8 +32,8 @@ import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
-import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiPick
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 
 /*
@@ -73,7 +73,7 @@ internal fun SettingsCard(
         }
     // @author bomo 颜色行的色块与展开的取色盘要共享状态，所以在卡片这一层创建。
     val colorState = rememberSelectionColorState(state.settings.selectionRingColorArgb)
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.SwipeRight,
@@ -95,7 +95,7 @@ internal fun SettingsCard(
             )
         }
         item {
-            CouiSpinner(
+            CouiPick(
                 icon = Icons.Rounded.Category,
                 title = stringResource(R.string.trigger_shape_title),
                 summary = stringResource(R.string.trigger_shape_summary),
@@ -262,7 +262,7 @@ internal fun SettingsCard(
         )
     }
     // @author bomo 扇形应用是二级页入口，单独成卡，不跟上面的滑条混在一起。
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Apps,

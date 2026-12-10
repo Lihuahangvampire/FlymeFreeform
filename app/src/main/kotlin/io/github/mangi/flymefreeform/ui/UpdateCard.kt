@@ -23,7 +23,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiInfo
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.update.ReleaseInfo
 import io.github.mangi.flymefreeform.update.UpdateCheck
 
@@ -50,7 +50,7 @@ internal fun UpdateCard() {
         }
     val hasUpdate = latest?.let { UpdateCheck.compare(it.tag, localVersion) > 0 } == true
 
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiInfo(
                 icon = Icons.Rounded.SystemUpdate,

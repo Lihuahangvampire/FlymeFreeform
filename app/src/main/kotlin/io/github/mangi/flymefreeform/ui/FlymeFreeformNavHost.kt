@@ -1,33 +1,27 @@
 package io.github.mangi.flymefreeform.ui
 
 import android.content.ComponentName
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import io.github.mangi.flymefreeform.ui.nav.AppPage
-import io.github.mangi.flymefreeform.ui.coui.CouiOverlayController
-import io.github.mangi.flymefreeform.ui.coui.CouiOverlayHost
-import io.github.mangi.flymefreeform.ui.coui.LocalCouiBackdrop
-import io.github.mangi.flymefreeform.ui.coui.LocalCouiOverlay
-import io.github.mangi.flymefreeform.ui.coui.couiBackdropSource
-import io.github.mangi.flymefreeform.ui.coui.rememberCouiBackdrop
-import io.github.mangi.flymefreeform.ui.nav.PageStackHost
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
-import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.ModuleCategory
+import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
-import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.config.SuggestionKind
+import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
+import io.github.mangi.flymefreeform.ui.nav.AppRoute
+import io.github.suqi8.coui.kmp.nav.core.NavDisplay
+import io.github.suqi8.coui.kmp.nav.core.rememberNavBackStack
 
+/*
+ * @author bomo COUI 17 重写：导航换成 coui-nav 的 NavDisplay + rememberNavBackStack，
+ * 路由是 @Serializable 的 AppRoute；返回（含系统返回手势）统一走 backStack.removeLastOrNull()。
+ * 页面栈状态由这里持有，ControlScreen 整块离开组合也不会丢底栏分类。
+ */
 @Composable
 internal fun FlymeFreeformNavHost(
     state: FrameworkConnectionState,
@@ -142,32 +136,24 @@ internal fun FlymeFreeformNavHost(
     onRequestScopes: () -> Unit,
     onPinnedComponentsChange: (List<ComponentName>) -> Unit,
     onInnerPinnedComponentsChange: (List<ComponentName>) -> Unit,
+
 ) {
-    // @author bomo 自管页面栈（见 PageStackHost 注释：不用 navigation3 的原因）。
-    var page by rememberSaveable { mutableStateOf(AppPage.Settings) }
-    // @author bomo 底栏分类存在页面栈这一层：二级页返回时 ControlScreen 会离开组合，
+    // @author bomo 底栏分类存在导航层：二级页返回时 ControlScreen 会离开组合，
     // 内部 rememberSaveable 会被登记表回收，导致「从名单页返回就跳回菜单页」。
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
-    val navigateToPinnedApps: () -> Unit = { page = AppPage.PinnedApps }
-    val navigateToAutoDockApps: () -> Unit = { page = AppPage.AutoDockApps }
-    val navigateToHeadsUpApps: () -> Unit = { page = AppPage.HeadsUpApps }
-    val navigateToDragUnlockApps: () -> Unit = { page = AppPage.DragUnlockApps }
-    val navigateToBubbleApps: () -> Unit = { page = AppPage.BubbleApps }
-    val navigateToContactBarApps: () -> Unit = { page = AppPage.ContactBarApps }
-    val navigateToLogCenter: () -> Unit = { page = AppPage.LogCenter }
-    val navigateToNotifBox: () -> Unit = { page = AppPage.NotifBox }
-    val popBackStack: () -> Unit = { page = AppPage.Settings }
+    val backStack = rememberNavBackStack<AppRoute>(AppRoute.Settings)
+    val navigateToPinnedApps: () -> Unit = { backStack.add(AppRoute.PinnedApps) }
+    val navigateToAutoDockApps: () -> Unit = { backStack.add(AppRoute.AutoDockApps) }
+    val navigateToHeadsUpApps: () -> Unit = { backStack.add(AppRoute.HeadsUpApps) }
+    val navigateToDragUnlockApps: () -> Unit = { backStack.add(AppRoute.DragUnlockApps) }
+    val navigateToBubbleApps: () -> Unit = { backStack.add(AppRoute.BubbleApps) }
+    val navigateToContactBarApps: () -> Unit = { backStack.add(AppRoute.ContactBarApps) }
+    val navigateToLogCenter: () -> Unit = { backStack.add(AppRoute.LogCenter) }
+    val navigateToNotifBox: () -> Unit = { backStack.add(AppRoute.NotifBox) }
+    val popBackStack: () -> Unit = { backStack.removeLastOrNull() }
 
-    // @author bomo 说明气泡与下拉菜单统一画在页面根部（见 CouiOverlay.kt）。
-    val overlay = remember { CouiOverlayController() }
-    // @author bomo 页面内容额外录一份给浮层的玻璃材质做模糊源（见 CouiGlass.kt）。
-    val backdrop = rememberCouiBackdrop()
-    CompositionLocalProvider(LocalCouiOverlay provides overlay, LocalCouiBackdrop provides backdrop) {
-        Box(modifier = Modifier.fillMaxSize()) {
-        Box(modifier = Modifier.fillMaxSize().couiBackdropSource(backdrop)) {
-    PageStackHost(current = page, onBack = popBackStack) { current ->
-        when (current) {
-            AppPage.Settings ->
+    NavDisplay(backStack = backStack, onBack = popBackStack) {
+        entry<AppRoute.Settings> {
                 ControlScreen(
                         state = state,
                         onModuleEnabledChange = onModuleEnabledChange,
@@ -252,62 +238,58 @@ internal fun FlymeFreeformNavHost(
                         selectedTab = settingsTab,
                         onSelectTab = { settingsTab = it },
                     )
-
-            AppPage.PinnedApps ->
-                PinnedAppsScreen(
-                    state = state,
-                    apps = apps,
-                    onBack = popBackStack,
-                    onPinnedComponentsChange = onPinnedComponentsChange,
-                    onInnerPinnedComponentsChange = onInnerPinnedComponentsChange,
-                )
-
-            AppPage.AutoDockApps ->
-                AutoDockAppsScreen(
-                    state = state,
-                    apps = apps,
-                    onBack = popBackStack,
-                    onAutoDockPackagesChange = onAutoDockPackagesChange,
-                )
-            AppPage.DragUnlockApps ->
-                DragUnlockAppsScreen(
-                    state = state,
-                    apps = apps,
-                    onBack = popBackStack,
-                    onDragUnlockPackagesChange = onDragUnlockPackagesChange,
-                )
-            AppPage.HeadsUpApps ->
-                HeadsUpAppsScreen(
-                    state = state,
-                    apps = apps,
-                    onBack = popBackStack,
-                    onHeadsUpSilencePackagesChange = onHeadsUpSilencePackagesChange,
-                )
-            AppPage.LogCenter ->
-                LogCenterScreen(state = state, onBack = popBackStack)
-
-            AppPage.NotifBox -> NotifBoxScreen(apps = apps, onBack = popBackStack)
-
-            AppPage.BubbleApps ->
-                BubbleAppsScreen(
-                    state = state,
-                    apps = apps,
-                    onBack = popBackStack,
-                    onBubblePackagesChange = onBubblePackagesChange,
-                )
-
-            AppPage.ContactBarApps ->
-                ContactBarAppsScreen(
-                    state = state,
-                    apps = apps,
-                    onBack = popBackStack,
-                    onContactBarPackagesChange = onContactBarPackagesChange,
-                )
         }
-    }
+
+        entry<AppRoute.PinnedApps> {
+            PinnedAppsScreen(
+                state = state,
+                apps = apps,
+                onBack = popBackStack,
+                onPinnedComponentsChange = onPinnedComponentsChange,
+                onInnerPinnedComponentsChange = onInnerPinnedComponentsChange,
+            )
         }
-            // 浮层必须是模糊源的兄弟节点：放进模糊源里会录到自己，渲染树自引用直接崩。
-            CouiOverlayHost(overlay)
+        entry<AppRoute.AutoDockApps> {
+            AutoDockAppsScreen(
+                state = state,
+                apps = apps,
+                onBack = popBackStack,
+                onAutoDockPackagesChange = onAutoDockPackagesChange,
+            )
+        }
+        entry<AppRoute.DragUnlockApps> {
+            DragUnlockAppsScreen(
+                state = state,
+                apps = apps,
+                onBack = popBackStack,
+                onDragUnlockPackagesChange = onDragUnlockPackagesChange,
+            )
+        }
+        entry<AppRoute.HeadsUpApps> {
+            HeadsUpAppsScreen(
+                state = state,
+                apps = apps,
+                onBack = popBackStack,
+                onHeadsUpSilencePackagesChange = onHeadsUpSilencePackagesChange,
+            )
+        }
+        entry<AppRoute.LogCenter> { LogCenterScreen(state = state, onBack = popBackStack) }
+        entry<AppRoute.NotifBox> { NotifBoxScreen(apps = apps, onBack = popBackStack) }
+        entry<AppRoute.BubbleApps> {
+            BubbleAppsScreen(
+                state = state,
+                apps = apps,
+                onBack = popBackStack,
+                onBubblePackagesChange = onBubblePackagesChange,
+            )
+        }
+        entry<AppRoute.ContactBarApps> {
+            ContactBarAppsScreen(
+                state = state,
+                apps = apps,
+                onBack = popBackStack,
+                onContactBarPackagesChange = onContactBarPackagesChange,
+            )
         }
     }
 }

@@ -36,7 +36,7 @@ import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiIcon
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiSection
 import io.github.suqi8.coui.kmp.basic.CardListGroup
 import io.github.suqi8.coui.kmp.basic.Text
@@ -57,7 +57,7 @@ private val BOX_ICON = Icons.Rounded.Inbox
 internal fun NotifBoxCard(onNavigateToNotifBox: () -> Unit) {
     val context = LocalContext.current
     val count = remember { SharedSettings.readNotificationBox(context).size }
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiArrow(
                 icon = BOX_ICON,

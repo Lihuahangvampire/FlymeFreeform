@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -30,8 +31,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     buildFeatures {
@@ -57,9 +58,12 @@ androidComponents {
     }
 }
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(17)
+// coui-nav / coui-blur 的字节码是 JVM 21（inline 函数跨 target 会编译失败），
+// 所以 Kotlin 与 Java 的 target 都提到 21；toolchain 跟随 JAVA_HOME（JDK 25），不写死版本，
+// 免得本机找不到 21 的 toolchain。
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_21
     }
 }
 
@@ -78,5 +82,8 @@ dependencies {
     implementation(libs.coui.ui)
     implementation(libs.coui.preference)
     implementation(libs.coui.icons)
+    implementation(libs.coui.blur)
+    implementation(libs.coui.nav)
+    implementation(libs.coui.squircle)
     testImplementation(libs.junit)
 }

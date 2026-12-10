@@ -7,7 +7,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.diagnostics.DiagnosticsLog
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 
 /**
  * @author bomo 通用页：日志中心入口。
@@ -18,7 +18,7 @@ import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
 @Composable
 internal fun LogCenterCard(onNavigateToLogCenter: () -> Unit) {
     val sizeKb = DiagnosticsLog.totalBytes() / 1024
-    CouiRowGroup {
+    CouiCardGroup {
         item {
             CouiArrow(
                 icon = Icons.Rounded.Terminal,

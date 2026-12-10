@@ -94,17 +94,24 @@ import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
 import io.github.mangi.flymefreeform.ui.coui.CouiCardSpacing
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiIcon
 import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
+import io.github.mangi.flymefreeform.ui.coui.CouiPick
+import io.github.mangi.flymefreeform.ui.coui.CouiPageScaffold
 import io.github.mangi.flymefreeform.ui.coui.CouiScreenMargin
 import io.github.mangi.flymefreeform.ui.coui.CouiSlider
-import io.github.mangi.flymefreeform.ui.coui.CouiSpinner
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
-import io.github.suqi8.coui.kmp.basic.NavigationBar
-import io.github.suqi8.coui.kmp.basic.NavigationBarItem
-import io.github.suqi8.coui.kmp.basic.Scaffold
-import io.github.suqi8.coui.kmp.basic.SmallTopAppBar
+import io.github.mangi.flymefreeform.ui.coui.CouiTopBarStyle
+import io.github.mangi.flymefreeform.ui.coui.couiPageScroll
+import io.github.mangi.flymefreeform.ui.coui.isWideWindow
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
+import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
+import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
+import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
+import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlin.math.roundToInt
 
 @Composable
@@ -232,8 +239,8 @@ internal fun ControlScreen(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
 ) {
-    // @author bomo P2：五底栏分类：0 菜单 / 1 小窗 / 2 通知 / 3 系统 / 4 通用。顶栏底栏已换 COUI
-    // （ColorOS 17 转录），页内卡片按页逐批迁移，未搬的仍走 Miuix 主题（COUITheme 里嵌着 FlymeFreeformTheme）。
+    // @author bomo COUI 17 重写：五个域共用一张 [CouiPageScaffold]，卡片按「分组标题 + 卡」摆；
+    // 顶栏光、页面背景模糊、浮层宿主全部由库提供，页面不再自建 Scaffold。
 
     // @author bomo 拖动任一条触发热区滑条时，用「其余项已确认值 + 本条草稿值」拼预览快照，
     // 松手置空；三条滑条共用同一个预览通道。
@@ -246,43 +253,31 @@ internal fun ControlScreen(
         state.settings.enabled -> stringResource(R.string.module_enabled_summary_on)
         else -> stringResource(R.string.module_enabled_summary_off)
     }
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val windowWidth = maxWidth
-        // @author bomo 大类总闸关闭时子卡整块不摆出来，只留总闸 + 说明卡（撤钩后子卡不改变任何行为）。
-        val systemOn = state.settings.categorySystemEnabled
-        val categoryOn =
-            when (selectedTab) {
-                0 -> state.settings.categoryRadialEnabled
-                1 -> state.settings.categoryZoomEnabled
-                2 -> state.settings.categoryNotifyEnabled
-                3 -> systemOn
-                else -> true
-            }
-        val cardState = if (categoryOn) state else state.copy(settingsLocked = true)
+    // @author bomo 大类总闸关闭时子卡整块不摆出来，只留总闸 + 说明卡（撤钩后子卡不改变任何行为）。
+    val systemOn = state.settings.categorySystemEnabled
+    val categoryOn =
+        when (selectedTab) {
+            0 -> state.settings.categoryRadialEnabled
+            1 -> state.settings.categoryZoomEnabled
+            2 -> state.settings.categoryNotifyEnabled
+            3 -> systemOn
+            else -> true
+        }
+    val cardState = if (categoryOn) state else state.copy(settingsLocked = true)
+    val listState = rememberLazyListState()
 
-        Scaffold(
-            topBar = {
-                SmallTopAppBar(title = stringResource(R.string.screen_settings_title))
-            },
-            bottomBar = {
-                SettingsBottomBar(selected = selectedTab, onSelect = onSelectTab)
-            },
-        ) { innerPadding ->
-            val layoutDirection = LocalLayoutDirection.current
-            val safeStart = innerPadding.calculateStartPadding(layoutDirection)
-            val safeEnd = innerPadding.calculateEndPadding(layoutDirection)
-            val safeWidth = (windowWidth - safeStart - safeEnd).coerceAtLeast(0.dp)
-            val centeredSide = maxOf(CouiScreenMargin, (safeWidth - ScreenContentMaxWidth) / 2)
+    CouiPageScaffold(
+        title = stringResource(R.string.screen_settings_title),
+        wide = isWideWindow(),
+        topBarStyle = CouiTopBarStyle.Large,
+        bottomBar = { CouiSettingsBottomBar(selected = selectedTab, onSelect = onSelectTab) },
+    ) { scope ->
+        Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().consumeWindowInsets(innerPadding),
-                verticalArrangement = Arrangement.spacedBy(CouiCardSpacing),
-                contentPadding =
-                    PaddingValues(
-                        start = safeStart + centeredSide,
-                        top = innerPadding.calculateTopPadding() + 8.dp,
-                        end = safeEnd + centeredSide,
-                        bottom = innerPadding.calculateBottomPadding() + 16.dp,
-                    ),
+                state = listState,
+                modifier = Modifier.couiPageScroll(scope),
+                contentPadding = scope.contentPadding,
+                flingBehavior = rememberCOUIFlingBehavior(),
             ) {
                 when (selectedTab) {
                     0 -> {
@@ -475,27 +470,33 @@ internal fun ControlScreen(
                         item(key = "about") { AboutCard() }
                     }
                 }
+                item(key = "page_tail") { Spacer(Modifier.height(32.dp)) }
             }
-        }
-        cornerRangePreview?.let { preview ->
-            CornerRangePreview(
-                shape = preview.shape,
-                rangeDp = preview.rangeDp,
-                horizontalDp = preview.horizontalDp,
-                verticalDp = preview.verticalDp,
-                leftEnabled = state.settings.leftCornerEnabled,
-                rightEnabled = state.settings.rightCornerEnabled,
+            VerticalScrollBar(
+                adapter = rememberScrollBarAdapter(listState),
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                trackPadding = scope.contentPadding,
             )
+            cornerRangePreview?.let { preview ->
+                CornerRangePreview(
+                    shape = preview.shape,
+                    rangeDp = preview.rangeDp,
+                    horizontalDp = preview.horizontalDp,
+                    verticalDp = preview.verticalDp,
+                    leftEnabled = state.settings.leftCornerEnabled,
+                    rightEnabled = state.settings.rightCornerEnabled,
+                )
+            }
         }
     }
 }
 
-/** @author bomo 五底栏：菜单 / 小窗 / 通知 / 系统 / 通用（COUI NavigationBar）。 */
+/** @author bomo 五域悬浮底栏：菜单 / 小窗 / 通知 / 系统 / 通用（COUI 17 FloatingNavigationBar）。 */
 @Composable
-private fun SettingsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
-    NavigationBar {
+private fun CouiSettingsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
+    FloatingNavigationBar {
         SettingsTab.entries.forEach { tab ->
-            NavigationBarItem(
+            FloatingNavigationBarItem(
                 selected = selected == tab.ordinal,
                 onClick = { onSelect(tab.ordinal) },
                 icon = tab.icon,
@@ -520,7 +521,7 @@ internal fun TriggerShapePreference(
     enabled: Boolean,
     onShapeChange: (TriggerShape) -> Unit,
 ) {
-    CouiSpinner(
+    CouiPick(
         icon = Icons.Rounded.Category,
         title = stringResource(R.string.trigger_shape_title),
         summary = stringResource(R.string.trigger_shape_summary),

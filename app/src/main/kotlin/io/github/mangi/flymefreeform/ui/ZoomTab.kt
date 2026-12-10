@@ -9,7 +9,7 @@ import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
-import io.github.mangi.flymefreeform.ui.coui.CouiRowGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 
@@ -76,7 +76,7 @@ internal fun LazyListScope.zoomTab(
     }
     item(key = "zoom_parallel") {
         // @author bomo 平行小窗（P4-F）：默认关，独立成卡，不与「轻量打开」混在一起。
-        CouiRowGroup {
+        CouiCardGroup {
             item {
                 CouiSwitch(
                     icon = Icons.Rounded.Splitscreen,
