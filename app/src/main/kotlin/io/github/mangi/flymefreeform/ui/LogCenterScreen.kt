@@ -128,7 +128,8 @@ internal fun LogCenterScreen(
             CouiSection(title = stringResource(R.string.log_preview_title, PREVIEW_LINES)) {
                 Text(
                     text =
-                        lines.ifEmpty { listOf(context.getString(R.string.log_empty)) }
+                        lines
+                            .ifEmpty { listOf(context.getString(R.string.log_empty)) }
                             .joinToString("\n"),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     fontSize = 11.sp,

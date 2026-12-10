@@ -51,13 +51,13 @@ import io.github.mangi.flymefreeform.ui.coui.CouiPage
 import io.github.mangi.flymefreeform.ui.coui.isWideWindow
 import io.github.mangi.flymefreeform.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.BasicComponent
-import io.github.suqi8.coui.kmp.layout.DialogButtonBar
-import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.BottomSheetDefaults
+import io.github.suqi8.coui.kmp.layout.DialogButtonBar
+import io.github.suqi8.coui.kmp.layout.DialogButtonBarAction
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayBottomSheet
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
@@ -145,7 +145,7 @@ internal fun PinnedAppsScreen(
                     TextField(
                         value = pickerQuery,
                         onValueChange = { pickerQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         label = stringResource(R.string.search_apps_placeholder),
                         useLabelAsPlaceholder = true,
                         showClearButton = true,
@@ -265,12 +265,12 @@ internal fun PinnedAppsScreen(
                                                 (
                                                     added ||
                                                         targetList.size <
-                                                            if (addingToInner) {
-                                                                ModulePreferences.MAX_INNER_APPS
-                                                            } else {
-                                                                ModulePreferences.OUTER_PINNED_APPS
-                                                            }
-                                                    ),
+                                                        if (addingToInner) {
+                                                            ModulePreferences.MAX_INNER_APPS
+                                                        } else {
+                                                            ModulePreferences.OUTER_PINNED_APPS
+                                                        }
+                                                ),
                                     )
                                 }
                         }
@@ -305,37 +305,39 @@ internal fun PinnedAppsScreen(
                 materialStroke = dialogBlur != null,
             ) {
                 DialogButtonBar(
-                    negative = DialogButtonBarAction(
-                        text = stringResource(R.string.action_cancel),
-                        onClick = { conflictApp = null },
-                    ),
-                    positive = DialogButtonBarAction(
-                        text = stringResource(R.string.action_overwrite),
-                        onClick = {
-                            // 覆盖：从另一圈移除该应用，再加入当前目标圈。
-                            val app = conflictApp ?: return@DialogButtonBarAction
-                            if (addingToInner) {
-                                val outerUpdated = displayed.filterNot { it == app.component }
-                                localOrder = outerUpdated
-                                onPinnedComponentsChange(outerUpdated)
-                                val innerUpdated =
-                                    (displayedInner + app.component)
-                                        .take(ModulePreferences.MAX_INNER_APPS)
-                                localInnerOrder = innerUpdated
-                                onInnerPinnedComponentsChange(innerUpdated)
-                            } else {
-                                val innerUpdated = displayedInner.filterNot { it == app.component }
-                                localInnerOrder = innerUpdated
-                                onInnerPinnedComponentsChange(innerUpdated)
-                                val outerUpdated =
-                                    (displayed + app.component)
-                                        .take(ModulePreferences.OUTER_PINNED_APPS)
-                                localOrder = outerUpdated
-                                onPinnedComponentsChange(outerUpdated)
-                            }
-                            conflictApp = null
-                        },
-                    ),
+                    negative =
+                        DialogButtonBarAction(
+                            text = stringResource(R.string.action_cancel),
+                            onClick = { conflictApp = null },
+                        ),
+                    positive =
+                        DialogButtonBarAction(
+                            text = stringResource(R.string.action_overwrite),
+                            onClick = {
+                                // 覆盖：从另一圈移除该应用，再加入当前目标圈。
+                                val app = conflictApp ?: return@DialogButtonBarAction
+                                if (addingToInner) {
+                                    val outerUpdated = displayed.filterNot { it == app.component }
+                                    localOrder = outerUpdated
+                                    onPinnedComponentsChange(outerUpdated)
+                                    val innerUpdated =
+                                        (displayedInner + app.component)
+                                            .take(ModulePreferences.MAX_INNER_APPS)
+                                    localInnerOrder = innerUpdated
+                                    onInnerPinnedComponentsChange(innerUpdated)
+                                } else {
+                                    val innerUpdated = displayedInner.filterNot { it == app.component }
+                                    localInnerOrder = innerUpdated
+                                    onInnerPinnedComponentsChange(innerUpdated)
+                                    val outerUpdated =
+                                        (displayed + app.component)
+                                            .take(ModulePreferences.OUTER_PINNED_APPS)
+                                    localOrder = outerUpdated
+                                    onPinnedComponentsChange(outerUpdated)
+                                }
+                                conflictApp = null
+                            },
+                        ),
                 )
             }
         },
@@ -518,7 +520,10 @@ internal fun PinnedAppsScreen(
 
 /** @author bomo 「选择应用」行：方形 + 号按钮 + 标题，两圈共用。 */
 @Composable
-private fun AddAppRow(enabled: Boolean, onClick: () -> Unit) {
+private fun AddAppRow(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     BasicComponent(
         title = stringResource(R.string.select_apps_action),
         onClick = onClick,

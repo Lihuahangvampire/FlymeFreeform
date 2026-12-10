@@ -1,24 +1,24 @@
 package io.github.mangi.flymefreeform.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Straighten
-import androidx.compose.material.icons.rounded.SwipeLeft
-import androidx.compose.material.icons.rounded.SwipeRight
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.SwipeLeft
+import androidx.compose.material.icons.rounded.SwipeRight
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -200,6 +200,9 @@ internal fun SettingsCard(
     // 因此调整后无需重启/重装即可看到效果。
     CouiCardGroup(title = stringResource(R.string.category_panel_scale_title)) {
         item {
+            // 取值区间单独取出来，行里的 valueRange 才不用跨行写 `..`。
+            val minPercent = ModulePreferences.MIN_PANEL_SCALE_PERCENT.toFloat()
+            val maxPercent = ModulePreferences.MAX_PANEL_SCALE_PERCENT.toFloat()
             RemotePercentSliderPreference(
                 icon = Icons.Rounded.Dashboard,
                 confirmedValue = state.settings.panelScalePercent,
@@ -207,9 +210,7 @@ internal fun SettingsCard(
                 enabled = state.canChangeSettings,
                 title = stringResource(R.string.panel_scale_title),
                 summary = stringResource(R.string.panel_scale_summary),
-                valueRange =
-                    ModulePreferences.MIN_PANEL_SCALE_PERCENT.toFloat()..
-                        ModulePreferences.MAX_PANEL_SCALE_PERCENT.toFloat(),
+                valueRange = minPercent..maxPercent,
                 coerceValue = ModulePreferences::coercePanelScalePercent,
                 onCommit = onPanelScaleChange,
             )
@@ -219,6 +220,8 @@ internal fun SettingsCard(
     // 侧边栏进程在**下次呼出扇形**时读取，调整后无需重启/重装即可看到效果。
     CouiCardGroup(title = stringResource(R.string.category_radial_visual_title)) {
         item {
+            val minPercent = ModulePreferences.MIN_RADIAL_RADIUS_PERCENT.toFloat()
+            val maxPercent = ModulePreferences.MAX_RADIAL_RADIUS_PERCENT.toFloat()
             RemotePercentSliderPreference(
                 icon = Icons.Rounded.Straighten,
                 confirmedValue = state.settings.radialRadiusPercent,
@@ -226,9 +229,7 @@ internal fun SettingsCard(
                 enabled = state.canChangeSettings,
                 title = stringResource(R.string.radial_radius_title),
                 summary = stringResource(R.string.radial_radius_summary),
-                valueRange =
-                    ModulePreferences.MIN_RADIAL_RADIUS_PERCENT.toFloat()..
-                        ModulePreferences.MAX_RADIAL_RADIUS_PERCENT.toFloat(),
+                valueRange = minPercent..maxPercent,
                 coerceValue = ModulePreferences::coerceRadialRadiusPercent,
                 onCommit = onRadialRadiusChange,
             )
@@ -236,6 +237,8 @@ internal fun SettingsCard(
         // @author bomo 选中圈厚度滑条：默认基准为图标直径 6.8%（约 3.25dp 观感），
         // 该滑条只缩放描边宽度，不改圈半径；写入远端配置后**下次呼出扇形**即生效。
         item {
+            val minPercent = ModulePreferences.MIN_SELECTION_RING_WIDTH_PERCENT.toFloat()
+            val maxPercent = ModulePreferences.MAX_SELECTION_RING_WIDTH_PERCENT.toFloat()
             RemotePercentSliderPreference(
                 icon = Icons.Rounded.TouchApp,
                 confirmedValue = state.settings.selectionRingWidthPercent,
@@ -243,9 +246,7 @@ internal fun SettingsCard(
                 enabled = state.canChangeSettings,
                 title = stringResource(R.string.selection_ring_width_title),
                 summary = stringResource(R.string.selection_ring_width_summary),
-                valueRange =
-                    ModulePreferences.MIN_SELECTION_RING_WIDTH_PERCENT.toFloat()..
-                        ModulePreferences.MAX_SELECTION_RING_WIDTH_PERCENT.toFloat(),
+                valueRange = minPercent..maxPercent,
                 coerceValue = ModulePreferences::coerceSelectionRingWidthPercent,
                 onCommit = onSelectionRingWidthChange,
             )
@@ -307,8 +308,7 @@ internal fun RingColorSwatch(
                     } else {
                         Modifier.background(Color(argb))
                     },
-                )
-                .border(1.dp, COUITheme.colorScheme.labelTertiary.copy(alpha = 0.2f), CircleShape),
+                ).border(1.dp, COUITheme.colorScheme.labelTertiary.copy(alpha = 0.2f), CircleShape),
     )
 }
 

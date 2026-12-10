@@ -8,8 +8,8 @@ import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
-import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 

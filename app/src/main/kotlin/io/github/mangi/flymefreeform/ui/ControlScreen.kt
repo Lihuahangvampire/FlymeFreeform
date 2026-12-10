@@ -1,63 +1,22 @@
 package io.github.mangi.flymefreeform.ui
 
-import android.graphics.Color as AndroidColor
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Adjust
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.ElectricalServices
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Straighten
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.SwipeLeft
-import androidx.compose.material.icons.rounded.SwipeRight
-import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,39 +26,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
-import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
+import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
-import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.config.SuggestionKind
+import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
-import io.github.mangi.flymefreeform.ui.coui.CouiCardSpacing
-import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiIcon
 import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
-import io.github.mangi.flymefreeform.ui.coui.CouiPick
 import io.github.mangi.flymefreeform.ui.coui.CouiPageScaffold
-import io.github.mangi.flymefreeform.ui.coui.CouiScreenMargin
+import io.github.mangi.flymefreeform.ui.coui.CouiPick
 import io.github.mangi.flymefreeform.ui.coui.CouiSlider
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 import io.github.mangi.flymefreeform.ui.coui.CouiTopBarStyle
@@ -111,7 +60,6 @@ import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
 import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
-import androidx.compose.foundation.lazy.rememberLazyListState
 import kotlin.math.roundToInt
 
 @Composable
@@ -130,7 +78,13 @@ internal fun ControlScreen(
     /** @author bomo 「全部」面板缩放百分比变更（设置界面滑条，热生效）。 */
     onPanelScaleChange: (Int) -> Unit,
     /** @author bomo 自绘「更多」面板自定义几何变更（宽/高百分比 + 圆角 + 偏移，下次打开生效）。 */
-    onMorePanelGeometryChange: (widthPercent: Int, heightPercent: Int, cornerRadiusDp: Int, offsetXDp: Int, offsetYDp: Int) -> Unit,
+    onMorePanelGeometryChange: (
+        widthPercent: Int,
+        heightPercent: Int,
+        cornerRadiusDp: Int,
+        offsetXDp: Int,
+        offsetYDp: Int,
+    ) -> Unit,
     /** @author bomo 扇形外圈 / 内圈半径缩放百分比变更（设置界面滑条，下次呼出生效）。 */
     onRadialRadiusChange: (Int) -> Unit,
     /** @author bomo 扇形选中圈描边厚度缩放百分比变更。 */
@@ -248,11 +202,12 @@ internal fun ControlScreen(
     LaunchedEffect(state.canChangeSettings) {
         if (!state.canChangeSettings) cornerRangePreview = null
     }
-    val moduleSummary = when {
-        !state.canChangeSettings -> stringResource(R.string.module_enabled_summary_waiting)
-        state.settings.enabled -> stringResource(R.string.module_enabled_summary_on)
-        else -> stringResource(R.string.module_enabled_summary_off)
-    }
+    val moduleSummary =
+        when {
+            !state.canChangeSettings -> stringResource(R.string.module_enabled_summary_waiting)
+            state.settings.enabled -> stringResource(R.string.module_enabled_summary_on)
+            else -> stringResource(R.string.module_enabled_summary_off)
+        }
     // @author bomo 大类总闸关闭时子卡整块不摆出来，只留总闸 + 说明卡（撤钩后子卡不改变任何行为）。
     val systemOn = state.settings.categorySystemEnabled
     val categoryOn =
@@ -329,7 +284,10 @@ internal fun ControlScreen(
                             }
                         } else {
                             item(key = "menu_off_note") {
-                                CouiNoteCard(stringResource(R.string.category_off_note_title), stringResource(R.string.category_off_note_summary))
+                                CouiNoteCard(
+                                    stringResource(R.string.category_off_note_title),
+                                    stringResource(R.string.category_off_note_summary),
+                                )
                             }
                         }
                     }
@@ -433,11 +391,17 @@ internal fun ControlScreen(
                                 SystemSoftRebootCard(cardState, onSoftRebootEnabledChange, onSoftRebootRequest)
                             }
                             item(key = "system_pending") {
-                                CouiNoteCard(stringResource(R.string.coui_page_pending_title), stringResource(R.string.coui_page_pending_summary))
+                                CouiNoteCard(
+                                    stringResource(R.string.coui_page_pending_title),
+                                    stringResource(R.string.coui_page_pending_summary),
+                                )
                             }
                         } else {
                             item(key = "system_off_note") {
-                                CouiNoteCard(stringResource(R.string.category_off_note_title), stringResource(R.string.category_off_note_summary))
+                                CouiNoteCard(
+                                    stringResource(R.string.category_off_note_title),
+                                    stringResource(R.string.category_off_note_summary),
+                                )
                             }
                         }
                     }
@@ -449,7 +413,8 @@ internal fun ControlScreen(
                                 summary = moduleSummary,
                                 checked = state.settings.enabled,
                                 enabled = state.canChangeSettings,
-                                onCheckedChange = onModuleEnabledChange, summaryPinned = true, // 运行状态不是说明。
+                                onCheckedChange = onModuleEnabledChange,
+                                summaryPinned = true, // 运行状态不是说明。
                             )
                         }
                         item(key = "runtime") { RuntimeCard(state, onRequestScopes) }
@@ -493,7 +458,10 @@ internal fun ControlScreen(
 
 /** @author bomo 五域悬浮底栏：菜单 / 小窗 / 通知 / 系统 / 通用（COUI 17 FloatingNavigationBar）。 */
 @Composable
-private fun CouiSettingsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
+private fun CouiSettingsBottomBar(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
     FloatingNavigationBar {
         SettingsTab.entries.forEach { tab ->
             FloatingNavigationBarItem(
@@ -507,7 +475,10 @@ private fun CouiSettingsBottomBar(selected: Int, onSelect: (Int) -> Unit) {
 }
 
 /** @author bomo 底栏分类项；顺序即下标，和 [ControlScreen] 的 `when (selectedTab)` 对齐。 */
-private enum class SettingsTab(@StringRes val labelRes: Int, val icon: ImageVector) {
+private enum class SettingsTab(
+    @StringRes val labelRes: Int,
+    val icon: ImageVector,
+) {
     Menu(R.string.tab_menu, Icons.Rounded.Adjust),
     Zoom(R.string.tab_zoom, Icons.Rounded.Layers),
     Notify(R.string.tab_notify, Icons.Rounded.Notifications),
@@ -661,7 +632,11 @@ internal fun CornerRangePreview(
         val strokeWidth = 2.dp.toPx()
         val dash = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))
 
-        fun drawSector(startAngle: Float, topLeft: Offset, enabled: Boolean) {
+        fun drawSector(
+            startAngle: Float,
+            topLeft: Offset,
+            enabled: Boolean,
+        ) {
             val color = if (enabled) activeColor else inactiveColor
             drawArc(
                 color = color.copy(alpha = if (enabled) 0.22f else 0.08f),
@@ -683,7 +658,11 @@ internal fun CornerRangePreview(
         }
 
         /** @param cornerX 直角顶点横坐标；[mirror] 为真时（右下角）直角边向左延伸。 */
-        fun drawTriangle(cornerX: Float, mirror: Boolean, enabled: Boolean) {
+        fun drawTriangle(
+            cornerX: Float,
+            mirror: Boolean,
+            enabled: Boolean,
+        ) {
             val color = if (enabled) activeColor else inactiveColor
             val path =
                 Path().apply {
@@ -723,14 +702,21 @@ internal fun CornerRangePreview(
 }
 
 @Composable
-internal fun PreferenceIcon(imageVector: ImageVector, enabled: Boolean = true) {
+internal fun PreferenceIcon(
+    imageVector: ImageVector,
+    enabled: Boolean = true,
+) {
     CouiIcon(icon = imageVector, enabled = enabled)
 }
 
 @Composable
 internal fun frameworkPresentation(state: FrameworkConnectionState): FrameworkPresentation =
     when (state.status) {
-        FrameworkConnectionStatus.Waiting -> FrameworkPresentation(stringResource(R.string.framework_status_waiting), stringResource(R.string.framework_waiting_summary))
+        FrameworkConnectionStatus.Waiting ->
+            FrameworkPresentation(
+                stringResource(R.string.framework_status_waiting),
+                stringResource(R.string.framework_waiting_summary),
+            )
         FrameworkConnectionStatus.Connected -> {
             val unknown = stringResource(R.string.framework_unknown_value)
             FrameworkPresentation(
@@ -743,8 +729,16 @@ internal fun frameworkPresentation(state: FrameworkConnectionState): FrameworkPr
                 ),
             )
         }
-        FrameworkConnectionStatus.Incompatible -> FrameworkPresentation(stringResource(R.string.framework_status_incompatible), stringResource(state.issue.incompatibleSummary()))
-        FrameworkConnectionStatus.Error -> FrameworkPresentation(stringResource(R.string.framework_status_error), stringResource(state.issue.errorSummary()))
+        FrameworkConnectionStatus.Incompatible ->
+            FrameworkPresentation(
+                stringResource(R.string.framework_status_incompatible),
+                stringResource(state.issue.incompatibleSummary()),
+            )
+        FrameworkConnectionStatus.Error ->
+            FrameworkPresentation(
+                stringResource(R.string.framework_status_error),
+                stringResource(state.issue.errorSummary()),
+            )
     }
 
 @StringRes
@@ -764,7 +758,10 @@ private fun FrameworkConnectionIssue?.errorSummary(): Int =
         else -> R.string.framework_connection_failed_summary
     }
 
-internal data class FrameworkPresentation(val label: String, val summary: String)
+internal data class FrameworkPresentation(
+    val label: String,
+    val summary: String,
+)
 
 internal val ScreenHorizontalMargin = 12.dp
 internal val ScreenContentMaxWidth = 600.dp

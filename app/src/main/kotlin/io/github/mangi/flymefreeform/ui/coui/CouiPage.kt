@@ -82,11 +82,12 @@ internal class CouiPageContentScope(
 )
 
 /** The scroll modifiers every page list uses: scroll-end haptic, COUI over-scroll, top bar nested scroll. */
-internal fun Modifier.couiPageScroll(scope: CouiPageContentScope): Modifier = this
-    .scrollEndHaptic()
-    .overScrollVertical()
-    .nestedScroll(scope.scrollBehavior.nestedScrollConnection)
-    .fillMaxHeight()
+internal fun Modifier.couiPageScroll(scope: CouiPageContentScope): Modifier =
+    this
+        .scrollEndHaptic()
+        .overScrollVertical()
+        .nestedScroll(scope.scrollBehavior.nestedScrollConnection)
+        .fillMaxHeight()
 
 /** Whether the window is wide enough for the pinned small top bar: 840dp, or 600dp in landscape. */
 @Composable
@@ -173,11 +174,13 @@ internal fun CouiPageScaffold(
         // Read the scaffold padding while the list lays out, not here: reading it during
         // composition makes the list trail the collapsing top bar by one frame.
         val padding = remember(innerPadding, navBottom) { PageContentPadding(innerPadding, navBottom) }
-        val scope = remember(padding, scrollBehavior, backdrop) {
-            CouiPageContentScope(padding, scrollBehavior, backdrop)
-        }
+        val scope =
+            remember(padding, scrollBehavior, backdrop) {
+                CouiPageContentScope(padding, scrollBehavior, backdrop)
+            }
         Box(
-            Modifier.fillMaxSize()
+            Modifier
+                .fillMaxSize()
                 .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
         ) {
             CompositionLocalProvider(
@@ -281,19 +284,20 @@ internal fun CouiPageTopBar(
     val colors = COUITheme.colorScheme
     // A transparent bar with a glow suppresses the divider like COUI 17; a null glow keeps a solid bar.
     val barColor = if (backdrop != null) Color.Transparent else colors.backgroundWithCard
-    val glow: (@Composable BoxScope.() -> Unit)? = if (backdrop != null) {
-        {
-            TopAppBarGlow(
-                backdrop = backdrop,
-                scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
-                isDark = colors.isDark,
-                baseColor = colors.backgroundWithCard,
-                enabled = true,
-            )
+    val glow: (@Composable BoxScope.() -> Unit)? =
+        if (backdrop != null) {
+            {
+                TopAppBarGlow(
+                    backdrop = backdrop,
+                    scrollOffsetPx = scrollBehavior.glowScrollOffsetPx(),
+                    isDark = colors.isDark,
+                    baseColor = colors.backgroundWithCard,
+                    enabled = true,
+                )
+            }
+        } else {
+            null
         }
-    } else {
-        null
-    }
     val navigationIcon: @Composable () -> Unit = {
         if (onBack != null) {
             IconButton(onClick = onBack) {

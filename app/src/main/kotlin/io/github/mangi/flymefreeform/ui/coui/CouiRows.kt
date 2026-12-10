@@ -47,15 +47,15 @@ import io.github.suqi8.coui.kmp.basic.DropdownItem
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TooltipAnchorPosition
-import io.github.suqi8.coui.kmp.basic.TooltipBubble
 import io.github.suqi8.coui.kmp.basic.TooltipBox
+import io.github.suqi8.coui.kmp.basic.TooltipBubble
 import io.github.suqi8.coui.kmp.basic.TooltipMode
 import io.github.suqi8.coui.kmp.basic.rememberTooltipState
+import io.github.suqi8.coui.kmp.popup.OverlayDropdownPopup
 import io.github.suqi8.coui.kmp.preference.ArrowPreference
 import io.github.suqi8.coui.kmp.preference.PreferenceCategory
 import io.github.suqi8.coui.kmp.preference.SliderPreference
 import io.github.suqi8.coui.kmp.preference.SwitchPreference
-import io.github.suqi8.coui.kmp.popup.OverlayDropdownPopup
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
 
@@ -88,10 +88,11 @@ internal fun CouiCardGroup(
 ) {
     if (title != null) PreferenceCategory(title = title)
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = CouiScreenMargin)
-            .padding(bottom = CouiCardSpacing),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiScreenMargin)
+                .padding(bottom = CouiCardSpacing),
     ) {
         CardListGroup(content = content)
     }
@@ -106,10 +107,11 @@ internal fun CouiSection(
 ) {
     if (title != null) PreferenceCategory(title = title)
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = CouiScreenMargin)
-            .padding(bottom = CouiCardSpacing),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = CouiScreenMargin)
+                .padding(bottom = CouiCardSpacing),
         insideMargin = PaddingValues(0.dp),
         colors = CardDefaults.defaultColors(),
     ) {
@@ -119,14 +121,20 @@ internal fun CouiSection(
 
 /** 行首图标：COUI 偏好行的 startAction，24dp，行自己会留间距。 */
 @Composable
-internal fun CouiIcon(icon: ImageVector, enabled: Boolean = true) {
+internal fun CouiIcon(
+    icon: ImageVector,
+    enabled: Boolean = true,
+) {
     Icon(
         imageVector = icon,
         contentDescription = null,
         modifier = Modifier.size(24.dp),
         tint =
-            if (enabled) COUITheme.colorScheme.labelPrimary
-            else COUITheme.colorScheme.labelTertiary,
+            if (enabled) {
+                COUITheme.colorScheme.labelPrimary
+            } else {
+                COUITheme.colorScheme.labelTertiary
+            },
     )
 }
 
@@ -143,8 +151,11 @@ internal fun CouiValueText(
         textAlign = TextAlign.End,
         style = COUITheme.textStyles.bodyS,
         color =
-            if (enabled) COUITheme.colorScheme.labelSecondary
-            else COUITheme.colorScheme.labelTertiary,
+            if (enabled) {
+                COUITheme.colorScheme.labelSecondary
+            } else {
+                COUITheme.colorScheme.labelTertiary
+            },
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
@@ -157,7 +168,10 @@ internal fun CouiValueText(
  * 点击屏幕别处即收，和系统设置里的那种说明一致。
  */
 @Composable
-internal fun CouiHelpMark(text: String, modifier: Modifier = Modifier) {
+internal fun CouiHelpMark(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
     val state = rememberTooltipState()
     val scope = rememberCoroutineScope()
     val description = stringResource(R.string.settings_help_mark)
@@ -194,16 +208,16 @@ internal fun CouiHelpMark(text: String, modifier: Modifier = Modifier) {
                         .background(
                             COUITheme.colorScheme.labelTertiary.copy(alpha = 0.06f),
                             CircleShape,
-                        )
-                        .border(1.dp, COUITheme.colorScheme.labelTertiary, CircleShape),
+                        ).border(1.dp, COUITheme.colorScheme.labelTertiary, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "?",
-                    style = COUITheme.textStyles.bodyS.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
+                    style =
+                        COUITheme.textStyles.bodyS.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                     color = COUITheme.colorScheme.labelTertiary,
                 )
             }

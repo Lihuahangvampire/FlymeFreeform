@@ -18,8 +18,8 @@ import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.SettingsBackup
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
-import io.github.mangi.flymefreeform.ui.coui.CouiInfo
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiInfo
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

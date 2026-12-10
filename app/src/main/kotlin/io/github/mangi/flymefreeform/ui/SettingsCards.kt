@@ -1,33 +1,32 @@
 package io.github.mangi.flymefreeform.ui
 
-
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ElectricalServices
+import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.FlashlightOn
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.OpenInFull
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,8 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.SuggestionKind
@@ -46,10 +45,10 @@ import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
-import io.github.mangi.flymefreeform.ui.coui.CouiInfo
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
-import io.github.mangi.flymefreeform.ui.coui.CouiSlider
+import io.github.mangi.flymefreeform.ui.coui.CouiInfo
 import io.github.mangi.flymefreeform.ui.coui.CouiPick
+import io.github.mangi.flymefreeform.ui.coui.CouiSlider
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.ui.coui.CouiValueText
 import kotlin.math.roundToInt
@@ -67,7 +66,7 @@ internal fun EnvironmentCard(
     onPauseInLandscapeChange: (Boolean) -> Unit,
     onPauseInGameModeChange: (Boolean) -> Unit,
 ) {
-CouiCardGroup(title = stringResource(R.string.category_environment_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_environment_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.ScreenRotation,
@@ -100,7 +99,7 @@ internal fun RadialAppsPolicyCard(
     state: FrameworkConnectionState,
     onFillOuterWithRecentChange: (Boolean) -> Unit,
 ) {
-CouiCardGroup(title = stringResource(R.string.category_radial_apps_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_radial_apps_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.History,
@@ -126,7 +125,7 @@ internal fun RadialHoverCard(
     onInnerSpinDepthEffectChange: (Boolean) -> Unit,
     onHoverDismissTimeoutChange: (Int) -> Unit,
 ) {
-CouiCardGroup(title = stringResource(R.string.category_radial_hover_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_radial_hover_title)) {
         item {
             HoverTimeoutSlider(
                 confirmedValue = state.settings.hoverTimeoutMs,
@@ -277,15 +276,15 @@ internal fun DampingSlider(
     LaunchedEffect(confirmedValue, isUpdating, enabled) {
         if (!isDragging && !isUpdating) draftValue = confirmedValue.toFloat()
     }
+    val minPercent = ModulePreferences.MIN_INNER_SPIN_DAMPING_PERCENT.toFloat()
+    val maxPercent = ModulePreferences.MAX_INNER_SPIN_DAMPING_PERCENT.toFloat()
     CouiSlider(
         icon = Icons.Rounded.Speed,
         title = stringResource(R.string.inner_spin_damping_title),
         summary = stringResource(R.string.inner_spin_damping_summary),
         valueText = stringResource(R.string.percent_value, draftValue.roundToInt()),
         value = draftValue,
-        valueRange =
-            ModulePreferences.MIN_INNER_SPIN_DAMPING_PERCENT.toFloat()..
-                ModulePreferences.MAX_INNER_SPIN_DAMPING_PERCENT.toFloat(),
+        valueRange = minPercent..maxPercent,
         steps =
             ModulePreferences.MAX_INNER_SPIN_DAMPING_PERCENT -
                 ModulePreferences.MIN_INNER_SPIN_DAMPING_PERCENT - 1,
@@ -315,7 +314,7 @@ internal fun ZoomGestureCard(
     state: FrameworkConnectionState,
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
 ) {
-CouiCardGroup(title = stringResource(R.string.category_zoom_gesture_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_zoom_gesture_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.OpenInFull,
@@ -342,7 +341,7 @@ internal fun ZoomLaunchCard(
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
     onZoomLaunchInterAppChange: (Boolean) -> Unit,
 ) {
-CouiCardGroup(title = stringResource(R.string.category_zoom_launch_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_zoom_launch_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Notifications,
@@ -390,7 +389,7 @@ internal fun ZoomPlacementCard(
 ) {
     val sides = listOf(0, 1, 2)
     val handles = (ModulePreferences.MIN_FLOAT_HANDLE_MAX..ModulePreferences.MAX_FLOAT_HANDLE_MAX).toList()
-CouiCardGroup(title = stringResource(R.string.category_zoom_placement_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_zoom_placement_title)) {
         item {
             CouiPick(
                 icon = Icons.Rounded.ScreenRotation,
@@ -450,7 +449,7 @@ internal fun StatusTickerCard(
             200,
             ModulePreferences.MAX_STATUS_SCROLL_SPEED,
         ).distinct()
-CouiCardGroup(title = stringResource(R.string.category_status_ticker_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_status_ticker_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Notifications,
@@ -501,7 +500,7 @@ internal fun HeadsUpSilenceCard(
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onNavigateToHeadsUpApps: () -> Unit,
 ) {
-CouiCardGroup(title = stringResource(R.string.category_heads_up_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_heads_up_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.VisibilityOff,
@@ -570,7 +569,7 @@ internal fun BubbleCard(
     val timeoutIndex = timeoutOptions.indexOf(currentTimeout).takeIf { it >= 0 } ?: 1
     val actionOptions = BubbleTimeoutAction.entries
     val actionIndex = actionOptions.indexOf(state.settings.bubbleTimeoutActionEffective).coerceAtLeast(0)
-CouiCardGroup(title = stringResource(R.string.category_bubble_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_bubble_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.NotificationsActive,
@@ -643,7 +642,6 @@ CouiCardGroup(title = stringResource(R.string.category_bubble_title)) {
     }
 }
 
-
 /** 气泡停留可选秒数：0 = 不自动处理。与 ModulePreferences 的钳制区间一致。 */
 private val BUBBLE_TIMEOUT_OPTIONS = listOf(0, 5, 8, 10, 15, 30)
 
@@ -668,7 +666,7 @@ internal fun SuggestionCard(
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
 ) {
     val masterOn = state.settings.suggestionEnabled
-CouiCardGroup(title = stringResource(R.string.category_suggestion_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_suggestion_title)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.Lightbulb,
@@ -738,7 +736,7 @@ internal fun WindowInteractionCard(
             ModulePreferences.LONG_PRESS_ACTION_MUTE,
             ModulePreferences.LONG_PRESS_ACTION_PAUSE,
         )
-CouiCardGroup(title = stringResource(R.string.category_window_interaction_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_window_interaction_title)) {
         item {
             CouiPick(
                 icon = Icons.Rounded.TouchApp,
@@ -818,9 +816,12 @@ CouiCardGroup(title = stringResource(R.string.category_window_interaction_title)
 }
 
 @Composable
-internal fun RuntimeCard(state: FrameworkConnectionState, onRequestScopes: () -> Unit) {
+internal fun RuntimeCard(
+    state: FrameworkConnectionState,
+    onRequestScopes: () -> Unit,
+) {
     val presentation = frameworkPresentation(state)
-CouiCardGroup(title = stringResource(R.string.category_runtime_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_runtime_title)) {
         item {
             CouiInfo(
                 icon = Icons.Rounded.ElectricalServices,
@@ -837,8 +838,9 @@ CouiCardGroup(title = stringResource(R.string.category_runtime_title)) {
                     icon = Icons.Rounded.AccountTree,
                     title = stringResource(R.string.scope_title),
                     summary =
-                        if (state.isRequestingScope) stringResource(R.string.scope_requesting)
-                        else if (state.issue == FrameworkConnectionIssue.ScopeRequestFailed) {
+                        if (state.isRequestingScope) {
+                            stringResource(R.string.scope_requesting)
+                        } else if (state.issue == FrameworkConnectionIssue.ScopeRequestFailed) {
                             stringResource(R.string.scope_request_failed)
                         } else {
                             stringResource(R.string.scope_missing, state.missingScopes.joinToString(" · "))
@@ -878,7 +880,7 @@ CouiCardGroup(title = stringResource(R.string.category_runtime_title)) {
 
 @Composable
 internal fun AboutCard() {
-CouiCardGroup(title = stringResource(R.string.category_about_title)) {
+    CouiCardGroup(title = stringResource(R.string.category_about_title)) {
         item {
             CouiInfo(
                 icon = Icons.Rounded.Code,

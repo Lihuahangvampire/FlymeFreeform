@@ -84,7 +84,10 @@ internal fun rememberPopupMaterialBlur(backdrop: Backdrop?): MaterialBlurProvide
  * [backgroundColor] to the component's `backgroundModifier` / `backgroundColor`.
  */
 @Immutable
-internal class PanelBlur(val backgroundModifier: Modifier, val backgroundColor: Color)
+internal class PanelBlur(
+    val backgroundModifier: Modifier,
+    val backgroundColor: Color,
+)
 
 /** Returns the panel blur for the page behind, or null (keep the opaque surface). */
 @Composable
@@ -92,30 +95,34 @@ internal fun panelBlur(style: (isDark: Boolean) -> MaterialBlurStyle): PanelBlur
     val backdrop = LocalPageBackdrop.current
     if (!LocalCouiBlurEnabled.current || backdrop == null || !isRuntimeShaderSupported()) return null
     return PanelBlur(
-        backgroundModifier = Modifier.couiMaterialBlur(
-            backdrop = backdrop,
-            style = style(COUITheme.colorScheme.isDark),
-        ),
+        backgroundModifier =
+            Modifier.couiMaterialBlur(
+                backdrop = backdrop,
+                style = style(COUITheme.colorScheme.isDark),
+            ),
         backgroundColor = Color.Transparent,
     )
 }
 
-private fun MaterialBackdropSpec.toViewBlurStyle(): ViewBlurStyle = ViewBlurStyle(
-    blurRadiusPx = blurRadiusPx,
-    layer1 = layer1,
-    mode1 = mode1,
-    layer2 = layer2,
-    mode2 = mode2,
-)
+private fun MaterialBackdropSpec.toViewBlurStyle(): ViewBlurStyle =
+    ViewBlurStyle(
+        blurRadiusPx = blurRadiusPx,
+        layer1 = layer1,
+        mode1 = mode1,
+        layer2 = layer2,
+        mode2 = mode2,
+    )
 
-private fun MaterialBlurSpec.toMaterialBlurStyle(): MaterialBlurStyle = MaterialBlurStyle(
-    blurRadiusPx = blurRadiusPx,
-    mixColor = mixColor,
-    blendColor = blendColor,
-    blendMode = when (blendMode) {
-        MaterialBlurBlendMode.Overlay -> MaterialBlendMode.Overlay
-        MaterialBlurBlendMode.ColorDodge -> MaterialBlendMode.ColorDodge
-        MaterialBlurBlendMode.GlowOverlay -> MaterialBlendMode.GlowOverlay
-        MaterialBlurBlendMode.GlowColorDodge -> MaterialBlendMode.GlowColorDodge
-    },
-)
+private fun MaterialBlurSpec.toMaterialBlurStyle(): MaterialBlurStyle =
+    MaterialBlurStyle(
+        blurRadiusPx = blurRadiusPx,
+        mixColor = mixColor,
+        blendColor = blendColor,
+        blendMode =
+            when (blendMode) {
+                MaterialBlurBlendMode.Overlay -> MaterialBlendMode.Overlay
+                MaterialBlurBlendMode.ColorDodge -> MaterialBlendMode.ColorDodge
+                MaterialBlurBlendMode.GlowOverlay -> MaterialBlendMode.GlowOverlay
+                MaterialBlurBlendMode.GlowColorDodge -> MaterialBlendMode.GlowColorDodge
+            },
+    )

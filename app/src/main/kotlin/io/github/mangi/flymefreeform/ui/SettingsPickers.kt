@@ -1,6 +1,5 @@
 package io.github.mangi.flymefreeform.ui
 
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -18,13 +17,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,12 +36,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
-import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiInfo
 import io.github.mangi.flymefreeform.ui.coui.CouiSection
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import android.graphics.Color as AndroidColor
 
 /*
  * @author bomo 扇形页里的颜色选择器（P2 起走 COUI）：选中圈颜色行 + 展开后的 HSV 取色盘。
@@ -57,6 +55,7 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 internal class SelectionColorState {
     var expanded by mutableStateOf(false)
     var isDragging by mutableStateOf(false)
+
     // 松手提交后、远端配置确认前保持预览色，避免色块闪回旧值再跳新值。
     var pendingArgb by mutableStateOf<Int?>(null)
     var draftHue by mutableFloatStateOf(0f)

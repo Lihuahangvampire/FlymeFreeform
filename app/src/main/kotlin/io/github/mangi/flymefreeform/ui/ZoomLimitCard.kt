@@ -20,8 +20,8 @@ import io.github.mangi.flymefreeform.config.CascadeStepRange
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
-import io.github.mangi.flymefreeform.ui.coui.CouiSlider
 import io.github.mangi.flymefreeform.ui.coui.CouiPick
+import io.github.mangi.flymefreeform.ui.coui.CouiSlider
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import kotlin.math.roundToInt
 

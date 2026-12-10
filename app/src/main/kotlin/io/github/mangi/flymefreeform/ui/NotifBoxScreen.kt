@@ -127,7 +127,8 @@ internal fun NotifBoxScreen(
                     item(key = "box_empty") {
                         Column(
                             modifier =
-                                Modifier.fillMaxWidth()
+                                Modifier
+                                    .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 12.dp),
                         ) {
                             Text(
@@ -177,14 +178,18 @@ internal fun NotifBoxScreen(
 }
 
 /** 一行说明：正文优先，没有正文就退回应用名（查不到就退回包名）——总不能一行空着。 */
-private fun entrySummary(entry: NotifBoxEntry, label: String?): String =
-    entry.text.ifBlank { label ?: entry.pkg }
+private fun entrySummary(
+    entry: NotifBoxEntry,
+    label: String?,
+): String = entry.text.ifBlank { label ?: entry.pkg }
 
-private fun formatBoxTime(timeMs: Long): String =
-    SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(timeMs))
+private fun formatBoxTime(timeMs: Long): String = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(timeMs))
 
 /** 点一行 → 拉起应用；拉不起来就把包名写进状态区，不弹 Toast。 */
-private fun openApp(context: Context, pkg: String): String {
+private fun openApp(
+    context: Context,
+    pkg: String,
+): String {
     val intent =
         context.packageManager.getLaunchIntentForPackage(pkg)
             ?: return context.getString(R.string.notif_box_open_failed, pkg)
