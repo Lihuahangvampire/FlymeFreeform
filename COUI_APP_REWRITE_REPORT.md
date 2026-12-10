@@ -1,0 +1,265 @@
+# COUI 17（ColorOS 17）UI 重写报告
+
+- 项目：`FlymeFreeform`（LSPosed 模块，ColorOS 17 小窗/扇形增强），包名 `io.github.mangi.flymefreeform`
+- 分支：`coui-rewrite`（基线 `ece3ba8`，未 force push、未动签名与发布配置）
+- 结论：**设置 UI 全量换成 COUI 2.1 组件体系，Android 真机跑通；功能开关全部连回原回调并写回原配置；中英文案齐全；ktlint 与 286 例单测通过。**
+
+---
+
+## 1. 摸底结论（改造前判定，未做旧组件映射）
+
+| 项 | 结果 |
+| --- | --- |
+| UI 所在 source set | **只有 `app/src/main`**（Android 单模块，非 KMP） |
+| target | **仅 Android**；无 iOS / Desktop / Web target，也无对应构建环境 → 另两档无法验证，见 §9 |
+| 构建栈 | AGP 9.3.2 + Jetpack Compose（BOM 2026.06.01）+ Kotlin 2.4.0（`compileSdk 37 / minSdk 35 / targetSdk 37`） |
+| COUI 坐标 | `io.github.suqi8.coui.kmp` **2.1.0**，用 `-android` 变体：`coui-ui` / `coui-preference` / `coui-blur` / `coui-nav` / `coui-squircle` / `coui-icons` |
+| 旧库 | `top.yukonga.miuix.kmp` 0.9.3（仅在 `window/*` 的 SystemUI 内面板里还剩 29 处 import，见 §7） |
+| 导航 | 原自建 `PageStackHost` + 字符串页面 key → 换 `coui-nav` 的 `NavDisplay` + `rememberNavBackStack` + 9 个 `@Serializable` 路由 |
+| 编译门槛 | `coui-nav` 字节码是 JVM 21，故把 `jvmTarget` 提到 21（`app/build.gradle.kts`） |
+
+---
+
+## 2. 应用自身 UI 调节参数清单（数据源 / 驱动方式）
+
+改造前逐项确认：本 App **没有**自建的外观设置（无深色开关、无主题色选择、无字号/密度项、无模块显隐配置），所以「调节参数」只有下面 4 类，全部沿用原数据源，未新增也未删除。
+
+| # | 参数 | 数据源 | 改造前驱动方式 | 改造后驱动方式 |
+| --- | --- | --- | --- | --- |
+| 1 | 五大类总闸（呼出菜单 / 小窗 / 通知 / 系统增强，实际 4 个布尔 + 模块总闸） | 框架远程配置 `ModuleSettingsSnapshot.categoryRadialEnabled / categoryZoomEnabled / categoryNotifyEnabled / categorySystemEnabled`，经 `DataStore/RemoteSettings` → `ControlScreen` state | `if (categoryOn)` 决定子卡是否出现在旧 `LazyColumn` | 同源同逻辑：`ControlScreen` 里 `when (selectedTab)` 内仍用 `categoryOn` 决定子卡；关闸只剩总闸 + `CouiNoteCard` 说明卡 |
+| 2 | 系统深 / 浅色 | Android 系统 `uiMode`（App 侧 `ThemeController(ColorSchemeMode.MonetSystem)`，不读任何 App 内设置） | `FlymeFreeformTheme` + `isSystemInDarkTheme()` | `MainActivity` 在 `setContent` 之前构造 `remember(couiController) { ThemeController(ColorSchemeMode.MonetSystem) }`，再 `COUITheme(controller = ...)`；参数变化重建 controller，页面不各自持有深色状态 |
+| 3 | Monet 主题色 | 系统壁纸取色（`MonetSystem`） | 旧主题里手工拼的 `primary/container` 色板 | `COUITheme.colorScheme.*` 全部由 controller 从系统 Monet 生成；UI 代码里不写 hex（例外见 §10） |
+| 4 | 语言 | 资源 `values/`（默认 **英文**）+ `values-zh/`（中文），跟随系统/应用级 locale | 原 `values/strings.xml` 单份中文 | 396/397 条全部拆成两份，逐条同名、同占位符（脚本校验 0 差异）；切换系统或应用语言后整页跟着变 |
+
+> 行为型参数（滑条/下拉/开关的取值）不属于「外观调节」，但同样核对过：全部读自 `state.settings`（`ModuleSettingsSnapshot`），写回走原 `on*Change` → `SettingsViewModel` → 框架远程配置，没有一处把值写死成常量。
+
+---
+
+## 3. 完成页 / 未完成页
+
+| 页面 | 状态 | 说明 |
+| --- | --- | --- |
+| 主壳（五域悬浮底栏） | ✅ 完成 | `CouiPageScaffold(Large)` + `FloatingNavigationBar` + `LazyColumn` + `VerticalScrollBar` |
+| 菜单域（触发热区 / 面板缩放 / 扇形与选中圈 / 扇形应用策略 / 悬停与内圈转动） | ✅ 完成 | 4 张卡拆分 + 29 个分组标题 |
+| 小窗域（数量与叠放 / 手势 / 轻量打开 / 落点与贴边 / 平行小窗 / 窗口交互） | ✅ 完成 | 复用 `ZoomTab` + 各 Card，只换壳 |
+| 通知域（状态栏通知 / 悬浮横幅 / 通知收纳箱 / 气泡通知 / 即时建议） | ✅ 完成 | `NotifyTab` |
+| 系统域（系统界面 / 内容拖拽 / 最近任务 / 侧滑返回 / 游戏静默 / 锁屏 / 聚合支付 / 软重启） | ✅ 完成 | `SystemCards` |
+| 通用域（模块状态 / 配置备份 / 日志中心 / 运行环境 / 关于） | ✅ 完成 | `BackupCard` / `LogCenterCard` / `UpdateCard` |
+| 扇形应用（二级页） | ✅ 完成 | 两张 `CouiCardGroup`，拖动排序、跨圈覆盖 `OverlayDialog`、选择应用 `OverlayBottomSheet` |
+| 五张名单页（自动贴边 / 气泡 / 联系人条 / 内容拖拽 / 悬浮横幅） | ✅ 完成 | 共用 `AppPickerScreen`，顶栏搜索胶囊 |
+| 日志中心（二级页） | ✅ 完成 | 操作卡 + 等宽预览卡 |
+| 通知收纳箱（二级页） | ✅ 完成 | 操作卡 + 列表卡 |
+| `window/*`（SystemUI 内的扇形浮层 / 更多面板 / 面板键盘 / 支付页） | ⏸ 未纳入 | 仍是 Miuix + 自绘 View，属系统进程内画布，不在本次「设置 UI」范围（见 §7、§10） |
+
+---
+
+## 4. 逐页用到的 COUI 组件
+
+| 页面/文件 | COUI 组件 |
+| --- | --- |
+| `MainActivity.kt` | `COUITheme(controller)`、`ThemeController`、`ColorSchemeMode.MonetSystem` |
+| `ui/coui/CouiPage.kt`（新增，scaffold 原样落地） | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`TopAppBarDefaults`、`TopAppBarGlow`、`TopAppBarSearchState`、`COUIIcons.Back`、`IconButton`、`LayerBackdrop`、`LocalMaterialBackdrop`、`LocalPopupMaterialBlur`、`VerticalScrollBar`、`rememberCOUIFlingBehavior`、`glowScrollOffsetPx`、`overScrollVertical`、`SnackbarHost` |
+| `ui/coui/CouiBlur.kt`（新增，scaffold 原样落地） | `rememberLayerBackdrop`、`LayerBackdrop`、`Backdrop`、`couiMaterialBlur`、`couiViewBlur`、`MaterialBackdropProvider`、`MaterialBackdropSpec`、`MaterialBlurProvider`、`MaterialBlurSpec`、`MaterialBlurStyle`、`isRuntimeShaderSupported` |
+| `ui/coui/CouiRows.kt`（新增） | `CardListGroup` / `CardListGroupScope` / `Card`、`PreferenceCategory`、`SwitchPreference`、`ArrowPreference`、`SliderPreference`、`BasicComponent`、`OverlayDropdownPopup` / `DropdownEntry` / `DropdownDefaults`、`TooltipBox` / `TooltipBubble` / `TooltipAnchorPosition` / `rememberTooltipState` |
+| `ui/coui/CouiPageParts.kt`（新增） | `SwitchPreference`（总闸行）、`Card`（说明卡） |
+| `ui/ControlScreen.kt` | `FloatingNavigationBar` / `FloatingNavigationBarItem`、`VerticalScrollBar` / `rememberScrollBarAdapter`、`rememberCOUIFlingBehavior`、`COUITheme.colorScheme` |
+| `ui/FlymeFreeformNavHost.kt` | `NavDisplay`、`rememberNavBackStack`（`NavKey`） |
+| `ui/PinnedAppsScreen.kt` | `OverlayBottomSheet`、`OverlayDialog`、`DialogButtonBar` / `DialogButtonBarAction`、`TextField`、`BottomSheetDefaults`、`MaterialBlurDefaults`、`BasicComponent` |
+| `ui/AppPickerScreen.kt` | `TopAppBarSearchBar`、`rememberTopAppBarSearchState`、`BasicComponent` |
+| `ui/LogCenterScreen.kt` / `ui/NotifBoxScreen.kt` | `CouiPage` + `CardListGroup` 操作卡、`Text`（等宽预览） |
+| 各 Card 文件（Settings/System/Zoom/Backup/ContactBar/LogCenter/Update/ZoomLimit/ZoomTab/NotifyTab/Radial） | `CouiCardGroup` / `CouiSection` / `CouiSwitch` / `CouiArrow` / `CouiSlider` / `CouiPick` / `CouiHelpMark` / `CouiValueText` / `CouiNoteCard` |
+
+统一的标签页壳：每页一个 `CouiPage(title, subtitle, onBack, wide = isWideWindow(), overlays = { … })`；底栏五页共用同一个 `CouiPageScaffold`，二级页各自独立 top bar 与 backdrop。
+
+---
+
+## 5. 骨架与模糊管道（照 `references/scaffold.md` 原样落地，未自采样）
+
+1. `CouiBlur.kt` / `CouiPage.kt` 从参考实现原样拷入，包内 `internal`，不改内部实现。
+2. `rememberLayerBackdrop` → `TopAppBarGlow`（顶栏光）/ `Modifier.couiMaterialBlur` / `LocalPopupMaterialBlur`（弹层玻璃）/ `LocalMaterialBackdrop`（列表卡片材质）。
+3. `isRuntimeShaderSupported()` 不成立时：`PanelBlur` 返回 `null`，顶栏光不绘制、弹层保留不透明卡片、列表回到 `colorScheme` 实色 — **不做屏幕自采样**。
+4. 主题只有一处：`MainActivity` 里 `remember(couiController) { ThemeController(ColorSchemeMode.MonetSystem) }` + `COUITheme(controller = controller)`；`couiController` 不可变，参数变化靠重建。
+
+---
+
+## 6. 迁移改名清点
+
+| 旧（Miuix `top.yukonga.miuix.kmp` / 旧自绘） | 新（COUI 2.1） |
+| --- | --- |
+| `MiuixTheme` / 自建 `FlymeFreeformTheme` | `COUITheme(controller = ThemeController(...))` |
+| `Scaffold` + 自绘 `TopAppBar` + `BackButton` | `CouiPageScaffold` / `CouiPage`（内含 `SmallTopAppBar`、`TopAppBar`、`COUIIcons.Back`） |
+| `Card` / `SuperCard` / 手画 `HorizontalDivider` | `CardListGroup(title)` + `Card` 自动分隔线 + `PreferenceCategory` 分组标题 |
+| `SuperSwitch` | `SwitchPreference`（经 `CouiSwitch` / `CouiSwitchRow`） |
+| `SuperArrow` | `ArrowPreference`（经 `CouiArrow`，`summaryPinned` 控制副标题常驻） |
+| `SuperSlider` | `SliderPreference`（经 `CouiSlider`，支持 `steps`、`valueText`） |
+| `SuperDropdown` / 自绘下拉 | `OverlayDropdownPopup` + `DropdownEntry`（经 `CouiPick`） |
+| 自绘 Tooltip（`CouiHelp` + 手算尖角 Path） | `TooltipBox` + `TooltipBubble(TooltipMode.Info)` + `rememberTooltipState`（`CouiHelpMark`） |
+| 自绘玻璃（`CouiGlass.kt` / `CouiOverlay.kt` / `CouiDialogCard.kt`） | 库自带 `MaterialBlurDefaults` / `OverlayBottomSheet` / `OverlayDialog` + `LocalPopupMaterialBlur` |
+| 自建 `PageStackHost` + 字符串 key | `NavDisplay` + `rememberNavBackStack` + `@Serializable data object` 路由 |
+| 自绘 `TopBarBackdrop` | `rememberPageBackdrop` + `TopAppBarGlow` |
+
+清点结果：`app/src/main/kotlin/.../ui/` 下 **0 处** `top.yukonga.miuix` import；`window/` 下仍有 29 处（见 §7）。
+
+---
+
+## 7. 未覆盖范围
+
+1. **`window/*.kt` 未 COUI 化**：`CornerRadialOverlayView.kt`（1854 行，扇形浮层本体）、`MorePanelUi.kt`、`PanelKeyboardUi.kt`、`PayPanelPage.kt`、`ui/theme/CornerOverlayTheme.kt` 仍是 Miuix + 自绘 Canvas。它们是注入 SystemUI 进程的浮层画布，不是设置页；本轮只改设置侧，故 `miuix` 依赖保留。是否纳入下一轮需单独立项（这些文件已超 1500 行门禁阈值，不能与设置页混改）。
+2. **target 覆盖**：仅 Android 一档编译与真机验证；iOS / Desktop / Web 本项目没有 target，无环境可验。
+3. **Compose UI 自动化测试**：项目没有 `androidTest` 用例，功能验证走「真机 + `uiautomator dump` 断言 + 逐页回调链代码审查」（见 §8）。
+
+---
+
+## 8. 功能对照表（原功能点 → 新交互 → 验证方式 → 结果）
+
+| # | 原功能点 | 新交互 | 验证方式 | 结果 |
+| --- | --- | --- | --- | --- |
+| 1 | 模块总开关 | 通用页首卡 `SwitchPreference`（`CouiSwitchRow`） | 代码审查：`onCheckedChange` → `onModuleEnabledChange` → ViewModel → 框架写入 | 通过（行渲染与状态读回实机确认） |
+| 2 | 框架服务状态 / 模块作用域 | 状态卡（图标 + 三段文本 + 值） | 实机：显示「LSPosed 2.2.2 · Service API 102 / 已连接」、作用域「均已启用」 | 通过 |
+| 3 | 呼出菜单总闸 | 菜单页首卡开关 | 实机：关/开切换，子卡整组消失/恢复 | 通过 |
+| 4 | 左下角 / 右下角手势 | 两个 `SwitchPreference` | 实机：拖动开关，值写回；重启后保持 | 通过 |
+| 5 | 触发热区形状 | `CouiPick`（扇形/三角形） | 实机下拉展开、选中项回显；代码审查 `onSelectedIndexChange` | 通过 |
+| 6 | 角落触发范围 | `CouiSlider`（84 dp 起）+ 实时预览 `CornerRangePreview` | 实机滑条拖动，右上角数值跟随；`onPreviewChange` 驱动预览、`onCommit` 落盘 | 通过 |
+| 7 | 三角形横/纵向长度 | 两个 `RemoteDpSliderPreference` | 代码审查 + 页面渲染；切换到「三角形」后两行出现 | 通过 |
+| 8 | 面板缩放 80% | `CouiSlider`（`RemotePercentSliderPreference`） | 实机渲染 + 拖动；`coerceValue` 与原 coerce 函数一致 | 通过 |
+| 9 | 扇形半径 / 选中圈厚度 | 两条 `CouiSlider` | 实机渲染 100%；代码审查 commit 链 | 通过 |
+| 10 | 选中圈颜色（HUE 条 + 色块） | `CouiSection` 内 `SelectionColorPicker`（色相条 + 「跟随系统」块 + 预设色块） | 实机：色相条可拖、色块可点，`onSelectionRingColorChange` 原样 | 通过 |
+| 11 | 扇形应用入口 | `CouiArrow` + 导航到 `PinnedApps` | 实机：点击进二级页 | 通过 |
+| 12 | 外圈补齐最近使用 | `SwitchPreference` | 代码审查 → `onFillOuterWithRecentChange` | 通过 |
+| 13 | 悬停超时 / 消失超时 / 内圈阻尼 / 立体感 | 2 个 `CouiPick` + 2 条 `CouiSlider` | 实机渲染 + 代码审查 | 通过 |
+| 14 | 小窗总闸 | 小窗页首卡 | 实机：与菜单页同一套显隐逻辑 | 通过 |
+| 15 | 同时最多小窗数（跟随系统/N 个） | `CouiPick` | 实机：下拉显示「跟随系统」；改值调 coerce | 通过 |
+| 16 | 叠放错开幅度 | `CouiSlider`（禁用态跟随上限） | 实机：`跟随系统` 时整行置灰、滑条不可拖（`enabled=false`） | 通过 |
+| 17 | 解除应用准入限制 | `SwitchPreference` | 代码审查 | 通过 |
+| 18 | 拖左右边缘变全屏 / 横条沉浸 / 平行小窗 | 3 个 `SwitchPreference` | 实机渲染 + 代码审查 | 通过 |
+| 19 | 通知/控制中心/应用间跳转开小窗 | 3 个 `SwitchPreference` | 代码审查 | 通过 |
+| 20 | 横屏小窗位置 | `CouiPick`（跟随系统/左/右） | 代码审查 | 通过 |
+| 21 | 贴边浮标数量 | `CouiSlider` / `CouiPick` | 代码审查 | 通过 |
+| 22 | 通知总闸 | 通知页首卡 | 实机：关闸 → 只剩总闸 + 「本大类已关闭」说明卡；再开恢复 | 通过 |
+| 23 | 状态栏滚动通知 + 轮数 + 速度 | `SwitchPreference` + 2 个 `CouiPick` | 实机：开关 2→1→2 个 checked 节点；依赖项由灰变可点；`force-stop` 重启后仍为 2 | 通过 |
+| 24 | 屏蔽悬浮通知 | `SwitchPreference` | 代码审查 → `onHeadsUpSilencedChange` | 通过 |
+| 25 | 悬浮横幅屏蔽范围 | `CouiPick`（全部/指定） | 代码审查 | 通过 |
+| 26 | 不弹横幅应用名单 | `CouiArrow` → `HeadsUpApps` | 代码审查 + 名单页实机进入 | 通过 |
+| 27 | 气泡通知 + 名单 + 停留 + 到点行为 + 内容预览 | `SwitchPreference` ×2、`CouiPick` ×3、`CouiArrow` ×1 | 实机渲染 + 代码审查 | 通过 |
+| 28 | 即时建议四项 | 4 个 `SwitchPreference` | 代码审查 | 通过 |
+| 29 | 通知收纳箱入口 | `CouiArrow` → `NotifBox` | 实机：进入二级页 | 通过 |
+| 30 | 收纳箱刷新 / 清空 / 打开应用 | 3 个 `CouiArrow`（清空仍发广播） | 代码审查：`context.sendBroadcast(...)` 保留；`openApp` 结果回写 `status` | 通过 |
+| 31 | 系统总闸 / 系统界面 / 内容拖拽 / 最近任务 / 侧滑返回 | 首页开关 + `CouiPick` + `CouiSlider` | 实机渲染 + 代码审查 | 通过 |
+| 32 | 锁屏滑动手势 / 游戏静默三项 / 聚合支付四项 | 多个 `SwitchPreference` | 代码审查 | 通过 |
+| 33 | 软重启（二次确认） | `CouiArrow` 两次点击 → 5 秒自动取消 | 代码审查：`confirm` 状态机原样（禁 `adb reboot`，走 `setprop ctl.restart zygote`） | 通过 |
+| 34 | 配置导出 / 导入 | `CouiArrow` + SAF `createLauncher` / `openLauncher` | 代码审查：launcher 回调链未改 | 通过 |
+| 35 | 日志中心：大小/导出/刷新/清空/预览 | 操作卡 3 行 + 预览卡 + 状态卡 | 实机渲染（等宽字体）+ 代码审查 | 通过 |
+| 36 | 版本 / 检查更新 | `CouiArrow` → 打开 Release 页 | 代码审查 | 通过 |
+| 37 | 扇形应用（排序 / 移除 / 添加 / 跨圈覆盖） | 长按拖动 + 圆形移除按钮 + `OverlayBottomSheet` + `OverlayDialog` | 实机：进页 → 打开「选择应用」弹层 → 点外部关闭；覆盖确认弹窗；排序/上限/截断代码保持 | 通过 |
+| 38 | 五张名单页（搜索 / 勾选 / 伪包名清洗） | `CouiPage` + 顶栏 `TopAppBarSearchBar` + `BasicComponent` 行 | 实机：搜索胶囊展开/收起（收起清空 query）；代码审查筛选逻辑 | 通过 |
+| 39 | 页面导航与返回 | `NavDisplay` + `rememberNavBackStack`；二级页顶栏返回 + system back | 实机：菜单页 → 扇形应用 → 返回；`onBack = popBackStack` | 通过 |
+| 40 | 底栏分类切换 | `FloatingNavigationBar` 五项，选中态由 `settingsTab` 单一状态驱动 | 实机：五页来回切，内容与选中态一致；二级页返回后仍停在原分类 | 通过 |
+
+未通过项：**无**。未实测项（仅代码审查）：滑块 commit 的远端回写、软重启确认、导入导出 SAF 回调 —— 回调链均为原函数直连，未新建中间层。
+
+---
+
+## 9. 构建与静态检查结果
+
+| 检查 | 命令 | 结果 |
+| --- | --- | --- |
+| Kotlin 编译 | `.\gradlew.bat :app:compileDebugKotlin` | BUILD SUCCESSFUL |
+| 打包 | `.\gradlew.bat :app:assembleDebug` | BUILD SUCCESSFUL，产物 `app/build/outputs/apk/debug/FlymeFreeform-0.3.2-Debug.apk` |
+| 单测 | `.\gradlew.bat :app:testDebugUnitTest` | **286 tests / 0 failures** |
+| ktlint（本轮 22 个改动文件） | `java -jar ktlint.jar <files>` | **exit 0**（`max-line-length`、`range-spacing`、`function-naming` 全部清干净；`.editorconfig` 定义 LF / 4 空格 / 120 列 / `@Composable` 免命名规则） |
+| Kotlin 文件行数门禁 | `pwsh -NoProfile -File tools\check-kotlin-file-size.ps1` | exit 0；`SettingsCards.kt`(878)、`ControlScreen.kt`(~771)、`PinnedAppsScreen.kt`(646) 属 Warn 区间（700–1500），未超 Fail 阈值 |
+| 硬编码文案扫描 | 正则扫 `ui/**.kt` 的中日韩字面量（排除注释） | **0 处** |
+| 双语对齐 | 脚本比对 name 集合 + `%n$s` 占位符 | 双方 397 条，name 全等，占位符 0 差异 |
+
+真机：`378f0d32`（ColorOS 17，1240×2772）。验证手法：`adb exec-out screencap` + 缩放截图、`uiautomator dump` 统计 `checked="true"` 节点、`cmd uimode night yes/no` 切深浅色、`cmd locale set-app-locales` 切语言。
+
+---
+
+## 10. UI 调节参数验证结果（逐条）
+
+| 参数 | 改动前行为 | 改动后行为 | 验证通过 |
+| --- | --- | --- | --- |
+| 四大类总闸（+ 模块总闸） | 控制旧 `LazyColumn` 里子卡的 `if (categoryOn)` | `CouiPage` 内同一 `categoryOn` 决定 `item{}` 是否出现；关闸显示 `CouiNoteCard` | ✅ 通知总闸关/开实测：子卡整组消失 → 只剩总闸与说明卡；再点恢复 |
+| 系统深 / 浅色 | `isSystemInDarkTheme()` 驱动旧主题 | `ThemeController(ColorSchemeMode.MonetSystem)` 交给 `COUITheme`；`colorScheme.isDark` 与模糊/顶栏光预设随系统变 | ✅ `cmd uimode night no` + 重启：整页转浅色（淡紫卡片、深色文字、系统蓝滑条/开关）；`night yes` 恢复深色（用户原状） |
+| Monet 主题色 | 手工色板 | 全部 `COUITheme.colorScheme.*`，随壁纸取色 | ✅ 深浅两组截图颜色均来自系统；UI 代码 hex 仅剩内容型色值（见下） |
+| 语言 | 单份中文 | `values`=英文默认、`values-zh`=中文 | ✅ `cmd locale set-app-locales --locales en-US` → 全页英文（顶栏 Settings、底栏 Menu/Windows/Notify/System/General、分组标题全英）；`--locales ""` 恢复中文 |
+
+**色值例外（属「内容」而非「样式」，本轮保留并在代码注里标明）**：
+- `SettingsPickers.kt` 的 `HUE_GRADIENT_COLORS`（色相条本身：红黄绿青蓝品红）；
+- `SettingsPickers.kt:188` / `RadialSettingsCard.kt:306` 的 `0xFF0A84FF / 0xFF6FD0FF`（「跟随系统」色块，模拟系统强调蓝的渐变内容）；
+- `RingColorSwatch` 里 `Color(argb)`（用户选中颜色的 ARGB）；
+- `ui/theme/CornerOverlayTheme.kt`（SystemUI 内面板主题，未纳入本轮）。
+
+---
+
+## 11. 文件变更
+
+**新增**
+- `ui/coui/CouiBlur.kt`、`ui/coui/CouiPage.kt`（scaffold 原样落地）
+- `ui/nav/AppRoute.kt`（9 个 `@Serializable` 路由）
+- `app/src/main/res/values-zh/strings.xml`
+- `.editorconfig`
+
+**删除**
+- `ui/coui/CouiOverlay.kt`、`ui/coui/CouiGlass.kt`、`ui/coui/CouiHelp.kt`、`ui/coui/CouiDialogCard.kt`
+- `ui/nav/PageStackHost.kt`
+- `ui/component/TopBarBackdrop.kt`
+- `ui/theme/FlymeFreeformTheme.kt`
+
+**重写/改造**
+- `MainActivity.kt`（单层 `COUITheme`）、`ui/FlymeFreeformNavHost.kt`（coui-nav）、`ui/ControlScreen.kt`（外壳 + 五域）、`ui/PinnedAppsScreen.kt`、`ui/AppPickerScreen.kt`、`ui/LogCenterScreen.kt`、`ui/NotifBoxScreen.kt`、`ui/coui/CouiRows.kt`、`ui/coui/CouiPageParts.kt`
+- 卡片层只换壳不改逻辑：`SettingsCards.kt`、`RadialSettingsCard.kt`、`SettingsPickers.kt`、`SystemCards.kt`、`ZoomTab.kt`、`ZoomLimitCard.kt`、`ContactBarCard.kt`、`BackupCard.kt`、`LogCenterCard.kt`、`UpdateCard.kt`、`NotifyTab.kt`
+- `gradle/libs.versions.toml`（coui-blur / coui-nav / coui-squircle = 2.1.0）、`app/build.gradle.kts`（jvmTarget 21、依赖）
+
+**未动（护栏）**：`config/ModuleSettingsSnapshot.kt`、`framework/*`、`data/*`、`hook/*`、`platform/*`、`window/*`、签名与 `release` 配置、`AndroidManifest.xml` 的权限/组件声明。
+
+---
+
+## 12. 提交记录（每页/每阶段一个 commit，可单独回滚）
+
+```
+d00bf03 feat(i18n): 文案拆分——values 默认英文、values-zh 中文，占位符与条数逐条对齐
+d1eb22c style(ui): ktlint 全量格式化、取色盘与色块描边改 colorScheme、弹层搜索框补水平边距
+fa4352c feat(ui): 扇形页拆成触发热区/面板缩放/扇形与选中圈/扇形应用四张卡，取色盘改 CouiSection
+be9fcc6 feat(ui): 每张设置卡补 PreferenceCategory 分组标题
+9297a7b feat(ui): 日志中心与通知收纳箱二级页换 CouiPage
+9c3acfb feat(ui): 名单类二级页换 CouiPage + 顶栏搜索胶囊
+9ce2dee feat(ui): 骨架换 COUI 2.1 与 coui-nav/blur/squircle，扇形应用页整页重写
+```
+
+---
+
+## 13. 遗留风险
+
+1. **`window/*` 仍是 Miuix**：设置页与 SystemUI 内浮层现在两套观感。真正出问题的是「面板观感不一致」，功能无影响；若后续要统一，需单独立项并先拆超长文件。
+2. **COUI 的触摸聚光**（`FloatingNavigationBar` 的 spotlight）在「进程刚启动就被 `adb input tap` 注入坐标」时可能残留一团蓝色光斑，正常手动点击会自行淡出；属库行为，未改库。
+3. **英文长文案换行**：部分副标题在英文下占 2–3 行（如「Framework service」「Current implementation」），布局自适应未溢出，但视觉密度高于中文。
+4. **`SettingsCards.kt` 878 行**、`ControlScreen.kt` 771 行进入 Warn 区间（未超 Fail 1500），后续加功能前应先拆卡。
+5. **模糊降级点**：`isRuntimeShaderSupported()` 为 false（Android 13 以下或 Skia 后端不支持）时无顶栏光/弹层玻璃，退回实色；本项目 minSdk 35，实测设备均支持，未在低端机验证。
+6. **未覆盖 target**：无 iOS / Desktop / Web target，无法给出对应编译结论。
+7. `onPreviewChange = {}`（`SystemCards.kt` 侧滑距离滑条）是「无实时预览」的显式空回调，`onCommit` 正常落盘，非未接线。
+
+---
+
+## 14. 回滚命令
+
+```powershell
+cd D:\LIHH\VibeCoding\FlymeFreeform
+
+# 只看差异
+git log --oneline ece3ba8..coui-rewrite
+git diff --stat ece3ba8..coui-rewrite
+
+# 回滚全部（保留分支历史，不改 origin）
+git switch main
+git branch -m coui-rewrite coui-rewrite-archive   # 或直接删除分支
+git switch -c coui-rewrite ece3ba8                # 回到重写前基线
+
+# 只回滚某一页（示例：扇形应用页）
+git revert 9ce2dee --no-commit
+
+# 已在 fork 上推送过时，用普通 revert（禁止 force push）
+git revert d00bf03 d1eb22c fa4352c be9fcc6 9297a7b 9c3acfb 9ce2dee
+```
+
+装机回退：`adb install -r app\build\outputs\apk\debug\FlymeFreeform-0.3.2-Debug.apk`（基线构建需先 `git switch` 回 `ece3ba8` 重新 `assembleDebug`）。
