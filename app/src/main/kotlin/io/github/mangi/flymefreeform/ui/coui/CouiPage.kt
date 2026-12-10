@@ -224,6 +224,7 @@ internal fun CouiPage(
     wide: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     topBarBottomContent: @Composable () -> Unit = {},
+    topBarSearchState: TopAppBarSearchState? = null,
     snackbarHostState: SnackbarHostState? = null,
     listState: LazyListState = rememberLazyListState(),
     overlays: @Composable () -> Unit = {},
@@ -238,6 +239,7 @@ internal fun CouiPage(
         wide = wide,
         actions = actions,
         topBarBottomContent = topBarBottomContent,
+        topBarSearchState = topBarSearchState,
         snackbarHostState = snackbarHostState,
     ) { scope ->
         Box(Modifier.fillMaxSize()) {
