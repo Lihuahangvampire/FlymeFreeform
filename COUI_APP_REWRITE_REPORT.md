@@ -507,7 +507,7 @@ git revert 6baf744
 用户若想临时回到旧外观：设置页把「样式」选成「自定义」并清掉素材，即白圆 + 四宫格（与改动前一致）。
 
 
-## 18. C17 浮层整窗不可见排查（未结案）
+## 18. C17 浮层整窗不可见排查（已结案：截屏通道漏抓 + 探针残留）
 
 现象：角区手势能正常触发（`GESTURE_ACTIVATE`、松手能拉起小窗），浮层窗口也 `addView` 成功，但屏幕上什么都看不到。
 
@@ -530,5 +530,60 @@ git revert 6baf744
 
 扫尾时已清理全部调试残留（`probeFrameCount`、`FFPROBE` 日志、洋红方块、`DRAW_FAIL` try/catch、窗口绿色底色、根目录 `_probe_stash/`）。
 
-下一步要确认的只有一件事：人眼在真机上能不能看到扇形（若能看到，说明只是截屏通道漏掉了 system_server 窗口；若看不到，需要在用户侧把模块重新开关一次或整机重启后复测）。
+**结案（用户实机反馈 + 本轮复现）**：用户在 C17 上肉眼能看到扇形，同时看到左上角残留一块洋红方块。说明两件事：
+
+1. 扇形本身没问题，「整窗不可见」只是 **screencap 通道拍不到 system_server 进程的窗口**（该次截图恰好也赶在探针 dex 尚未被替换的窗口期）。父层 `nothing to draw` 是 SurfaceFlinger 对 system_server 应用的合成结果，不影响实际显示。
+2. 洋红方块是**探针残留仍在跑**：此前只 `install -r` 没重启 zygote，`system_server` 用的还是含洋红探针的旧 dex。
+
+本轮已重装 APK 并 `su -c "setprop ctl.restart zygote"`，之后 `v1..v3` 截图里**扇形与洋红方块同时可见 / 洋红已消失**（`v3.png` 见 §19），确认探针随 zygote 重启被彻底换掉。此后 `window/*` 任何改动都必须跟一次 zygote 重启，只 `install -r` 不会生效。
+
+
+## 19. 悬停超时语义调整：「0 = 立即悬停」+ 0.1 秒档位（5ef4d14）
+
+### 19.1 改了什么
+
+| 项 | 改动前 | 改动后 |
+| --- | --- | --- |
+| `0` 档语义 | 「禁用」（永不进入悬停） | **立即悬停**（呼出即进入） |
+| 档位步进 | `HOVER_TIMEOUT_STEP_MS = 250` | `100`（0 / 0.1 / 0.2 … 2.0，19 档） |
+| 最小非零值 | 250ms | `MIN_HOVER_TIMEOUT_MS = 100` |
+| `coerceHoverTimeoutMs` | `<250` 一律兜到 250（于是 0 被吃成 250 → 语义直接坏掉） | `<=0` 保留 0；其余按 100 取整并 `coerceIn(100, 2000)` |
+| 滑条档数 | `steps = 2000/250 - 1 = 7` | `steps = 2000/100 - 1 = 19` |
+| 文案 | `hover_timeout_disabled` = 「禁用」 | `hover_timeout_immediate` = 「立即悬停」/「Instant」 |
+| 数值格式 | 整数秒（`%1$s 秒`） | 十分位（0.1 / 1.5 / 2），整秒时仍显示 `1`、`2` |
+| 浮层调度 | `if (hoverTimeoutMs > 0) postDelayed(...)`，0 时压根不排 | `begin()` / `updateGesture()` 两处**无条件** `postDelayed(hoverTimeout, hoverTimeoutMs.toLong())`，0 即立刻执行 |
+
+涉及文件：`config/ModulePreferences.kt`、`ui/SettingsCards.kt`、`window/CornerRadialOverlayView.kt`、`res/values/strings.xml`、`res/values-zh/strings.xml`。
+
+### 19.2 为什么必须同时改 coerce
+
+旧实现里 `coerceHoverTimeoutMs(0)` 会把 0 兜成最小值 250，所以哪怕文案与滑条放开 0，浮层收到的仍是 250ms。这次把 `value <= 0` 单独走 0，其余按 100 取整，滑条与浮层读的是同一个函数，不会再出现「界面显示立即、实际 250ms」。
+
+### 19.3 真机验证（C17 `6fb60354`）
+
+| 验证项 | 做法 | 结果 |
+| --- | --- | --- |
+| 0 档文案 | 滑条点最左端 | 数值列显示「立即悬停」，滑条贴左端 → **通过**（`h17.png`） |
+| 0.1 秒档位真实存在 | 点到轨道 75% | 显示「1.5 秒」；250ms 步进无法产生 1.5 → **通过**（`w3.png`） |
+| 0.2 秒档位 | 点到轨道 10% | 显示「0.2 秒」→ **通过**（`d4.png`，已恢复成改动前的用户值） |
+| 摘要文案 | 点「悬停超时」的 `?` | 「呼出后超过此时长未选择，外圈静止、内圈变为可滚动；0 为立即悬停」→ **通过**（`h7.png`） |
+| 浮层侧 0 档行为 | 0 档下角区呼出，1.5s / 2.6s / 3.8s 连拍三帧 | 三帧**字节级完全相同**（`C59FA653B50A` 三次一致），即呼出后画面立刻静止在悬停态（无跟随、无转动），与「立即悬停」一致 → **通过**（`v1..v3.png`） |
+| 扇形本体是否可见 | 同上 | 扇形**出现在截屏里**（`v3.png` / `v3_crop.png`），含自定义素材槽（😍 素材按 104% / 46% 圆角绘制）→ **通过** |
+| 编译 / 单测 / 行数门禁 | `assembleDebug`、`testDebugUnitTest`、`tools/check-kotlin-file-size.ps1` | 全部通过（286 单测；`SIZE_EXIT=0`） |
+| ktlint | 三个改动文件单独跑 | `SettingsCards.kt` 0、`CornerRadialOverlayView.kt` 0、`ModulePreferences.kt` 11（均为既有违规，本轮新增行 0） |
+
+补充说明两点，避免下轮误判：
+
+1. **0 档会让扇形一出现就进入悬停态**，此时默认的「悬停消失超时」仍是 5 秒（该滑条 0 = 不自动消失）。调试时建议把「悬停消失超时」也调到 0，否则扇形 5 秒后自己关。
+2. **真机滑条的可点区域比画出来的轨道低约 60–65px**（1440×3168 / 640dpi 下）。脚本按视觉位置点会「点不动」，这轮排查花了不少时间。后续自动化请按 `轨道中心 y + 65` 去点，别按截图读到的 y。
+
+### 19.4 回滚
+
+```powershell
+git revert 5ef4d14
+# 或只回退工作区：
+git checkout 609c238 -- app/src/main/kotlin/io/github/mangi/flymefreeform/config/ModulePreferences.kt app/src/main/kotlin/io/github/mangi/flymefreeform/ui/SettingsCards.kt app/src/main/kotlin/io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt app/src/main/res/values/strings.xml app/src/main/res/values-zh/strings.xml
+```
+
+回退后 0 档回到「禁用」，滑条回到 250ms 步进。回退 `window/CornerRadialOverlayView.kt` 需要重启 zygote 才生效。
 
