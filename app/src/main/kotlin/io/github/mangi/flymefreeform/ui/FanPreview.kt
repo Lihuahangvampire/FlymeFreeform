@@ -385,7 +385,7 @@ internal fun FanSimulatorGroup(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (!catalog.recentsAvailable) {
+                if (!catalog.recentsAvailable && !catalog.fromDevice) {
                     Text(
                         text = stringResource(R.string.module_io_fan_sim_hint_recents_missing),
                         style = COUITheme.textStyles.bodyS,

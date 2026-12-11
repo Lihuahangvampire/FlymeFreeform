@@ -20,6 +20,14 @@ import android.provider.Settings
 internal object SharedSettings {
     const val KEY_TOOL_CATALOG = "flymefreeform_tool_catalog_v1"
     const val KEY_RECENT_FREEFORM = "flymefreeform_recent_freeform_v1"
+
+    /**
+     * 扇形菜单**实际渲染**的应用清单（外圈数 + 每行 `组件\t名称`），
+     * system_server 每次目录刷新后写入，模块 App 的模拟器预览直接读它 ——
+     * 预览与真机共用同一份清单，不再各自算。
+     */
+    const val KEY_RADIAL_CATALOG = "flymefreeform_radial_catalog_v1"
+
     /** @author bomo 「更多」面板拖拽几何（宽度/高度百分比 + 水平/垂直偏移 dp），system_server 写入、模块 App 实时读取。 */
     const val KEY_MORE_PANEL_GEOMETRY = "flymefreeform_more_panel_geometry_v1"
 
@@ -35,7 +43,10 @@ internal object SharedSettings {
         }.getOrDefault(emptyList())
 
     /** @author bomo 写入通知收纳箱（SystemUI 进程收、清空时也由这一侧执行）。 */
-    fun writeNotificationBox(context: Context, entries: List<NotifBoxEntry>) {
+    fun writeNotificationBox(
+        context: Context,
+        entries: List<NotifBoxEntry>,
+    ) {
         runCatching {
             Settings.Global.putString(
                 context.contentResolver,
@@ -52,9 +63,28 @@ internal object SharedSettings {
         }.getOrNull()
 
     /** 写入侧边栏工具目录（仅 system_server 调用）。 */
-    fun writeToolCatalog(context: Context, value: String) {
+    fun writeToolCatalog(
+        context: Context,
+        value: String,
+    ) {
         runCatching {
             Settings.Global.putString(context.contentResolver, KEY_TOOL_CATALOG, value)
+        }
+    }
+
+    /** 读取扇形菜单真实清单（system_server 写入）；未写入时返回 null。 */
+    fun readRadialCatalog(context: Context): String? =
+        runCatching {
+            Settings.Global.getString(context.contentResolver, KEY_RADIAL_CATALOG)
+        }.getOrNull()
+
+    /** 写入扇形菜单真实清单（仅 system_server 调用）。 */
+    fun writeRadialCatalog(
+        context: Context,
+        value: String,
+    ) {
+        runCatching {
+            Settings.Global.putString(context.contentResolver, KEY_RADIAL_CATALOG, value)
         }
     }
 
@@ -70,7 +100,10 @@ internal object SharedSettings {
     }
 
     /** 写入最近小窗应用（仅 system_server 调用）。 */
-    fun writeRecentFreeform(context: Context, components: List<ComponentName>) {
+    fun writeRecentFreeform(
+        context: Context,
+        components: List<ComponentName>,
+    ) {
         val value = components.joinToString("\n", transform = ComponentName::flattenToString)
         runCatching {
             Settings.Global.putString(context.contentResolver, KEY_RECENT_FREEFORM, value)

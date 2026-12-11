@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
@@ -113,6 +117,8 @@ internal data class SimCatalog(
     val outer: List<SimApp>,
     val inner: List<SimApp>,
     val recentsAvailable: Boolean,
+    /** 清单来自 system_server 实时下发的真机副本（预览与浮层完全同一份）。 */
+    val fromDevice: Boolean = false,
 ) {
     val total: Int get() = outer.size + inner.size
 
@@ -129,21 +135,18 @@ internal object SimCatalogLoader {
         context: Context,
         settings: ModuleSettingsSnapshot,
     ): SimCatalog {
+        realCatalog(context)?.let { real -> return real }
         val packageManager = context.packageManager
-        val all = launchableComponents(context, packageManager)
         val recent = recentComponents(context)
-        val recentsAvailable = recent.isNotEmpty()
+        val all = if (settings.pinsSaved) emptyList() else launchableComponents(context, packageManager)
+        // 预览只吃设置里的参数：外圈 = 固定项，内圈 = 内圈固定项，
+        // 不掺「最近使用 / 全量」补齐 —— 补齐是 system_server 用自己那份最近任务做的，
+        // App 进程拿不到同一份数据，掺进来只会让预览和设置页、和真机都对不上。
         val selection =
             if (settings.pinsSaved) {
-                AppSelectionPolicy.pinnedRadialItems(
-                    outerPins = settings.pinnedComponents,
-                    innerPins = settings.innerPinnedComponents,
-                    recent = recent,
-                    all = all,
-                    identity = { it },
-                    outerLimit = ModulePreferences.OUTER_PINNED_APPS,
-                    fillOuterWithRecent = settings.fillOuterWithRecent,
-                )
+                val outer = settings.pinnedComponents.distinct().take(ModulePreferences.OUTER_PINNED_APPS)
+                val inner = settings.innerPinnedComponents.distinct()
+                (outer + inner).distinct() to outer.size
             } else {
                 // 未保存固定项时真机按「最近 + 全量」铺满整圈，内圈为空。
                 val items =
@@ -160,13 +163,40 @@ internal object SimCatalogLoader {
         val (items, outerCount) = selection
         val outer = items.take(outerCount).mapNotNull { app(context, packageManager, it) }
         val inner = items.drop(outerCount).mapNotNull { app(context, packageManager, it) }
-        return SimCatalog(outer = outer, inner = inner, recentsAvailable = recentsAvailable)
+        return SimCatalog(outer = outer, inner = inner, recentsAvailable = false)
+    }
+
+    /**
+     * 真机清单：system_server 每次目录刷新都会把**浮层实际渲染的那份**
+     * （外圈数 + 组件/名称）写进 `Settings.Global`，预览直接照它铺，不再自己按设置重建。
+     * 首行是外圈数，之后每行 `flatten 组件 \t 名称`；读不到才回落到本地按设置算。
+     */
+    private fun realCatalog(context: Context): SimCatalog? {
+        val raw = SharedSettings.readRadialCatalog(context)?.takeIf { it.isNotBlank() } ?: return null
+        val lines = raw.lines().filter { it.isNotBlank() }
+        val outerCount = lines.firstOrNull()?.trim()?.toIntOrNull() ?: return null
+        val packageManager = context.packageManager
+        val entries =
+            lines.drop(1).mapNotNull { line ->
+                val parts = line.split('\t')
+                val component = ComponentName.unflattenFromString(parts[0]) ?: return@mapNotNull null
+                app(context, packageManager, component, parts.getOrNull(1))
+            }
+        if (entries.isEmpty()) return null
+        val outer = entries.take(outerCount.coerceIn(0, entries.size))
+        return SimCatalog(
+            outer = outer,
+            inner = entries.drop(outer.size),
+            recentsAvailable = false,
+            fromDevice = true,
+        )
     }
 
     private fun app(
         context: Context,
         packageManager: PackageManager,
         component: ComponentName,
+        labelOverride: String? = null,
     ): SimApp? {
         val icon: Drawable? =
             runCatching {
@@ -174,17 +204,32 @@ internal object SimCatalogLoader {
             }.getOrElse {
                 runCatching { packageManager.getApplicationIcon(component.packageName) }.getOrNull()
             }
+        // 工具条目（截屏之类）在 App 进程查不到图标，用中性占位圆，保证预览与真机条目数量一致。
         val bitmap =
             runCatching { icon?.toBitmap(ICON_BITMAP_SIDE, ICON_BITMAP_SIDE) }.getOrNull()
-                ?: return null
+                ?: placeholderIcon()
         val label =
-            runCatching {
-                packageManager
-                    .getActivityInfo(component, 0)
-                    .loadLabel(packageManager)
-                    .toString()
-            }.getOrElse { component.packageName }
+            labelOverride
+                ?.takeIf { it.isNotBlank() }
+                ?: runCatching {
+                    packageManager
+                        .getActivityInfo(component, 0)
+                        .loadLabel(packageManager)
+                        .toString()
+                }.getOrElse { component.packageName }
         return SimApp(component = component, label = label, icon = bitmap.asImageBitmap())
+    }
+
+    private fun placeholderIcon(): Bitmap {
+        val side = ICON_BITMAP_SIDE
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawCircle(
+            side / 2f,
+            side / 2f,
+            side / 2f,
+            Paint().apply { color = Color.argb(255, 232, 232, 232) },
+        )
+        return bitmap
     }
 
     /** 桌面可见的应用（与 launcher 用同一个查询，结果最接近真机）。 */

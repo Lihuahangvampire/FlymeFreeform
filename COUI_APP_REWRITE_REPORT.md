@@ -1092,3 +1092,49 @@ git revert 190efaa   # 回到 §24 的 sticky 钉顶 + 整屏比例画布
 验证截图：`allfix.png` —— 悬停展开态下，末端「全部」槽完整显示为白盘 + 暖色渐变环 + 三个渐变小点。
 调试用的 `Log.d`、临时的 `plateColor = Color.Red`、调试用的 `drawCircle` 均已删除，`MoreSlotRender.kt` 与
 `FanPreview.kt` 只留下修复本身；ktlint 通过，行数门禁 exit 0。
+
+## 25.9 预览改用真机清单（预览与浮层共用一份目录）
+
+### 问题
+预览里的应用与真机浮层对不上：真机是「123 云盘 / 相册 / 相机 / SukiSU / LSPosed / Telegram …」，
+预览却是「消息 / 联系人 / 电话 / 浏览器 …」，内圈条目也对不上。
+
+### 根因
+两边的清单**不是同一份数据**，而是各算各的：
+
+- 真机浮层由 system_server 侧的 `ColorOsAppCatalog` 算：固定项 + **framework 自己那份最近任务**补齐；
+- 设置页预览由 App 进程的 `SimCatalogLoader` 算：同样读设置里的固定项，但「最近使用」在 App 进程
+  永远拿不到（`ActivityManager.getRecentTasks` 无 `GET_TASKS` 权限，必抛 `SecurityException`），
+  只能回落到「全量按名称排序」。所以外圈补齐进来的是完全不同的应用，内圈位置也跟着对不上。
+
+核对过的证据：`Settings.Global` 里的 `flymefreeform_recent_freeform_v1` 是
+`SukiSU / 豆包 / 酷安 / Via / MT管理器`，两边都没用它 —— 差异不在最近任务，而在两侧各自算出的清单。
+
+### 修法
+真机清单**单向下发**，预览只读不算：
+
+1. `platform/coloros/RadialCatalogRelay.kt`（新增）`publishRadialCatalog()`：目录每次刷新后，
+   把浮层**实际渲染的那份**（`outerCount` + 每项 `flatten 组件 \t 名称`）以纯文本写进
+   `Settings.Global` 的 `flymefreeform_radial_catalog_v1`。纯文本无图标，远低于 32KB 上限。
+2. `ColorOsFreeformCoordinator` 在 `catalogSnapshot` 落地后调用它（一行调用，顺手把
+   `shrinkIcons/shrinkToWebp` 拆到 `platform/coloros/ToolIconShrink.kt`，主文件行数反而变少）。
+3. `SimCatalogLoader.load()` 先读这份清单：`realCatalog()` 解析出外圈数 / 每项组件与名称，
+   图标由 App 侧 `PackageManager` 自己取（工具条目取不到图标用中性灰圆占位，保证条目数一致）。
+   读不到才回落到「按设置里的固定项铺」。
+4. `SimCatalog.fromDevice` 标记来源：来自真机清单时不再显示「本进程读不到最近任务」的提示。
+
+### 验证
+- 真机下发内容（`settings get global flymefreeform_radial_catalog_v1`）：外圈 6，
+  共 13 项（SukiSU / LSPosed / Telegram / 相机 / 相册 / 123云盘 + 高德 / 酷安 / Via / MT / 豆包 +
+  两个工具：AI 语音摘记、便签速记）。
+- App 侧日志：`catalog=DEVICE outer=6 total=13`，走的是真机清单分支。
+- 截图：`y3.png` 预览 = 123 / 相册 / 相机 / Telegram / 豆包 / MT / 高德 / LSPosed / 酷安 / SukiSU /
+  纸飞机，内圈 5 槽（共 7 项，旋转翻页），与真机浮层同一份；`y2.png` 为同机位真机浮层。
+
+### 回滚
+```bash
+git revert <this-commit>
+```
+
+注意：framework 侧改动要重启一次 zygote（`su -c 'setprop ctl.restart zygote'`，禁 `adb reboot`）才会装载；
+App 侧改动装包即生效。清单只在浮层真的刷新一次后才会写进 `Settings.Global`，所以装完必须先呼出一次扇形。

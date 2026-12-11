@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
@@ -101,6 +100,8 @@ internal class ColorOsFreeformCoordinator(
                 if (snapshot.matches(lastSettings)) {
                     catalogSnapshot = snapshot
                     overlay?.updateRadialAppearance(snapshot)
+                    // 预览与真机同一份清单：把实际渲染目录下发到 Settings.Global。
+                    publishRadialCatalog(context, snapshot, logger)
                 }
             }
         }
@@ -751,7 +752,7 @@ internal class ColorOsFreeformCoordinator(
                             return
                         }
                         SharedSettings.writeToolCatalog(context, stripIcons(cached))
-                        broadcastToolCatalog(shrinkIcons(cached))
+                        broadcastToolCatalog(shrinkToolCatalogIcons(cached))
                         logger(Log.INFO, "TOOL_CATALOG_SERVED", null)
                     }
                 },
@@ -806,7 +807,7 @@ internal class ColorOsFreeformCoordinator(
     private fun publishToolCatalogToApp(catalog: String) {
         latestToolCatalog = catalog
         SharedSettings.writeToolCatalog(context, stripIcons(catalog))
-        broadcastToolCatalog(shrinkIcons(catalog))
+        broadcastToolCatalog(shrinkToolCatalogIcons(catalog))
         logger(Log.INFO, "TOOL_CATALOG_RELAYED", null)
     }
 
@@ -832,27 +833,6 @@ internal class ColorOsFreeformCoordinator(
             logger(Log.WARN, "TOOL_CATALOG_BROADCAST_FAILED", exception)
         }
     }
-
-    /**
-     * 广播侧的目录副本压缩：图标统一压到 72px WEBP（每枚约 2-3KB，总量 60-110KB），
-     * 广播 Intent 与 App 侧远端配置（SharedPreferences）均可承载。
-     */
-    private fun shrinkIcons(catalog: String): String =
-        ToolCatalogCodec.encode(
-            ToolCatalogCodec.decode(catalog).map { record ->
-                record.copy(iconPng = record.iconPng?.let(::shrinkToWebp))
-            },
-        )
-
-    private fun shrinkToWebp(bytes: ByteArray): ByteArray? =
-        runCatching {
-            val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-            val scaled = Bitmap.createScaledBitmap(source, TOOL_ICON_PX, TOOL_ICON_PX, true)
-            java.io.ByteArrayOutputStream().use { stream ->
-                scaled.compress(Bitmap.CompressFormat.WEBP, 85, stream)
-                stream.toByteArray()
-            }
-        }.getOrNull()
 
     /**
      * 记录「小窗打开」：内存列表即时更新，Settings.Global 供侧边栏面板实时读取
