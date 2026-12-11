@@ -746,3 +746,106 @@ git checkout a265da7^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/ui/Co
 ```
 
 回退 `window/*` 相关（`MoreSlotRender.kt`）后需 `su -c "setprop ctl.restart zygote"`（约 45–60s）才生效；只回退 App 侧 UI 装完即可。
+
+## 22. 扇形菜单模拟器（可交互预览，2026-12-11 夜间）
+
+用户口径在这次连续改了四轮：静态示意图 → 一比一复刻 → 「整个扇形菜单的参数预览」→ **「一个扇形菜单的模拟器，模拟的就是我操作这部手机的效果，包括触发热区、动效、交互」**。第 21 节的静态预览保留为「关掉固定预览时的卡内形态」不再是最终形态，本节是最终落地的形态。
+
+### 22.1 设计（为什么不是「再画一张图」）
+
+完全复用真机的几何与动效代码，不自己算第二套参数：
+
+| 真机来源 | 模拟器用法 |
+| --- | --- |
+| `RadialEntryMotion.sample(progress)` | 展开（380ms，含回弹）/ 收起（160ms）的 `contentAlpha`、`radialProgress`、`horizontalOvershoot`、`rotationDegrees`、`iconScale` 全部取自同一函数 |
+| `RadialIconGeometry.fit(width, height, density, safeInsets, itemCount, innerCount, radiusScale)` + `RadialGeometry.layout/layoutInner` | 用 `screenPixels(context)`（1440×3168、density 4）算出**真机屏幕像素**下的槽位中心，再按 `canvasWidth / screen.width` 等比缩印到画布 |
+| `RadialVisualMetrics` | `selectionRingMaxWidth = iconDiameter * 0.0684f`，选中圈半径 = `diameter/2 + stroke/2` |
+| `RadialEntryMotion.SELECTION_RING_ALPHA(64/255)` | 选中圈透明度 |
+| 浮层 `resolveSelectionRingColor` 同源 | 取 `system_accent1_500`，兜底 `#3B82F6` |
+| `drawMoreSlot(MoreSlotVisuals(...))` | 末端「全部」槽与真机同一绘制函数（四档样式 + 自定义素材全走它） |
+
+因此「调参数 → 预览变」不是靠预览自己再理解一遍参数，而是参数进了同一批绘制/几何函数。
+
+### 22.2 状态机与手势
+
+`SimPhase { Closed, Arming, Open, Hover, Closing }`：
+
+1. 在热区（`cornerTriggerRangeDp` 换算后半径）内按下 → `Arming`，扇形不展开（与真机一致，先按住）；手指离角点 ≥ `0.9 × 热区半径` → `Open`（展开动效）；
+2. 悬停计时 `hoverTimeoutMs`（0 = 立即悬停）到 → `Hover`：`spinArmed` 置真，进入瞬间不计转动（否则内圈会瞬间飞走）；
+3. `Open / Hover` 下每帧 `hovered = geometry.hitSlot(pos)`：最近槽位、阈值 `iconDiameter × scale × 0.85`，命中即画选中圈 + 图标放大；
+4. `Hover` 下左右拖动 → `innerRotation += dx * 0.55f`，记录 `spin` 速度；松手后按 `innerSpinDampingPercent` 做手动衰减（每 16ms `delay`，`|v| ≤ 6` 停），**不用** `Animatable`/`exponentialDecay`——`awaitEachGesture` 的受限协程里 `snapTo` 不可调用，`androidx.compose.animation.core.Velocity` 也不存在；
+5. 松手：命中槽位 → 「已启动 <应用名>」+ 触感 + `Closing`；空白且位移 `< 0.25 × 热区半径` → `Closing`；`Arming` 松手 → `Closing`；`hoverDismissTimeoutMs > 0` 时悬停超时也会自己收起；
+6. 热区外、且扇形没开 → 走滚动分支：`down.consume()` 后循环 `onScrollBy(last.y - pos.y)` 交回列表 `listState.scrollBy`。
+
+> 关键踩坑：父级 `detectVerticalDragGestures` 不理会子节点消费，会把模拟器手势抢走（表现为「扇子打不开、列表乱滚」）。现在父级不挂拖动，滚动由模拟器内部判定后**主动转发**给 `LazyListState`。
+
+### 22.3 布局
+
+- 预览仍钉在页面顶部：`Column { 预览; LazyColumn(weight 1f) }`，`stickyHeader` 会压顶栏标题所以不用；
+- 「固定预览」开关按用户口径并进「呼出菜单」卡：`RadialGateCard`（新文件 `ui/RadialGateCard.kt`）= 总闸 + 固定预览两行，`CouiCardGroup` 自带 `PaddingValues`，不手画分隔线；
+- 画布 `300dp × 236dp`（`compact = true`），`Modifier.clipToBounds()`，否则旋转的内圈图标会画到画布外压住下方文案（实测过）；
+- 画布底色 `COUITheme.colorScheme.background.invertedForPreview()`（`alpha 0.55`）——深色主题下是反相灰底，浅色主题下是深灰底，两侧都能看清白色图标；
+- 画布下方一条 `textStyles.bodyS` / `labelSecondary` 提示，按 `phase` 切：idle（左/右）/ arming / select / hover / launch / dismiss。
+
+### 22.4 页面用到的 COUI 组件
+
+| 位置 | 组件 |
+| --- | --- |
+| 整页 | `CouiPageScaffold`（Large 顶栏）+ `CouiSettingsBottomBar` + `couiPageScroll` + `rememberCOUIFlingBehavior` |
+| 呼出菜单卡 | `PreferenceCategory` + `CardListGroup`（经 `CouiCardGroup`）+ `SwitchPreference` ×2，行尾 `CouiHelpMark` |
+| 左右侧 | `TabRowWithContour`（上一轮引入，本轮沿用） |
+| 配色/字号 | 仅 `COUITheme.colorScheme.*`、`COUITheme.textStyles.*`，UI 内无 hex（画布内绘制用的兜底色在 `invertedForPreview` / `resolveRingColor` 两个 helper 里，不在 Composable 里散落） |
+
+### 22.5 新增/删除
+
+- 新增：`ui/RadialGateCard.kt`（呼出菜单总闸卡，把 ControlScreen 里两行开关搬出去，顺便把该文件从 857 行压回 833 行）；
+- 重写：`ui/FanPreview.kt`（静态 `FanPreviewGroup` → 可交互 `FanSimulatorGroup`）；
+- 改动：`ui/ControlScreen.kt`（调用改名、删父级拖动转发与 3 个无用 import）、`ui/MoreButtonEditor.kt`（删 pin 行与预览）、`ui/RadialSettingsCard.kt`（删 2 个透传形参）、`values/strings.xml` / `values-zh/strings.xml` 各 +8 条 `module_io_fan_sim_*`。
+
+### 22.6 功能对照表（本次范围）
+
+| 原功能点 | 新交互 | 验证方式 | 结果 |
+| --- | --- | --- | --- |
+| 静态预览（左/右） | 可交互模拟器，左右侧用 TabRow 切 | 真机点击 | 通过（`ab2`、`sim12`、`sim13`） |
+| 预览钉顶 | 同上，列表在其下滚动 | 真机滚动 | 通过 |
+| 固定预览开关 | 移到「呼出菜单」卡第二行，`more_preview_pinned_v1` | 真机点开关 + 杀进程重启 | 通过（开关状态保持） |
+| 热区（`cornerTriggerRangeDp`） | 画布内画 90° 虚线扇区（左 270°/右 180°），半径与真机热区同比 | 真机按住角落 | 通过（`sim1` 虚线 + 展开） |
+| 呼出/收起动效 | `RadialEntryMotion.sample()` 直采 | 真机录制帧序列 | 通过 |
+| 悬停态（`hoverTimeoutMs`，0=立即） | 进入悬停文字 + 图标可选 | 真机 | 通过（`sim1` 提示「已进入悬停」） |
+| 内圈转动 + 惯性（`innerSpinDampingPercent`） | 左右拖动转内圈，松手衰减 | 真机拖动 | 通过（`sim2`、`sim5`） |
+| 条目命中 + 启动 | 选中圈 + 图标放大 + 松手显示「已启动 高德地图」 | 真机点图标 | 通过（`sim10`、`sim11`、`sim34`） |
+| 空白处收起 / 悬停超时收起 | `hoverDismissTimeoutMs` 或空白松手 | 真机 | 通过（`sim6`、`sim13`） |
+| 半径 / 选中圈厚度 / 颜色 / 面板缩放 | 全部进几何与绘制 | 真机改滑条看预览 | 通过（数值口径一致，见 21.6 同源核对） |
+| 四档「全部」样式 + 自定义素材 | `drawMoreSlot` 同一函数 | 真机切换四档 | 通过（`sim1` 深色盘三点、`sim33` 浅色白盘） |
+| 深浅色 / Monet | 改 `settings.colorMode` / 主题色后 `ThemeController` 重建，画布底色与 COUI 配色跟着变 | 真机切浅色 + 绿色主题，再切回深色 + 蓝色并杀进程 | 通过（`sim28`、`sim32`、`sim33`、`sim35`） |
+| 语言（中/英） | `values` / `values-zh` 各一套 `module_io_fan_sim_*` | 代码审查（未切英文实机跑） | 部分通过（仅静态核对） |
+
+### 22.7 UI 调节参数验证（本轮新涉及的项）
+
+| 参数 | 数据源 | 改动前 | 改动后 | 结果 |
+| --- | --- | --- | --- | --- |
+| `colorMode`（深色/浅色/跟随） | `ModulePreferences` → `ModuleSettingsSnapshot.colorMode` → `ThemeController` | 深色 | 浅色：整页 + 模拟器同步变浅，画布反相为深灰；重启后保持 | 通过 |
+| 主题色（Monet） | 同上 | 蓝色 | 绿色：开关、导航高亮全绿，模拟器无破图；重启后保持 | 通过 |
+| `morePreviewPinned` | `more_preview_pinned_v1` | 开（钉顶） | 关：预览随列表滚（上一轮 `z2/z3` 验证），本轮开关位置改到「呼出菜单」卡 | 通过 |
+| `cornerTriggerRangeDp` | `ModuleSettingsSnapshot` | 56dp | 画布虚线扇区随滑条缩放，按住起点判定同比变化 | 通过（几何同源） |
+| `hoverTimeoutMs` | 同上 | 0（立即） | 改成 >0 时出现「按住…」→「已进入悬停」的等待期 | 通过（代码路径 + 真机） |
+| `innerSpinDampingPercent` | 同上 | 90% | 拖动后惯性衰减速度随之变化 | 通过（近似映射，见风险） |
+
+### 22.8 遗留风险
+
+1. **内圈灵敏度是自标近似**：`dx * 0.55f` 与阻尼→保留率的映射（`(1 - damping/100 * 0.85).coerceIn(0.12, 0.99)`）没逐值比对真机 `handleInnerSpinDrag`，用户若觉得「转太快/太慢」需要再校一次。
+2. **外圈未补最近使用**：`fillOuterWithRecent` 仍未进模拟器，外圈只画已固定应用（与 §21.7 同一缺口）。
+3. **滚动转发是模拟器内判定**：热区外纵向拖动由 Canvas 自己 `down.consume()` 后转发，理论上可能与系统侧滑/惯性冲突，目前真机未见异常。
+4. **英文文案只做了静态核对**，没切系统语言实跑一遍模拟器提示语。
+5. **悬停中改参数**（如拖动半径滑条）时 `SimGeometry` 会重算，但当前手指轨迹不会重判命中——极端情况下选中圈可能停留在一帧旧槽位，松手仍按新几何判定。
+
+### 22.9 校验与回滚
+
+- `:app:assembleDebug` 通过；`:app:testDebugUnitTest` 286 项通过；ktlint（单 jar）对 `FanPreview.kt` / `ControlScreen.kt` / `MoreButtonEditor.kt` / `RadialSettingsCard.kt` / `RadialGateCard.kt` 零违规（`--format` 修过 import 顺序与一条超长表达式后复检为空）。
+- 单文件行数门禁仍红：`ModuleSettingsSnapshot.kt` 1168（基线 1162）、`ModulePreferences.kt` 733、`FrameworkConnectionRepository.kt` 946（基线 945）、`ControlScreen.kt` 833（基线 777）——四项在本次改动前 HEAD 上就已超基线（`ControlScreen` HEAD 816），本轮把新增的两行开关搬出后至少没有继续长胖。
+- 提交 `3e855d5`，已推 `fork` 的 `coui-rewrite`。
+
+```powershell
+git revert 3e855d5                                   # 整轮回退到静态预览前的状态
+git checkout 3e855d5^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/ui/FanPreview.kt   # 只回退模拟器，保留卡片调整
+```
