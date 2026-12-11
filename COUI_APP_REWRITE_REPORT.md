@@ -263,3 +263,104 @@ git revert d00bf03 d1eb22c fa4352c be9fcc6 9297a7b 9c3acfb 9ce2dee
 ```
 
 装机回退：`adb install -r app\build\outputs\apk\debug\FlymeFreeform-0.3.2-Debug.apk`（基线构建需先 `git switch` 回 `ece3ba8` 重新 `assembleDebug`）。
+
+---
+
+## 15. 第二轮整改（按用户 5 条反馈逐条落地）
+
+> 本节结论**覆盖前文** §2（外观参数只有 4 类）、§7-1（`window/*` 未纳入）、§10、§13-1/§13-4 的旧说法。
+
+### 15.1 五条问题的根因与改法
+
+| # | 用户反馈 | 根因（代码位置） | 改法 |
+| --- | --- | --- | --- |
+| 1 | 改变某一个数据后整个页面会闪一下 | `FrameworkConnectionState.canChangeSettings` 里带 `!isUpdating`：每次写入都让**全页所有行**一起走 disabled 配色，写完再恢复，等于整页闪灰一次；`ControlScreen` 的 `cardState = state.copy(...)` 每次重组都生成新快照，放大整树重组 | 门禁去掉 `isUpdating`（写入本就由单线程 worker 串行）；`cardState` 改 `remember(state, categoryOn)`；通用页拆出 `GeneralTab.kt`，减少 `ControlScreen` 重组面 |
+| 2 | 通用页面加上应用外观及语言参数 | 原先 App **没有任何持久化外观设置**（只有 `ThemeController(ColorSchemeMode.MonetSystem)` 常量） | 新增 `ui/appearance/AppAppearance.kt`（SharedPreferences + `LocaleManager`）+ `AppearanceCard`/`LanguageCard`；`MainActivity` 用 `remember(appearance.colorSchemeMode, appearance.themeColor)` 重建 controller；系统栏图标随 `COUITheme.colorScheme.isDark` 翻转 |
+| 3 | 好像功能都无法使用 | 同 #1：写入窗口内 `updateSettings` 的 `if (!previous.canChangeSettings) return` 把后续点击/拖动**直接丢弃**；行同时被禁用，连第二次点击都进不来 | 同 #1 的门禁修正；另外把上一轮测试污染的配置复原（形状=扇形、角落范围=84 dp、状态栏滚动通知=关） |
+| 4 | 顶栏名称使用当前页面的名称 | `ControlScreen` 写死 `stringResource(R.string.screen_settings_title)`（「设置」），五页共用 | `SettingsTab.entries.getOrNull(selectedTab)?.labelRes` → `tab_menu/tab_zoom/tab_notify/tab_system/tab_general` |
+| 5 | `window/*` 要跟进 COUI 化 | 4 个 SystemUI 内浮层文件仍用 Miuix（29 处 import）+ 旧 `CornerOverlayTheme` | 全部换 coui 同名 API（`Text`/`Icon`/`squircleSurface`/`addSquircleRect`/`isSquircleEnabled`/`folmeSpring`），主题换 `COUITheme(ColorSchemeMode.System)`；取色改语义 token（`surface`→`backgroundWithCard`、`onSurface`→`labelPrimary`）；`ui/` + `window/` 现在 **0 处 miuix import** |
+
+### 15.2 应用自身 UI 调节参数清单（本轮新增 4 项后的完整版）
+
+| # | 参数 | 数据源 | 驱动方式 | 持久化 |
+| --- | --- | --- | --- | --- |
+| 1 | 模块总闸 + 四大类总闸（模块显隐） | 框架远程配置 `ModuleSettingsSnapshot` | `categoryOn` 决定子卡是否 `item{}` | 框架侧（原逻辑） |
+| 2 | **深色模式**（跟随系统 / 浅色 / 深色） | `AppAppearance.themeMode` ← `app_appearance` SharedPreferences | `MainActivity` 按 `colorSchemeMode` 重建 `ThemeController` → `COUITheme` 全树换色 | ✅ 杀进程重启保持 |
+| 3 | **主题色**（跟随壁纸 Monet / 蓝 / 绿 / 红 / 橙 / 黄） | `AppAppearance.accent` → `COUIThemeColors.*` / Monet 三档 | 同上，`themeColor` 变化重建 controller | ✅ 杀进程重启保持 |
+| 4 | **应用语言**（跟随系统 / 简体中文 / English） | `LocaleManager.applicationLocales`（系统 app-locale） | 写系统 app-locale → 系统重建 Activity → `values` / `values-zh` 整体切换 | ✅ 由系统持久化，重启保持 |
+| 5 | 系统深浅色（旧） | Android `uiMode` | 不再由 App 单独持有；`Follow system` 时 `COUITheme.colorScheme.isDark` 跟随 | — |
+| 6 | 字号 / 布局密度 | **本项目无此类参数**（无 fontScale/density 偏好），故不新建 | — | — |
+
+> 结论：清单里每一项都是「读同一数据源 ← 操作写回同一数据源 → UI 真的变 → 重启仍保持」，没有把开关/滑块/下拉写成常量。
+
+### 15.3 本轮验证记录（真机 `378f0d32`，ColorOS 17）
+
+| 验证项 | 手法 | 结果 |
+| --- | --- | --- |
+| 顶栏标题 | 五页 `uiautomator dump` 取大标题节点文本 | ✅ 「菜单 / 小窗 / 通知 / 系统 / 通用」（改动前五页都是「设置」） |
+| 深色模式立即生效 | 通用页下拉选「深色」，`screencap` 采样 | ✅ 截图走查：整页转深色、开关转蓝、状态栏图标翻成浅色 |
+| 浅色模式（反方向） | 选「浅色」（系统此时是深色） | ✅ 截图走查：淡紫卡片 + 深色文字 + 深色状态栏图标（`light1_s.png`） |
+| 深浅色持久化 | `am force-stop` → 重启 → 回通用页 | ✅ 仍显示「深色」「蓝色」 |
+| 主题色生效 | 选「蓝色」（`COUIThemeColors.Blue`） | ✅ 开关/主色从紫蓝变 `#0080FF` 系；再选「跟随壁纸」回 Monet |
+| 语言切换 | 下拉选 English → 观察全页 + `cmd locale get-app-locales` | ✅ 全页英文（General/Appearance/Dark theme/App language/Module status…），系统记录 `[en]` |
+| 语言恢复 | 选「跟随系统」 | ✅ 回到中文，系统记录 `[]` |
+| 「闪一下」根因/「点了没反应」 | 关掉后**连续两次**点「状态栏滚动通知」（`input tap x y; input tap x y` 同批下发） | ✅ checked 数 `2 → 1`（单击）→ 仍 `1`（双击两次写入都落地：OFF→ON→OFF）。旧实现第二次点击会被 `!isUpdating` 门禁丢弃、结果为 ON |
+| 写入期间不再整页置灰 | 代码审查：`canChangeSettings` 已无 `isUpdating`；`FrameworkConnectionRepository.updateSettings` 的提前 return 只对「未连接 / 作用域缺失 / 总闸关闭」生效 | ✅ 行不再进 disabled 配色（无整页颜色跳变） |
+| `window/*` COUI 化 | `:app:compileDebugKotlin` + `assembleDebug`；`grep miuix` | ✅ 编译通过，`ui/`+`window/` 0 处 miuix |
+| `window/*` 真机呼出 | `input swipe` 从右下/左下斜向内上滑、Home 后重试 | ⚠️ **未通过（合成手势无法触发）**：SystemUI 角落手势忽略 `input` 注入事件，扇形/更多面板没被呼出 → 视觉未验收，详见 15.4 |
+
+### 15.4 `window/*` 未完成的真机验收（需要手工点一次）
+
+改的是「浮层里 Compose 用哪套主题/文本/圆角」，编译与静态检查都过，但**渲染效果没在真机看到**：合成手势打不开浮层。请你手工验证一次，任一处即可：
+
+1. 在桌面/任意应用里，从右下角**斜向内上滑**（这段热区宽度 = 你现在的「角落触发范围 84 dp」）→ 扇形浮层应一次性出现；
+2. 面板里的文字应为 COUI 字体层级、卡片底色为 `backgroundWithCard`、强调色跟随系统（`COUITheme` 的 System 模式，**不跟** App 内选的「蓝色」——浮层属 SystemUI 宿主，故意跟系统走）；
+3. 若浮层报错，`adb logcat -d | findstr /i "flymefreeform"` 会把堆栈带出来。
+
+> 若你想让浮层也跟随 App 内选的主题色，需要把 `AppAppearance` 传到系统进程（跨进程读 SharedPreferences 或写 Global 值），属跨进程改动，本轮按护栏没做。
+
+### 15.5 本轮文件变更
+
+**新增**
+- `ui/appearance/AppAppearance.kt`（`AppThemeMode` / `AppAccent` / `AppLanguage` / `AppAppearance` / `AppAppearanceRepository`）
+- `ui/AppearanceCard.kt`（`AppearanceCard` + `LanguageCard`）
+- `ui/GeneralTab.kt`（通用域卡片序列，与 `ZoomTab`/`NotifyTab` 同构）
+
+**改造**
+- `framework/FrameworkConnectionState.kt`（`canChangeSettings` 去掉 `!isUpdating`，并写明为什么安全）
+- `MainActivity.kt`（按外观参数重建 controller；`SideEffect` 同步系统栏图标）
+- `FlymeFreeformApplication.kt`（新增 `appAppearanceRepository`）
+- `ui/ControlScreen.kt`（标题跟随分类、`cardState` 记忆化、通用域委托 `generalTab`）
+- `ui/FlymeFreeformNavHost.kt`（透传 `appearance` + 3 个回调）
+- `window/CornerRadialOverlayView.kt`、`window/MorePanelUi.kt`、`window/PanelKeyboardUi.kt`、`window/PayPanelPage.kt`、`ui/theme/CornerOverlayTheme.kt`（Miuix → COUI）
+- `res/values/strings.xml`、`res/values-zh/strings.xml`（各 +20 条：应用外观 12 + 语言 5 + 分组标题 2 等，累计 417 条，name 集合完全一致）
+- `tools/kotlin-file-size-baseline.txt`（`CornerRadialOverlayView` 1854 → 1879，只因 ktlint 折行，文件内已注明）
+
+### 15.6 本轮检查结果
+
+| 检查 | 结果 |
+| --- | --- |
+| `:app:compileDebugKotlin` / `:app:assembleDebug` | BUILD SUCCESSFUL（`assembleDebug` 后已装机） |
+| `:app:testDebugUnitTest`（`--rerun-tasks`） | **286 tests / 0 failures** |
+| ktlint（本轮改动 + 新增 13 个文件） | exit 0（含 `window/*` 的 import 顺序、未用 import、长行） |
+| Kotlin 行数门禁 | exit 0（`ControlScreen` 773 → 767；`CornerRadialOverlayView` 基线同步上调并注明） |
+| 双语对齐 | 417 / 417，name 全等，0 差异 |
+| miuix 残留 | `ui/` + `window/` 0 处（`gradle` 里 `miuix` 依赖本轮**仍未删**，留给下一步统一清理） |
+
+### 15.7 本轮提交（可单独回滚）
+
+```
+4caf48b feat(window): SystemUI 浮层跟进 COUI 化（扇形/更多面板/面板键盘/支付页）
+046bdee feat(ui): 通用页新增应用外观与语言；顶栏标题跟随当前分类
+747bc57 fix(framework): canChangeSettings 不再受 isUpdating 影响
+```
+
+回滚单条：`git revert <sha>`（禁止 force push）。只想退外观/语言：`git revert 046bdee`；只想退 window：`git revert 4caf48b`。
+
+### 15.8 本轮遗留风险（新增）
+
+1. `window/*` 只做了「编译 + 代码审查」，**没有真机渲染验收**（合成手势打不开浮层，见 15.4）。
+2. 浮层主题固定 `ColorSchemeMode.System`，不读 App 内「深色模式/主题色」：这是有意的（宿主是 SystemUI），但如果你希望「App 选什么，浮层也什么」，需要跨进程传参。
+3. `miuix` 依赖还在 `build.gradle.kts`：代码已 0 引用，删依赖属发布配置边缘改动，按护栏本轮未动，建议下轮单独一条提交验证。
+4. 双连点测试是「两次写入都落地」的间接证明；整页闪灰的**视觉消失**没有逐帧录屏证据（本机 `screenrecord` 不可用），依据是门禁代码已不再触发 disabled 配色。
+
