@@ -238,7 +238,7 @@ internal fun ControlScreen(
         topBarStyle = CouiTopBarStyle.Large,
         topBarBottomContent = {
             if (pinnedPreview) {
-                FanSimulatorHeader(settings = cardState.settings, compact = true)
+                FanSimulatorHeader(settings = cardState.settings)
             }
         },
         bottomBar = { CouiSettingsBottomBar(selected = selectedTab, onSelect = onSelectTab) },
@@ -258,7 +258,7 @@ internal fun ControlScreen(
                 // 不能再拿这个开关决定「画不画预览」——那会让关掉开关后整块预览消失。
                 if (selectedTab == 0 && categoryOn && !pinnedPreview) {
                     item(key = "fan_simulator") {
-                        FanSimulatorHeader(settings = cardState.settings, compact = true)
+                        FanSimulatorHeader(settings = cardState.settings)
                     }
                 }
                 when (selectedTab) {

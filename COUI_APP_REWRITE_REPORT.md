@@ -1046,3 +1046,20 @@ git revert 190efaa   # 回到 §24 的 sticky 钉顶 + 整屏比例画布
 
 预览的标题、画布、提示三行原来是「整行宽 + 左右 16/20dp 内缩」，和居中的 240dp 画布不在同一条竖线上。
 现在把三者统一装进一个 `width(canvasWidth)` 的列里，水平居中：标题左边缘、画布左边缘、提示左边缘对齐成一条线，文字也不再横跨整行。截图 `align1.png`。
+
+### 25.7 预览改成真正的卡片（回退 + 重做）
+
+用户口径：先回退 §25.6 的「左边缘对齐」改法；真正要的是「黑色画布底下那层白底别横跨整屏，要变成卡片」。
+
+回退：`git revert 2d9062f` → `bcc4e17`。
+
+问题定位（像素采样）：预览区那层白是 `FanSimulatorHeader` 自己 `fillMaxWidth().background(colorScheme.background)` 铺出来的，
+再叠在顶栏（挂 `topBarBottomContent` 时），所以整屏宽度都是白的；页面底色其实是 `#F0F1F2`，卡片是 `#FFFFFF`，两者差别明显。
+
+改法：预览外层换成 COUI 自己的 `Card`——`padding(horizontal = CouiScreenMargin=16dp)` + `CouiCardSpacing` 卡间距、
+`insideMargin = PaddingValues(0.dp)`、`CardDefaults.defaultColors()`，和下面「呼出菜单」「触发热区」卡同一套页边与圆角；
+卡片内部 12dp 内边距，`BoxWithConstraints` 里取 `maxWidth` 作为画布宽度（原来固定的 240/340dp 常量删除），
+画布跟着卡内宽度走，卡里不留死白。`FanSimulatorHeader`/`FanSimulatorGroup` 的 `compact` 参数随之删除，调用点同步。
+
+结果截图：`cardG`（固定预览 ON、空闲，卡片与下方设置卡同宽同边）、`cardB`（固定预览 OFF，普通列表项也是一张卡）、
+`cardC`（ON 顶部态）、`cardD`（ON + 上滑，卡片钉住、列表在下方滚动）、`cardF`（卡内悬停展开，扇形撑满卡内宽度）。
