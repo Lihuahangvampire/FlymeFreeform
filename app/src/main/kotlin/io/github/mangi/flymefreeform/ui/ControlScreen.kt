@@ -1,14 +1,11 @@
 package io.github.mangi.flymefreeform.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -50,7 +47,6 @@ import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 import io.github.mangi.flymefreeform.ui.coui.CouiTopBarStyle
 import io.github.mangi.flymefreeform.ui.coui.couiPageScroll
 import io.github.mangi.flymefreeform.ui.coui.isWideWindow
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
@@ -231,10 +227,20 @@ internal fun ControlScreen(
     // @author bomo 顶栏标题跟随当前分类，五页各自显示自己的名字（菜单 / 小窗 / 通知 / 系统 / 通用）。
     val pageTitleRes = SettingsTab.entries.getOrNull(selectedTab)?.labelRes ?: R.string.tab_menu
 
+    // @author bomo 「固定预览」= 预览挂在顶栏下方（随顶栏收起仍留在原位），而不是 stickyHeader：
+    // sticky 头不吃 contentPadding，钉住时会在卡片上方留一条空白带。
+    val pinnedPreview =
+        if (selectedTab == 0 && categoryOn) state.settings.morePreviewPinned else false
+
     CouiPageScaffold(
         title = stringResource(pageTitleRes),
         wide = isWideWindow(),
         topBarStyle = CouiTopBarStyle.Large,
+        topBarBottomContent = {
+            if (pinnedPreview) {
+                FanSimulatorHeader(settings = cardState.settings, compact = true)
+            }
+        },
         bottomBar = { CouiSettingsBottomBar(selected = selectedTab, onSelect = onSelectTab) },
     ) { scope ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -247,28 +253,12 @@ internal fun ControlScreen(
                 contentPadding = scope.contentPadding,
                 flingBehavior = rememberCOUIFlingBehavior(),
             ) {
-                // @author bomo 预览永远在列表第一个位置（紧跟顶栏下方）；
-                // 「固定预览」只决定它滑动时是否跟着走：开 = stickyHeader 钉住，关 = 普通 item 随列表滚。
+                // @author bomo 预览永远在页面第一个位置（顶栏下方第一张）；
+                // 「固定预览」只决定它滑动时是否跟着走：开 = 挂在顶栏里（不动），关 = 普通 item 随列表滚。
                 // 不能再拿这个开关决定「画不画预览」——那会让关掉开关后整块预览消失。
-                if (selectedTab == 0 && categoryOn) {
-                    if (cardState.settings.morePreviewPinned) {
-                        stickyHeader(key = "fan_simulator") {
-                            // @author bomo 钉顶时 LazyColumn 的 stickyHeader 不吃 contentPadding，
-                            // 得自己补顶栏高度，否则会压在大标题上。
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .background(COUITheme.colorScheme.background)
-                                        .padding(top = scope.contentPadding.calculateTopPadding()),
-                            ) {
-                                FanSimulatorHeader(settings = cardState.settings, compact = true)
-                            }
-                        }
-                    } else {
-                        item(key = "fan_simulator") {
-                            FanSimulatorHeader(settings = cardState.settings, compact = true)
-                        }
+                if (selectedTab == 0 && categoryOn && !pinnedPreview) {
+                    item(key = "fan_simulator") {
+                        FanSimulatorHeader(settings = cardState.settings, compact = true)
                     }
                 }
                 when (selectedTab) {

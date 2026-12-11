@@ -64,7 +64,6 @@ import io.github.mangi.flymefreeform.gesture.CornerTriggerRegion
 import io.github.mangi.flymefreeform.gesture.GesturePoint
 import io.github.mangi.flymefreeform.gesture.RadialLayout
 import io.github.mangi.flymefreeform.gesture.TriggerHitZone
-import io.github.mangi.flymefreeform.ui.coui.CouiSection
 import io.github.mangi.flymefreeform.window.MoreSlotVisuals
 import io.github.mangi.flymefreeform.window.RadialVisualMetrics
 import io.github.mangi.flymefreeform.window.decodeMoreCustomImage
@@ -93,12 +92,15 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 private val SimCanvasWidthCompact = 240.dp
 private val SimCanvasWidthExpanded = 340.dp
 
-/** 画布高度 / 宽度：真机底部这一条（含两个角与整条扇形）的大致比例。 */
-private const val SIM_CANVAS_HEIGHT_RATIO = 0.78f
+/**
+ * 可见屏幕高度相对扇形半径的余量：外圈条目 + 选中圈放大（1.3×）都不会被上边缘切到，
+ * 也不再像整屏那样留一大片空屏。
+ */
+private const val SIM_FAN_MARGIN_FRACTION = 0.16f
 
 /**
- * @author bomo 模拟器的「钉顶卡片」入口：菜单页把它挂在 LazyColumn 的 stickyHeader 上，
- * 滑动时停在顶栏下方。自定义素材的解码与背景色都收在这里，页面只传 settings。
+ * @author bomo 模拟器的「钉顶卡片」入口：菜单页把它挂在顶栏（`topBarBottomContent`），
+ * 滑动时仍留在顶栏下方。自定义素材的解码与背景色都收在这里，页面只传 settings。
  */
 @Composable
 internal fun FanSimulatorHeader(
@@ -183,22 +185,36 @@ internal fun FanSimulatorGroup(
                 }
         }
 
-    CouiSection(title = stringResource(R.string.module_io_fan_sim_title), modifier = modifier) {
+    // @author bomo 预览不再套一张整行宽的「大白卡」：标题 + 一张贴着画布大小的深色小卡，
+    // 画面四周不会出现大片和画布无关的卡片留白；卡片本身下两角收圆，读起来就是「手机底部」。
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.module_io_fan_sim_title),
+            style = COUITheme.textStyles.bodyS,
+            color = COUITheme.colorScheme.labelSecondary,
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+        )
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             val canvasWidth = if (compact) SimCanvasWidthCompact else SimCanvasWidthExpanded
+            // @author bomo 画布高度跟着扇形半径走，不再固定占满一块大屏：
+            // 只保留「扇形最大半径 + 选中圈余量」这一段屏幕，卡片里不留大片空白；
+            // 高度仍是真机比例换算（同一 scale），所以放大半径时扇形的相对大小照样看得出来。
+            val fanRadiusPx = state.metrics.radius
+            val visibleScreenPx = fanRadiusPx + fanRadiusPx * SIM_FAN_MARGIN_FRACTION
+            val canvasHeight = canvasWidth * (visibleScreenPx / screen.width) + SimBottomPad
             val bottomPadPx = with(LocalDensity.current) { SimBottomPad.toPx() }
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(canvasWidth * SIM_CANVAS_HEIGHT_RATIO + SimBottomPad),
+                        .height(canvasHeight),
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(
                     modifier =
                         Modifier
                             .width(canvasWidth)
-                            .height(canvasWidth * SIM_CANVAS_HEIGHT_RATIO + SimBottomPad)
+                            .height(canvasHeight)
                             .clipToBounds()
                             .pointerInput(state) {
                                 val scale = size.width / screen.width
@@ -264,14 +280,16 @@ internal fun FanSimulatorGroup(
 
                     fun canvasY(value: Float): Float = value * scale
                     val cornerRadius = px(screen.width * SCREEN_CORNER_RADIUS_FRACTION)
+                    // 四角都收圆：下两角是真机屏幕底角，上两角是这张「预览卡」的边，
+                    // 让它读起来是一张卡片而不是一块白墙。
+                    val topRadius = cornerRadius * 0.42f
                     val screenPath =
                         Path().apply {
-                            // 只圆两个下角：这是手机屏幕的「底边」，上边是裁切口。
                             addRoundRect(
                                 androidx.compose.ui.geometry.RoundRect(
                                     rect = Rect(0f, 0f, size.width, size.height),
-                                    topLeft = CornerRadius.Zero,
-                                    topRight = CornerRadius.Zero,
+                                    topLeft = CornerRadius(topRadius, topRadius),
+                                    topRight = CornerRadius(topRadius, topRadius),
                                     bottomRight = CornerRadius(cornerRadius, cornerRadius),
                                     bottomLeft = CornerRadius(cornerRadius, cornerRadius),
                                 ),
@@ -342,7 +360,7 @@ internal fun FanSimulatorGroup(
                     SimMorePanel(
                         apps = state.allApps,
                         canvasWidth = canvasWidth,
-                        canvasHeight = canvasWidth * SIM_CANVAS_HEIGHT_RATIO + SimBottomPad,
+                        canvasHeight = canvasHeight,
                         onSelect = state::launchFromMorePanel,
                         onDismiss = state::closeMorePanel,
                     )
