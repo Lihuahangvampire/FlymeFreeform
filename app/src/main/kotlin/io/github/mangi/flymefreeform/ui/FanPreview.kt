@@ -185,17 +185,17 @@ internal fun FanSimulatorGroup(
                 }
         }
 
-    // @author bomo 预览不再套一张整行宽的「大白卡」：标题 + 一张贴着画布大小的深色小卡，
-    // 画面四周不会出现大片和画布无关的卡片留白；卡片本身下两角收圆，读起来就是「手机底部」。
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.module_io_fan_sim_title),
-            style = COUITheme.textStyles.bodyS,
-            color = COUITheme.colorScheme.labelSecondary,
-            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-        )
-        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            val canvasWidth = if (compact) SimCanvasWidthCompact else SimCanvasWidthExpanded
+    // @author bomo 预览不再套一张整行宽的「大白卡」：标题、画布、提示统一按画布宽度（240dp）对齐，
+    // 三者左边缘在同一条线上，不再出现横跨整行的文字和与画布无关的留白。
+    val canvasWidth = if (compact) SimCanvasWidthCompact else SimCanvasWidthExpanded
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier = Modifier.width(canvasWidth).padding(bottom = 12.dp)) {
+            Text(
+                text = stringResource(R.string.module_io_fan_sim_title),
+                style = COUITheme.textStyles.bodyS,
+                color = COUITheme.colorScheme.labelSecondary,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
             // @author bomo 画布高度跟着扇形半径走，不再固定占满一块大屏：
             // 只保留「扇形最大半径 + 选中圈余量」这一段屏幕，卡片里不留大片空白；
             // 高度仍是真机比例换算（同一 scale），所以放大半径时扇形的相对大小照样看得出来。
@@ -204,10 +204,7 @@ internal fun FanSimulatorGroup(
             val canvasHeight = canvasWidth * (visibleScreenPx / screen.width) + SimBottomPad
             val bottomPadPx = with(LocalDensity.current) { SimBottomPad.toPx() }
             Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(canvasHeight),
+                modifier = Modifier.width(canvasWidth).height(canvasHeight),
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(
@@ -367,7 +364,7 @@ internal fun FanSimulatorGroup(
                 }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -383,7 +380,7 @@ internal fun FanSimulatorGroup(
                     text = stringResource(R.string.module_io_fan_sim_hint_recents_missing),
                     style = COUITheme.textStyles.bodyS,
                     color = COUITheme.colorScheme.labelTertiary,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
