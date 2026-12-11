@@ -23,8 +23,8 @@ import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import kotlin.math.cos
 import kotlin.math.pow
-import kotlin.math.sin
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /*
  * @author bomo 「全部」（原「更多」）槽的唯一绘制入口。
@@ -204,8 +204,12 @@ private fun Path.addSmoothSquare(
         return
     }
     val q = 2f / exponent
-    fun u(t: Float) = r - r * sin(t).pow(q)
-    fun v(t: Float) = r - r * cos(t).pow(q)
+
+    // @author bomo 端点处 cos/sin 会有 -4e-8 量级的负零，负底数做分数次幂会得到 NaN，
+    // 整条 path 坐标变成 NaN 后 Skia 直接不画（表现为「全部」槽彻底消失），所以先夹到 0。
+    fun u(t: Float) = r - r * sin(t).coerceAtLeast(0f).pow(q)
+
+    fun v(t: Float) = r - r * cos(t).coerceAtLeast(0f).pow(q)
     moveTo(r, 0f)
     lineTo(side - r, 0f)
     for (i in 1..CORNER_SAMPLES) {

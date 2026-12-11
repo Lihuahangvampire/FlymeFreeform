@@ -1063,3 +1063,32 @@ git revert 190efaa   # 回到 §24 的 sticky 钉顶 + 整屏比例画布
 
 结果截图：`cardG`（固定预览 ON、空闲，卡片与下方设置卡同宽同边）、`cardB`（固定预览 OFF，普通列表项也是一张卡）、
 `cardC`（ON 顶部态）、`cardD`（ON + 上滑，卡片钉住、列表在下方滚动）、`cardF`（卡内悬停展开，扇形撑满卡内宽度）。
+
+### 25.8 修复「全部」槽整体不显示（超椭圆路径 NaN）
+
+用户报「全部 选项入口还是没有」。先取证：`drawMoreSlot` 的调用日志一切正常（
+`style=BuiltIn1 c=(596.209,605.5698) d=123.975 a=1.0`，坐标在画布内），但画面上该位置纯黑；
+把 `plateColor` 临时改成纯红后**依然什么都没有**，说明不是配色问题，而是绘制结果本身没落到画布上。
+
+对照实验：在同一个 `DrawScope` 的同一坐标直接 `drawCircle(Color.Red, radius=d/2, center)`，红圆正常出现
+（`dbg1.png`），证明画布原点、`scale`、坐标换算都没问题，问题出在 `drawPlate` 内部的 `Path`。
+
+再打 `slotPath.getBounds()`：`Rect.fromLTRB(0.0, 0.0, 0.0, 0.0)`，而 `isEmpty=false` —— 有线段但包围盒算不出来，
+典型的「点坐标里有 NaN」。打印 `moveTo` 之后的一步，bounds 正常（`49.6, 0.0`），说明是后续采样点写坏了。
+
+真因：`addSmoothSquare` 的圆角采样用
+
+    u(t) = r - r·sin(t)^q,  v(t) = r - r·cos(t)^q,  q = 2/exponent
+
+`t` 取到 90° 端点时 `cos(t)` 是 `-4e-8` 量级的极小数（不是精确 0），负底数做分数次幂在 Java `Math.pow`
+里直接返回 `NaN`，于是若干 `lineTo(NaN, NaN)` 把整条 path 污染。Skia 对含 NaN 的 path 一律不填充也不描边，
+所以底板、渐变环、三个圆点全都不见了——连临时改成的红色底板也看不见。
+
+修法：`sin(t)`/`cos(t)` 先 `coerceAtLeast(0f)` 再取幂。一行改动，路径立刻恢复。
+
+影响面：`drawMoreSlot` 是真机浮层与设置页预览共用的唯一入口，所以真机上「全部」槽消失是同一个 bug，
+这次一并修掉（两处表现从此一致）。
+
+验证截图：`allfix.png` —— 悬停展开态下，末端「全部」槽完整显示为白盘 + 暖色渐变环 + 三个渐变小点。
+调试用的 `Log.d`、临时的 `plateColor = Color.Red`、调试用的 `drawCircle` 均已删除，`MoreSlotRender.kt` 与
+`FanPreview.kt` 只留下修复本身；ktlint 通过，行数门禁 exit 0。
