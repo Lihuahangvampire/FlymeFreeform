@@ -952,3 +952,50 @@ git revert 90b41f3                                        # 整轮回退到 v1 �
 git checkout 90b41f3^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/ui/FanPreview.kt              # 只回退预览画布
 git checkout 90b41f3^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt  # 只回退浮层委托
 ```
+
+## §24 扇形模拟器修正：内圈双向 / 「全部」面板 / 预览恒显示与钉顶语义
+
+### 24.1 本轮用户点出的四条
+
+1. 内圈只能单向滑动。
+2. 末端「全部」按钮没有加进去（点它没反应）。
+3. 预览视图要固定在顶栏下方第一个位置。
+4. 「固定预览」开关不是「是否显示」，而是「往下滑时是否跟着动」。
+
+### 24.2 改法与逐条对照
+
+| 问题 | 根因 | 改法 | 验证 |
+| --- | --- | --- | --- |
+| 内圈单向 | `spinOnMove` 按 `side` 强制 `abs(degrees)`，角速度符号被钉死 | 与浮层 `stepInnerSpinDrag` 逐位一致：`degrees = if (side == CornerSide.Left) -degrees else degrees`，再 `coerceIn(±INNER_SPIN_MAX_DELTA_DEGREES)`；单位改成「度/秒」，`dt` 用 `SystemClock.uptimeMillis()`；拖动判定改用 `touchSlopPx`；松手走 `decayedVelocity` → `offset += v*dt` → `INNER_SPIN_ADSORB_VELOCITY_DEG` 进吸附，`snapEasing` 缓动 | 真机两向都转：`spinA.png`（往左上拖）与 `spinB.png`（反向拖）图标顺序明显不同 |
+| 「全部」没反应 | 一是末端槽被画布底边切掉一半（点不准），二是点击只走「提示 + 收起」 | (a) 画布加 `SimBottomPad = 16.dp` 屏幕外余量，`cropTop = screen.height + pad/scale - size.height/scale`，手势换算与绘制同一坐标；(b) `commitSelection` 的 `target == null` 分支对齐浮层 `finishInnerSpinGesture`：`moreHintVisible = true; morePanelOpen = true; close()`；(c) 新增 `SimMorePanel`（遮罩 + 圆角卡片「全部应用」+ 4 列图标网格，点图标 → `launchFromMorePanel`） | 几何日志定位槽心后点击：`commit index=6 target=null` → 面板弹出（`panel3.png`）；点面板内 SukiSU 图标 → 「已启动 SukiSU Ultra」并关闭（`panel4.png`） |
+| 预览位置 | 之前是 `if (tab==0 && categoryOn && pinned)` 才生成 | 改成 `if (selectedTab == 0 && categoryOn)` **恒生成**，位置固定为列表第一项（顶栏下方第一张卡） | `固定预览` OFF 时预览仍在（`n0/n1.png`） |
+| 开关语义 | 开关决定「画不画」 | 开关只决定分支：`pinned=true → stickyHeader`（钉住不随列表滚），`false → item`（跟着滚） | 开关 ON 后上滑两屏，预览仍贴在顶栏下方、下方列表继续滚（`pin2.png`） |
+
+补充修正：`stickyHeader` 不吃 `contentPadding`，钉住时会压在大标题「菜单」上（`pin1.png` 实证）。本轮给钉顶分支补 `padding(top = scope.contentPadding.calculateTopPadding())` 与 `background(colorScheme.background)`，`pin2.png` 里标题与预览不再重叠。
+
+### 24.3 功能对照表（本轮新增/修正项）
+
+| 原功能点 | 新交互 | 验证方式 | 结果 |
+| --- | --- | --- | --- |
+| 内圈左右拖动转轮 | 顺/逆时针都能转，速度随拖动速度、松手带惯性+吸附 | adb 双向拖动 + 截图对比 | 通过 |
+| 点末端「全部」 | 弹出「全部应用」面板（遮罩可点关、卡片内网格可滚） | 几何日志确认真实命中槽位 + 截图 | 通过 |
+| 面板内点应用 | 「已启动 X」并收起面板 | 真机点击 + 截图 | 通过 |
+| 预览恒显示 | 不论开关状态，预览都是列表第一个 | 开关 OFF 截图 | 通过 |
+| 固定预览 | ON=上滑时钉住；OFF=跟随列表滚 | 上滑两屏截图 | 通过 |
+| 钉顶不压标题 | 钉顶块自带顶栏高度偏移 | 截图对比 | 通过 |
+
+### 24.4 仍然存在的差距（如实记录）
+
+1. 预览里的「全部应用」面板是最小近似：真机 `MorePanelUi` 有搜索键盘、分组与拖拽，这里只有「遮罩 + 圆角卡 + 网格 + 点击启动」。
+2. 最近任务仍读不到（无 `GET_TASKS`），外圈只能显示固定项，预览下方常显「本进程读不到最近任务」。
+3. 预览手势在 Canvas 内跑同一套引擎，系统级边缘手势冲突/悬浮窗层级在预览里测不出来。
+
+### 24.5 校验与回滚
+
+- `:app:assembleDebug` 通过、`:app:testDebugUnitTest` 全绿、`tools/check-kotlin-file-size.ps1` 退出码 0、ktlint（`RadialMenuSimulator.kt` / `FanPreview.kt` / `ControlScreen.kt`）零违规。
+- 真机：OnePlus PHK110（ColorOS 16，`378f0d32`，1240×2772，density 560）；截图 `panel3/panel4/panel5/pin1/pin2/spinA/spinB/n0/n1` 均在 `C:\Users\lihh\AppData\Local\Temp\flymefreeform-debug-20261211\screenshots\`。
+- 提交 `b85d2f9`，已推 fork 的 `coui-rewrite`。
+
+```powershell
+git revert b85d2f9   # 整轮回退本轮四条修正（回到 §23 的模拟器 v2）
+```
