@@ -648,8 +648,7 @@ internal class FrameworkConnectionRepository(
                 val confirmed = previous.copy(settings = next, isUpdating = false, issue = null)
                 activeConnection = connection.copy(confirmedState = confirmed)
                 mutableState.value = confirmed
-                // @author bomo 落盘成功后立刻推给 Hook 进程：那边读远端偏好是**进程内缓存**，
-                // 不推这一把，用户改完设置必须重启手机才生效（详见 pushConfigToHooks 注释）。
+                // @author bomo 落盘后立刻推给 Hook 进程：那边读远端偏好是进程内缓存，不推就得重启才生效。
                 pushConfigToHooks(next)
                 DiagnosticsLog.info("SETTINGS_COMMITTED")
             } else {

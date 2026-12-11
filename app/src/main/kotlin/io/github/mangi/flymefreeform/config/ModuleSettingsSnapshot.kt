@@ -608,6 +608,10 @@ internal data class ModuleSettingsSnapshot(
         private const val SEPARATOR = ","
 
         fun readFrom(preferences: SharedPreferences): ModuleSettingsSnapshot {
+            // @author bomo 五个「建议」开关共用同一个默认值，短打一行免得把构造器撑成一片。
+            fun child(key: String): Boolean =
+                preferences.getBoolean(key, ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED)
+
             val enabled =
                 preferences.getBoolean(
                     ModulePreferences.KEY_MODULE_ENABLED,
@@ -1115,29 +1119,12 @@ internal data class ModuleSettingsSnapshot(
                 contactBarAutoHideMs = preferences.getLong(ModulePreferences.KEY_CONTACT_BAR_AUTOHIDE_MS, ModulePreferences.DEFAULT_CONTACT_BAR_AUTOHIDE_MS).coerceIn(0L, 120_000L),
                 suggestionEnabled =
                     preferences.getBoolean(
-                        ModulePreferences.KEY_SUGGESTION_ENABLED,
-                        ModulePreferences.DEFAULT_SUGGESTION_ENABLED,
+                        ModulePreferences.KEY_SUGGESTION_ENABLED, ModulePreferences.DEFAULT_SUGGESTION_ENABLED,
                     ),
-                suggestionTorch =
-                    preferences.getBoolean(
-                        ModulePreferences.KEY_SUGGESTION_TORCH,
-                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
-                    ),
-                suggestionMusic =
-                    preferences.getBoolean(
-                        ModulePreferences.KEY_SUGGESTION_MUSIC,
-                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
-                    ),
-                suggestionInstall =
-                    preferences.getBoolean(
-                        ModulePreferences.KEY_SUGGESTION_INSTALL,
-                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
-                    ),
-                suggestionClipboard =
-                    preferences.getBoolean(
-                        ModulePreferences.KEY_SUGGESTION_CLIPBOARD,
-                        ModulePreferences.DEFAULT_SUGGESTION_CHILD_ENABLED,
-                    ),
+                suggestionTorch = child(ModulePreferences.KEY_SUGGESTION_TORCH),
+                suggestionMusic = child(ModulePreferences.KEY_SUGGESTION_MUSIC),
+                suggestionInstall = child(ModulePreferences.KEY_SUGGESTION_INSTALL),
+                suggestionClipboard = child(ModulePreferences.KEY_SUGGESTION_CLIPBOARD),
             )
         }
 

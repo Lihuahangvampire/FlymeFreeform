@@ -35,23 +35,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AbstractComposeView
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -142,7 +134,6 @@ internal class CornerRadialOverlayView(
      * 是为了让面板不必认识 `ModuleSettingsSnapshot`（它跑在 system_server 里）。
      */
     internal var payActions: List<String> = emptyList()
-    private val radialClipPath = Path()
     private val morePlatePath = Path()
     private val radialImages = mutableStateOf<List<ImageBitmap>>(emptyList())
     internal var panelImages: Map<android.content.ComponentName, ImageBitmap> = emptyMap()
@@ -753,6 +744,10 @@ internal class CornerRadialOverlayView(
         }
     }
 
+    /**
+     * @author bomo 条目绘制全部交给 [drawRadialMenuItems]（与设置页预览同一入口），
+     * 这里只负责把浮层的状态 / 图标 / 映射表喂进去。
+     */
     private fun DrawScope.drawRadialItems(
         metrics: RadialVisualMetrics,
         layout: RadialLayout,
@@ -763,95 +758,24 @@ internal class CornerRadialOverlayView(
         selectionRingColor: Color,
         moreSlot: MoreSlotVisuals,
     ) {
-        val direction = if (layout.side == CornerSide.Left) 1f else -1f
-        val overshoot =
-            direction * RadialEntryMotion.HORIZONTAL_OVERSHOOT_DP * metrics.pixelsPerBaseDp * motion.horizontalOvershoot
-        layout.itemCenters.forEachIndexed { index, destination ->
-            val centerX = layout.origin.x + (destination.x - layout.origin.x) * motion.radialProgress + overshoot
-            val centerY = layout.origin.y + (destination.y - layout.origin.y) * motion.radialProgress
-            val scale = motion.iconScale * contentScale
-            val ringProgress = itemRings.getOrNull(index)?.value ?: 0f
-            // @author bomo 选中项图标随蓝圈同步放大：同一 ringProgress（130ms 选中动画）驱动，
-            // 图标从原尺寸扩到 1.3 倍，圈始终包在放大后的图标外缘，形成「图标+圈一起长大」。
-            val iconEnlarge =
-                if (selectedIndexState.intValue == index) {
-                    1f + (SELECTION_RING_ENLARGE_SCALE - 1f) * ringProgress
-                } else {
-                    1f
-                }
-            val target = itemTarget(index)
-            val outerCount = outerApps().size
-            val isInnerItem = target != null && target >= outerCount
-            // @author bomo 悬停滚轮：进入提示呼吸脉动 + 可选立体感（窗口正面项放大）。
-            val spinScale =
-                if (isInnerItem && innerSpinEnabled()) {
-                    (1f + hoverHintPulse.value) * innerSpinDepthScale(index - outerCount - 1)
-                } else {
-                    1f
-                }
-            val diameter =
-                (if (isInnerItem) metrics.innerIconDiameter else metrics.iconDiameter) *
-                    scale * iconEnlarge * spinScale
-            rotate(motion.rotationDegrees, pivot = Offset(centerX, centerY)) {
-                if (target == null) {
-                    drawMoreSlot(moreSlot, centerX, centerY, diameter, contentAlpha)
-                } else {
-                    radialImages.value.getOrNull(target)?.let { image ->
-                        drawSystemImage(image, centerX, centerY, diameter, contentAlpha)
-                    }
-                }
-                // @author bomo 描边宽度 = 默认基准（图标直径 6.8%）× 设置「选中圈厚度」缩放 × 选中动画。
-                val strokeWidth =
-                    metrics.selectionRingMaxWidth * selectionRingWidthScale * scale * ringProgress
-                if (strokeWidth > 0f) {
-                    // @author bomo 选中圈：内径全程连接图标外径，描边完全落在图标外侧。
-                    // 修复：旧实现把已含 iconEnlarge 的直径再乘一次 SELECTION_RING_ENLARGE_SCALE
-                    // （双重放大），p=1 时圈内缘落在 1.69× 图标半径处，与图标外径（1.3×）
-                    // 之间留约 9dp 缝隙。现改为 innerEdge = 图标当前外径（随放大动画同步），
-                    // 描边中心 = innerEdge + strokeWidth/2，圈始终紧贴放大后的图标。
-                    val iconRadius = diameter / 2f
-                    val restRadius = iconRadius / iconEnlarge
-                    val innerEdge = restRadius + (iconRadius - restRadius) * ringProgress
-                    val ringOuter = innerEdge + strokeWidth / 2f
-                    drawCircle(
-                        color = selectionRingColor,
-                        radius = ringOuter,
-                        center = Offset(centerX, centerY),
-                        alpha = RadialEntryMotion.SELECTION_RING_ALPHA * contentAlpha,
-                        style = Stroke(width = strokeWidth),
-                    )
-                }
-            }
-        }
-    }
-
-    private fun DrawScope.drawSystemImage(
-        image: ImageBitmap,
-        centerX: Float,
-        centerY: Float,
-        size: Float,
-        alpha: Float,
-    ) {
-        if (image.width <= 0 || image.height <= 0 || size <= 0f) return
-        val aspectRatio = image.width.toFloat() / image.height
-        val drawWidth = if (aspectRatio >= 1f) size else size * aspectRatio
-        val drawHeight = if (aspectRatio >= 1f) size / aspectRatio else size
-        val destinationSize = IntSize(drawWidth.roundToInt().coerceAtLeast(1), drawHeight.roundToInt().coerceAtLeast(1))
-        radialClipPath.rewind()
-        radialClipPath.addOval(Rect(centerX - size / 2f, centerY - size / 2f, centerX + size / 2f, centerY + size / 2f))
-        clipPath(radialClipPath) {
-            drawImage(
-                image = image,
-                dstOffset =
-                    IntOffset(
-                        (centerX - destinationSize.width / 2f).roundToInt(),
-                        (centerY - destinationSize.height / 2f).roundToInt(),
-                    ),
-                dstSize = destinationSize,
-                alpha = alpha,
-                filterQuality = FilterQuality.High,
-            )
-        }
+        drawRadialMenuItems(
+            metrics = metrics,
+            layout = layout,
+            motion = motion,
+            contentAlpha = contentAlpha,
+            contentScale = contentScale,
+            itemRings = itemRings,
+            selectedIndex = selectedIndexState.intValue,
+            selectionRingWidthScale = selectionRingWidthScale,
+            selectionRingColor = selectionRingColor,
+            moreSlot = moreSlot,
+            outerCount = outerApps().size,
+            targetAt = ::itemTarget,
+            spinEnabled = innerSpinEnabled(),
+            hoverPulse = hoverHintPulse.value,
+            depthScaleAt = ::innerSpinDepthScale,
+            imageAt = { index -> radialImages.value.getOrNull(index) },
+        )
     }
 
     override fun onAttachedToWindow() {
