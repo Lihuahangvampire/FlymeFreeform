@@ -6,11 +6,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.ui.FlymeFreeformNavHost
 import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.theme.ColorSchemeMode
 import io.github.suqi8.coui.kmp.theme.ThemeController
 
 class MainActivity : ComponentActivity() {
@@ -26,15 +26,41 @@ class MainActivity : ComponentActivity() {
             (application as FlymeFreeformApplication).frameworkConnectionRepository
         val appRepository =
             (application as FlymeFreeformApplication).launcherAppRepository
-        val couiController = ThemeController(colorSchemeMode = ColorSchemeMode.MonetSystem)
+        val appearanceRepository =
+            (application as FlymeFreeformApplication).appAppearanceRepository
         setContent {
             val state = repository.state.collectAsStateWithLifecycle().value
             val apps = appRepository.apps.collectAsStateWithLifecycle().value
-            // @author bomo COUI 17 重写：只留一层 COUITheme（跟随系统深浅色 + Monet 取色）。
-            // ThemeController 不可变，参数（将来的 colorMode 设置）变化时必须重建，
-            // 所以按参数 remember；现在项目没有持久化的外观设置，跟随系统即可。
-            val controller = remember(couiController) { couiController }
+            val appearance = appearanceRepository.state.collectAsStateWithLifecycle().value
+            // @author bomo COUI 17 重写：只留一层 COUITheme。
+            // ThemeController 不可变，所以按外观参数重建：深色模式 / 主题色一变，整棵树立即换色，
+            // 模糊预设（LocalMaterialBackdrop 的取色）也跟着变。参数本身落盘在 AppAppearanceRepository。
+            val controller =
+                remember(appearance.colorSchemeMode, appearance.themeColor) {
+                    ThemeController(
+                        colorSchemeMode = appearance.colorSchemeMode,
+                        themeColor = appearance.themeColor,
+                    )
+                }
             COUITheme(controller = controller) {
+                // 强制浅色 / 深色时系统栏图标要跟着翻，否则「深色系统 + 浅色应用」会出现白底白字。
+                val darkTheme = COUITheme.colorScheme.isDark
+                SideEffect {
+                    enableEdgeToEdge(
+                        statusBarStyle =
+                            if (darkTheme) {
+                                SystemBarStyle.dark(Color.TRANSPARENT)
+                            } else {
+                                SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                            },
+                        navigationBarStyle =
+                            if (darkTheme) {
+                                SystemBarStyle.dark(Color.TRANSPARENT)
+                            } else {
+                                SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                            },
+                    )
+                }
                 FlymeFreeformNavHost(
                     state = state,
                     apps = apps,
@@ -114,6 +140,10 @@ class MainActivity : ComponentActivity() {
                     onRequestScopes = repository::requestMissingScopes,
                     onPinnedComponentsChange = repository::setPinnedComponents,
                     onInnerPinnedComponentsChange = repository::setInnerPinnedComponents,
+                    appearance = appearance,
+                    onThemeModeChange = appearanceRepository::setThemeMode,
+                    onAccentChange = appearanceRepository::setAccent,
+                    onLanguageChange = appearanceRepository::setLanguage,
                 )
             }
         }

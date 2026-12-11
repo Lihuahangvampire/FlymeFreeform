@@ -13,6 +13,10 @@ import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
+import io.github.mangi.flymefreeform.ui.appearance.AppAccent
+import io.github.mangi.flymefreeform.ui.appearance.AppAppearance
+import io.github.mangi.flymefreeform.ui.appearance.AppLanguage
+import io.github.mangi.flymefreeform.ui.appearance.AppThemeMode
 import io.github.mangi.flymefreeform.ui.nav.AppRoute
 import io.github.suqi8.coui.kmp.nav.core.NavDisplay
 import io.github.suqi8.coui.kmp.nav.core.rememberNavBackStack
@@ -142,6 +146,11 @@ internal fun FlymeFreeformNavHost(
     onRequestScopes: () -> Unit,
     onPinnedComponentsChange: (List<ComponentName>) -> Unit,
     onInnerPinnedComponentsChange: (List<ComponentName>) -> Unit,
+    /** @author bomo 通用页：应用自身外观（深色模式 / 主题色）与语言。 */
+    appearance: AppAppearance,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onAccentChange: (AppAccent) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
 ) {
     // @author bomo 底栏分类存在导航层：二级页返回时 ControlScreen 会离开组合，
     // 内部 rememberSaveable 会被登记表回收，导致「从名单页返回就跳回菜单页」。
@@ -240,6 +249,10 @@ internal fun FlymeFreeformNavHost(
                 onCategoryEnabledChange = onCategoryEnabledChange,
                 onRequestScopes = onRequestScopes,
                 onNavigateToPinnedApps = navigateToPinnedApps,
+                appearance = appearance,
+                onThemeModeChange = onThemeModeChange,
+                onAccentChange = onAccentChange,
+                onLanguageChange = onLanguageChange,
                 selectedTab = settingsTab,
                 onSelectTab = { settingsTab = it },
             )

@@ -45,6 +45,10 @@ import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
+import io.github.mangi.flymefreeform.ui.appearance.AppAccent
+import io.github.mangi.flymefreeform.ui.appearance.AppAppearance
+import io.github.mangi.flymefreeform.ui.appearance.AppLanguage
+import io.github.mangi.flymefreeform.ui.appearance.AppThemeMode
 import io.github.mangi.flymefreeform.ui.coui.CouiIcon
 import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
 import io.github.mangi.flymefreeform.ui.coui.CouiPageScaffold
@@ -182,6 +186,11 @@ internal fun ControlScreen(
     /** @author bomo 功能大类总闸变更（三级门禁第二级；关即撤钩）。 */
     onCategoryEnabledChange: (ModuleCategory, Boolean) -> Unit,
     onRequestScopes: () -> Unit,
+    /** @author bomo 通用页：应用自身外观（深色模式 / 主题色）与语言。 */
+    appearance: AppAppearance,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onAccentChange: (AppAccent) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
     onNavigateToPinnedApps: () -> Unit,
     /**
      * @author bomo 当前底栏分类（0 菜单 / 1 小窗 / 2 通知 / 3 系统 / 4 通用）。
@@ -202,12 +211,6 @@ internal fun ControlScreen(
     LaunchedEffect(state.canChangeSettings) {
         if (!state.canChangeSettings) cornerRangePreview = null
     }
-    val moduleSummary =
-        when {
-            !state.canChangeSettings -> stringResource(R.string.module_enabled_summary_waiting)
-            state.settings.enabled -> stringResource(R.string.module_enabled_summary_on)
-            else -> stringResource(R.string.module_enabled_summary_off)
-        }
     // @author bomo 大类总闸关闭时子卡整块不摆出来，只留总闸 + 说明卡（撤钩后子卡不改变任何行为）。
     val systemOn = state.settings.categorySystemEnabled
     val categoryOn =
@@ -218,11 +221,18 @@ internal fun ControlScreen(
             3 -> systemOn
             else -> true
         }
-    val cardState = if (categoryOn) state else state.copy(settingsLocked = true)
+    // @author bomo 置灰包装按「状态 + 本域总闸」记忆化：旧写法每次重组都 copy 一个新快照，
+    // 卡片入参恒变 → 整树重组，写入时和闪灰叠加起来就更明显。
+    val cardState =
+        remember(state, categoryOn) {
+            if (categoryOn) state else state.copy(settingsLocked = true)
+        }
     val listState = rememberLazyListState()
+    // @author bomo 顶栏标题跟随当前分类，五页各自显示自己的名字（菜单 / 小窗 / 通知 / 系统 / 通用）。
+    val pageTitleRes = SettingsTab.entries.getOrNull(selectedTab)?.labelRes ?: R.string.tab_menu
 
     CouiPageScaffold(
-        title = stringResource(R.string.screen_settings_title),
+        title = stringResource(pageTitleRes),
         wide = isWideWindow(),
         topBarStyle = CouiTopBarStyle.Large,
         bottomBar = { CouiSettingsBottomBar(selected = selectedTab, onSelect = onSelectTab) },
@@ -406,34 +416,20 @@ internal fun ControlScreen(
                         }
                     }
 
-                    else -> {
-                        item(key = "module_gate") {
-                            CouiSwitchRow(
-                                title = stringResource(R.string.module_enabled_title),
-                                summary = moduleSummary,
-                                checked = state.settings.enabled,
-                                enabled = state.canChangeSettings,
-                                onCheckedChange = onModuleEnabledChange,
-                                summaryPinned = true, // 运行状态不是说明。
-                            )
-                        }
-                        item(key = "runtime") { RuntimeCard(state, onRequestScopes) }
-                        item(key = "backup") {
-                            BackupCard(state = state, onRestore = onSettingsRestore)
-                        }
-                        item(key = "log_center") {
-                            LogCenterCard(onNavigateToLogCenter = onNavigateToLogCenter)
-                        }
-                        item(key = "environment") {
-                            EnvironmentCard(
-                                state,
-                                onPauseInLandscapeChange,
-                                onPauseInGameModeChange,
-                            )
-                        }
-                        item(key = "update") { UpdateCard() }
-                        item(key = "about") { AboutCard() }
-                    }
+                    else ->
+                        generalTab(
+                            state = state,
+                            appearance = appearance,
+                            onModuleEnabledChange = onModuleEnabledChange,
+                            onThemeModeChange = onThemeModeChange,
+                            onAccentChange = onAccentChange,
+                            onLanguageChange = onLanguageChange,
+                            onRequestScopes = onRequestScopes,
+                            onSettingsRestore = onSettingsRestore,
+                            onNavigateToLogCenter = onNavigateToLogCenter,
+                            onPauseInLandscapeChange = onPauseInLandscapeChange,
+                            onPauseInGameModeChange = onPauseInGameModeChange,
+                        )
                 }
                 item(key = "page_tail") { Spacer(Modifier.height(32.dp)) }
             }

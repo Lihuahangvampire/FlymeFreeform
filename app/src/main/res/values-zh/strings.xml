@@ -407,4 +407,26 @@
     <string name="category_panel_scale_title">面板缩放</string>
     <string name="category_pinned_apps_title">扇形应用</string>
     <string name="category_ring_color_title">选中圈颜色</string>
+
+    <string name="appearance_section_title">应用外观</string>
+    <string name="appearance_mode_title">深色模式</string>
+    <string name="appearance_mode_summary">默认跟随系统。可选浅色或深色覆盖，应用与浮层立即切换。</string>
+    <string name="appearance_mode_system">跟随系统</string>
+    <string name="appearance_mode_light">浅色</string>
+    <string name="appearance_mode_dark">深色</string>
+    <string name="appearance_accent_title">主题色</string>
+    <string name="appearance_accent_summary">跟随壁纸则从当前壁纸取色（Monet）；固定色使用 COUI 自带色板。</string>
+    <string name="appearance_accent_wallpaper">跟随壁纸</string>
+    <string name="appearance_accent_blue">蓝色</string>
+    <string name="appearance_accent_green">绿色</string>
+    <string name="appearance_accent_red">红色</string>
+    <string name="appearance_accent_orange">橙色</string>
+    <string name="appearance_accent_yellow">黄色</string>
+
+    <string name="language_section_title">语言</string>
+    <string name="language_title">应用语言</string>
+    <string name="language_summary">只改本应用。走系统的应用级语言接口，重启后保持。</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_zh">简体中文</string>
+    <string name="language_en">English</string>
 </resources>
