@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -14,6 +15,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import android.util.Log
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -30,7 +32,9 @@ import androidx.core.graphics.drawable.toBitmap
 import io.github.mangi.flymefreeform.apps.AppSelectionPolicy
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.RadialIconCache
 import io.github.mangi.flymefreeform.config.SharedSettings
+import io.github.mangi.flymefreeform.config.ToolCatalogCodec
 import io.github.mangi.flymefreeform.gesture.AdaptiveCornerGestureConfig
 import io.github.mangi.flymefreeform.gesture.CornerGestureEngine
 import io.github.mangi.flymefreeform.gesture.CornerSide
@@ -176,12 +180,23 @@ internal object SimCatalogLoader {
         val lines = raw.lines().filter { it.isNotBlank() }
         val outerCount = lines.firstOrNull()?.trim()?.toIntOrNull() ?: return null
         val packageManager = context.packageManager
+        val deviceIcons = deviceIcons(context)
         val entries =
             lines.drop(1).mapNotNull { line ->
                 val parts = line.split('\t')
                 val component = ComponentName.unflattenFromString(parts[0]) ?: return@mapNotNull null
-                app(context, packageManager, component, parts.getOrNull(1))
+                app(
+                    context = context,
+                    packageManager = packageManager,
+                    component = component,
+                    labelOverride = parts.getOrNull(1),
+                    iconOverride = deviceIcons[parts[0]],
+                )
             }
+        Log.i(
+            "RadialSim",
+            "catalog=DEVICE outer=$outerCount entries=${entries.size} icons=${deviceIcons.size}",
+        )
         if (entries.isEmpty()) return null
         val outer = entries.take(outerCount.coerceIn(0, entries.size))
         return SimCatalog(
@@ -192,11 +207,30 @@ internal object SimCatalogLoader {
         )
     }
 
+    /**
+     * 真机图标副本（system_server 广播、App 落盘）：72px WEBP，按 `flatten 组件` 索引。
+     * 换机器 / 换系统版本时图标不依赖本机 `PackageManager`，预览照样能画出同一套。
+     */
+    private fun deviceIcons(context: Context): Map<String, ImageBitmap> {
+        val catalog = RadialIconCache.read(context) ?: return emptyMap()
+        return ToolCatalogCodec
+            .decode(catalog)
+            .mapNotNull { record ->
+                val bytes = record.iconPng ?: return@mapNotNull null
+                val bitmap =
+                    runCatching {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    }.getOrNull() ?: return@mapNotNull null
+                record.alias to bitmap.asImageBitmap()
+            }.toMap()
+    }
+
     private fun app(
         context: Context,
         packageManager: PackageManager,
         component: ComponentName,
         labelOverride: String? = null,
+        iconOverride: ImageBitmap? = null,
     ): SimApp? {
         val icon: Drawable? =
             runCatching {
@@ -204,10 +238,6 @@ internal object SimCatalogLoader {
             }.getOrElse {
                 runCatching { packageManager.getApplicationIcon(component.packageName) }.getOrNull()
             }
-        // 工具条目（截屏之类）在 App 进程查不到图标，用中性占位圆，保证预览与真机条目数量一致。
-        val bitmap =
-            runCatching { icon?.toBitmap(ICON_BITMAP_SIDE, ICON_BITMAP_SIDE) }.getOrNull()
-                ?: placeholderIcon()
         val label =
             labelOverride
                 ?.takeIf { it.isNotBlank() }
@@ -217,7 +247,15 @@ internal object SimCatalogLoader {
                         .loadLabel(packageManager)
                         .toString()
                 }.getOrElse { component.packageName }
-        return SimApp(component = component, label = label, icon = bitmap.asImageBitmap())
+        // 图标优先级：真机下发的那枚（同一套外观）> 本机 PackageManager > 中性占位圆。
+        val resized =
+            runCatching { icon?.toBitmap(ICON_BITMAP_SIDE, ICON_BITMAP_SIDE) }.getOrNull()
+        val drawn = iconOverride ?: resized?.asImageBitmap()
+        return SimApp(
+            component = component,
+            label = label,
+            icon = drawn ?: placeholderIcon().asImageBitmap(),
+        )
     }
 
     private fun placeholderIcon(): Bitmap {

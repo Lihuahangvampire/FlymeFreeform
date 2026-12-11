@@ -5,7 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import io.github.mangi.flymefreeform.FlymeFreeformApplication
+import io.github.mangi.flymefreeform.config.RadialIconCache
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
+import io.github.mangi.flymefreeform.config.ToolCatalogCodec
 
 /**
  * 接收 Hook 进程广播的共享状态并落盘（**只有模块 App 能写框架远端配置**）。
@@ -39,6 +41,13 @@ internal class SharedStateReceiver : BroadcastReceiver() {
                 repository.writeToolCatalog(catalog)
                 // 写入与刷新共用同一个单线程 worker，顺序有保证：刷新时目录已落盘。
                 application.launcherAppRepository.refreshTools()
+            }
+            SharedStateProtocol.KIND_RADIAL_CATALOG -> {
+                // 扇形真机清单的带图标副本：顺序/内外圈划分仍以 Settings.Global 的纯文本为准，
+                // 这里只补图标（同一套 72px WEBP），预览不再依赖本机 PackageManager。
+                val catalog = intent.getStringExtra(SharedStateProtocol.EXTRA_CATALOG) ?: return
+                if (ToolCatalogCodec.decode(catalog).isEmpty()) return
+                RadialIconCache.write(context, catalog)
             }
         }
     }

@@ -45,6 +45,14 @@ internal object ModulePreferences {
     const val KEY_TOOL_CATALOG = "tool_catalog_v1"
 
     /**
+     * @author bomo 扇形菜单「真机清单」的**带图标**副本（system_server 广播、App 落盘）。
+     *
+     * 顺序与内外圈划分以 `Settings.Global` 的 `flymefreeform_radial_catalog_v1` 为准，
+     * 这里只补图标（72px WEBP），保证预览不依赖本机 `PackageManager` 也能画出同一套图标。
+     */
+    const val KEY_RADIAL_ICON_CATALOG = "radial_icon_catalog_v1"
+
+    /**
      * @author bomo 「全部」面板整体缩放百分比（80 = 原尺寸的 80%）。
      * 写入方是模块 App（设置界面的滑条），侧边栏进程开面板时按只读方式取值，
      * 因此改完滑条**下次打开面板即生效**，无需重启。

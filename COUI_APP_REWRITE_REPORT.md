@@ -1138,3 +1138,54 @@ git revert <this-commit>
 
 注意：framework 侧改动要重启一次 zygote（`su -c 'setprop ctl.restart zygote'`，禁 `adb reboot`）才会装载；
 App 侧改动装包即生效。清单只在浮层真的刷新一次后才会写进 `Settings.Global`，所以装完必须先呼出一次扇形。
+
+## §25.10 扇形图标跟随真机下发：广播走不通，改 Settings.Global 分片
+
+### 目标
+上一节把**清单**（顺序 / 外圈数）对齐了，但图标仍然由 App 自己用 `PackageManager` 取。换台机器、换系统版本，
+同一份清单画出来就是灰圆或另一套图标。要求：图标也由 framework 下发，本机 `PackageManager` 只作次选，
+中性灰圆是最后兜底。
+
+### 第一次尝试（失败，记录在此避免重走）
+设计：`Settings.Global` 只放纯文本清单（32KB 单值上限，够），图标走**定向广播**
+（`KIND_RADIAL_CATALOG`、`ToolCatalogCodec` 文本、每项 72px WEBP base64、整包 34254 字节），
+App 侧 `SharedStateReceiver` 收到后落私有文件 `files/radial_icon_catalog_v1.txt`。
+
+实测两处卡点，都不是体积问题：
+1. 广播以「未指定用户」发出 —— logcat 报 `Calling a method in the system process without a qualified user`，
+   `ContextImpl.sendBroadcast`。改成 `sendBroadcastAsUser(intent, 主用户)` 后该告警消失
+   （`UserHandle.SYSTEM` 是隐藏 API，用反射 `getUserHandleForUid(0)` 取）。
+2. 告警消失、`dumpsys activity broadcasts` 里也能看到条目（`pkg=io.github.mangi.flymefreeform`、`has extras`），
+   但接收端进程根本没被拉起来 —— `run-as` 里始终没有那个文件，`logcat` 无 `onReceive` 痕迹。
+   即 ColorOS 启动管控把「发给未运行 App 的广播」吞了（侧边栏工具目录那条通道当年也是这个结论）。
+
+### 最终实现（三路，主通道不依赖进程拉起）
+- **主通道** `config/RadialIconChannel.kt`：同一份带图标文本按 8000 字符切片写进 `Settings.Global`，
+  键位 `flymefreeform_radial_icons_v1_meta`（片数）+ `flymefreeform_radial_icons_v1_0..N`；
+  每次整份重写，多余旧片删除。App 侧随时读得到，`Settings.Provider` 无缓存。
+- **附通道** 广播：保留，App 在跑时顺手落一份私有文件缓存（`RadialIconCache.read` 先读分片、再读文件）。
+- **兜底** 中性灰圆 `placeholderIcon()`（96px，`#E8E8E8`），三层优先级 = 真机下发 > 本机 `PackageManager` > 灰圆。
+
+分片是必须的：整包 34254 字节，`Settings.Global` 单值上限 32KB，直接 `putString` 会抛
+`IllegalArgumentException`；切 5 片后实测正常。
+
+### 验证
+- framework 日志：`RADIAL_CATALOG_RELAYED outer=6 total=13 bytes=34254`。
+- `settings list global | grep -c flymefreeform_radial_icons_v1` = 6（meta + 5 片），`_0` 片首行即
+  `com.sukisu.ultra/...MainActivity	 SukiSU Ultra` + base64。
+- App 日志：`RadialSim: catalog=DEVICE outer=6 entries=13 icons=13` —— 13 项全部拿到 framework 下发的图标，
+  不是本地兜底。装包前后（`force-stop` 后冷启）都是这个数，说明与进程状态无关。
+- 截图：`a9.png` 预览悬停展开 = 123 / 相册 / 相机 / Telegram / 豆包 / MT / 高德 / LSPosed / 酷安 / SukiSU /
+  Via + 「全部」盘（13 项），与真机浮层 `r5.png` 同一套图标与同一顺序。
+
+### 踩坑备忘
+- `a4/a5/a6` 三张截图里的扇形其实**不是预览**，是上一次 adb 合成手势丢了 `UP` 导致真机浮层卡在页面上；
+  用 `input tap 620 300` 清掉后 `a9.png` 才是真正的预览。判断方法：卡住的浮层会盖在设置行之上、且不带卡片裁剪。
+- 行数门禁：`RadialIconChannel.kt` 是新文件（未进基线），`FrameworkConnectionRepository.kt` 保持 945 未动。
+- `SharedStateReceiver.kt` 里 ktlint 报的 `function-signature` 等告警属于既有代码风格，未顺手改（避免 diff 膨胀）。
+
+### 回滚
+```bash
+git revert <this-commit>
+```
+framework 侧改动同样要重启 zygote 才装载；装完必须先呼出一次扇形，清单与图标才会写进 `Settings.Global`。

@@ -23,6 +23,14 @@ internal object SharedStateProtocol {
     const val KIND_TOOL_CATALOG = 2
 
     /**
+     * @author bomo 扇形菜单真机清单的**带图标**副本：system_server 目录刷新后发布。
+     *
+     * 顺序与内外圈划分走 `Settings.Global` 的纯文本（体积小、可跨进程直读），
+     * 这里补图标（72px WEBP，整包约 50KB，`Settings.Global` 单值上限 32KB 存不下）。
+     */
+    const val KIND_RADIAL_CATALOG = 3
+
+    /**
      * App 主动向 system_server 索要工具目录。
      * 被动等中继会被 ColorOS 的启动延迟策略拖住（实测 BootPressureHolder delay start），
      * 打开设置时主动要一次最可靠。
