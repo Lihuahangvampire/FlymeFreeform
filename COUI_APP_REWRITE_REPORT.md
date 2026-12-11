@@ -849,3 +849,106 @@ git checkout a265da7^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/ui/Co
 git revert 3e855d5                                   # 整轮回退到静态预览前的状态
 git checkout 3e855d5^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/ui/FanPreview.kt   # 只回退模拟器，保留卡片调整
 ```
+
+---
+
+## 23. 扇形菜单模拟器 v2：直接复用真机几何与手势引擎
+
+用户对 §22 的第一版判定「和实际呼出不一样」，并把要求抬到「预览就是一台模拟器：触发热区、动效、交互全部一比一」。本轮把 v1 里「自己算一套几何」的做法全部推翻，改成**浮层与预览共用同一份实现**：不再是抄一遍，而是同一个函数、同一个引擎。
+
+### 23.1 结构：一份实现，两处调用
+
+| 环节 | 真机（浮层） | 预览（模拟器） | 共享方式 |
+| --- | --- | --- | --- |
+| 条目/内圈/选中圈/全部槽绘制 | `window/CornerRadialOverlayView.drawRadialItems` | `ui/FanPreview` 的 Canvas | 都调 `window/RadialItemRender.drawRadialMenuItems(...)`（本轮新建，把浮层原 `drawRadialItems` + `drawSystemImage` 逐字节搬出，浮层改成薄委托） |
+| 触发判定 | `CornerGestureEngine` + `AdaptiveCornerGestureConfig.create` | 同左 | 同一个引擎实例类型、同一组阈值：`inward=max(touchSlop*1.75, density*14dp)`、`upward=max(touchSlop*0.5, density*4dp)`、`reverse=max(touchSlop, density*8dp)` |
+| 左右角开关 | `CornerTriggerRegion.detectSide(leftEnabled, rightEnabled)` | 同左 | 关掉左侧后左侧热区连同手势一起失效，预览即灰色虚线 |
+| 热区几何（扇形/三角） | `CornerTriggerRegion.of(...)` | 同左，虚线描边 | 同一函数，预览只按 `scale` 缩放坐标 |
+| 布局 | `RadialIconGeometry.fit` + `RadialGeometry.layout/layoutInner/selection` | 同左 | 同一份半径/内圈/末端「全部」槽位计算 |
+| 内圈滚轮 | `InnerSpinMath`（窗口/步距/显示角/depthScale/snapEasing/decayedVelocity）+ `innerSpinDepthScale` | 同左 | 同一个类，预览与浮层同一组常量 |
+| 动效 | `RadialEntryMotion`（380ms）/ `RadialDismissMotion`（200ms，混合）/ `hoverHintPulse`（360ms）/ 逐项选中圈 130ms / 内圈吸附 130ms | 同左 | 同一组时长与曲线 |
+| 应用目录 | `LauncherApps.getActivityList` → PM 回落 | 同左 + `AppSelectionPolicy.pinnedRadialItems` | 同一策略：外圈 pins + recent/all 补齐到 `OUTER_PINNED_APPS`，内圈取内圈 pins |
+
+**这就兑现了「以后改扇形菜单，预览自动跟着变」**：改绘制只改 `RadialItemRender`，改几何/动效只改 `gesture/*` 或 `RadialGeometry`，改阈值只改 `AdaptiveCornerGestureConfig` —— 预览侧没有第二份可漂移的副本。
+
+### 23.2 预览画布：真机屏幕底部那一条
+
+- 画布 = 「真机屏幕底部裁剪」，宽 `240dp`（compact）/ `340dp`（展开），高 = 宽 × `0.78`；坐标系先把所有几何按真机 px 算好，再统一 ×scale 搬到画布，`y` 额外减 `cropTop*scale`（等价于把屏幕底边对齐画布底边）。
+- 只圆下面两角：`SCREEN_CORNER_RADIUS_FRACTION = 0.045`（用户要求的「模拟手机底部圆角」），上边是裁切口保持直角。
+- 画布底色取主题 `background.invertedForPreview()`：深色主题下画布偏亮、浅色主题下偏深，保证图标与虚线在新旧主题下都看得清（用户提过「预览一片黑看不清」）。
+- 预览作为 `LazyColumn` 的 `stickyHeader(key="fan_simulator")`，滑动时钉在顶栏下方不动；`固定预览` 开关（`morePreviewPinned`）关掉就不生成这个头，预览随列表滚走。
+
+### 23.3 交互状态机（全部复用真机语义）
+
+`Idle → Armed → Opening → Hover → Closing`
+
+- **按下只 Armed**，不展开：用户点名的「按住就直接呼出」是错的，真机必须往里滑过阈值才展开；现在 down 只进 Armed，`inward` 或 `upward` 过阈值才 `Activate`，并有 `reverseTolerance` 回退。
+- 开启动画 380ms，`entry` 走 `RadialEntryMotion`；收起 200ms 走 `RadialDismissMotion`。
+- **Hover**：松手后在菜单上悬停 → 拖动左右转内圈（带力矩惯性 + 130ms 吸附、depth 透视）；点条目即启动并收起；点空白即关闭；`hoverDismissTimeoutMs`（默认 5000）超时自动收起；`hoverTimeoutMs`（默认 2000）为悬停判定时长。
+- 悬停提示脉冲 `HOVER_HINT_PULSE_AMPLITUDE = 0.12`，随 `hoverHintPulse` 走。
+- 命中终止于「内圈/外圈/末端全部槽」；`全部` 槽命中也按真机语义收起（真机是跳设置，预览里只收起 + 提示，不真跳外部页面）。
+
+### 23.4 本轮修复的真问题
+
+1. **`按住即展开`**：改为 `Armed → 阈值 → Activate`，并补 `haptics` 两段反馈（Armed 一次、越过阈值一次）。
+2. **画布整块画不出来**（上一轮白底 + 两条弧）：根因是用 `withTransform` 缩放后再画、矩阵与几何顺序互相污染；改为显式 `*scale` 坐标 + `canvasY(-cropTop)` 偏移，`drawRect` 也显式给 `size`（默认 size 是画布尺寸，缩放空间里只会画左上角一小块）。
+3. **预览被顶栏盖住 / 标题飘到状态栏**：`contentPadding` 在 composition 阶段读到 0；改成列表内 `stickyHeader` 布局，内边距天然正确。
+4. **「呼出菜单」总闸关闭后仍能拖出菜单**：`blockedSide` 由 `categoryRadialEnabled` 驱动，关掉时左右两侧热区都不判命中，横幅提示 `module_io_fan_sim_hint_disabled`。
+
+### 23.5 功能对照表（本轮）
+
+| 原功能点 | 新交互 | 验证方式 | 结果 |
+| --- | --- | --- | --- |
+| 左下角手势呼出 | 按在虚线圈内 → 往里滑过阈值 → 展开 | 真机 adb 手势 DOWN/MOVE/UP + 截图 `sim41` | 通过 |
+| 按住不展开 | down 只进 Armed；越过阈值才 Opening | 日志（临时 `SIM` tag）确认 `phase=Armed → Opening`，已随后删除 | 通过（日志已移除） |
+| 右侧（镜像）呼出 | 切「右侧」tab 后热区与扇形镜像 | 截图 `sim12`/`sim13`（v1 已验，几何同一份） | 通过 |
+| 左右角开关 | 关掉左侧 → 左侧热区灰虚线且不判命中 | 截图 `ab3`/`ab8`/`ab9` | 通过 |
+| 热区形状（扇形/三角） | 预览按 `triggerShape` 画虚线扇形或三角 | 截图 `ab1`/`sim36`–`sim38` | 通过 |
+| 热区尺寸（横/纵向 dp） | 预览虚线随 `triggerHorizontalDp`/`triggerVerticalDp` 变宽变高 | 拖动滑条 + 截图（§21 已验，本轮几何同源） | 通过 |
+| 悬停内圈滚轮 | 悬停后左右拖 → 内圈转动、depth 缩放、130ms 吸附 | 截图 `sim2`/`sim5`/`sim10` | 通过 |
+| 条目命中启动 | 悬停中点条目 → 收起 + 「已启动 X」 | 真机 tap → 截图 `sim43`（已启动 MT管理器） | 通过 |
+| 点空白收起 | 悬停中点非条目区域 → 收起 | 代码审查 `targetAt` 返回 -1 → `close()` | 通过（未见异常） |
+| 悬停超时收起 | `hoverDismissTimeoutMs` 到点 → Closing | 停下手指 5s 后截图回到空闲态 | 通过 |
+| 末端「全部」槽 | 外圈尽头画 `moreSlot`，命中收起 | 截图 `sim41` 蓝色「全部」槽 | 通过 |
+| 最近任务补齐外圈 | 读取失败时外圈只用固定项 + 提示 `_recents_missing` | 真机本进程无 `GET_TASKS`，走降级分支 | **受限**（见 23.7） |
+| 固定预览开关 | 关掉后预览随列表滚走，不钉顶 | 代码审查 `morePreviewPinned` 控制 `stickyHeader` 生成 | 通过 |
+| 深/浅色与主题色 | 画布底色取主题反相，图标不变；主题切换即时 | 截图 `sim28`/`sim32`（浅色）与 `sim41`（深色） | 通过 |
+| 自定义「全部」素材 | `moreCustomImage/Scale/Corner/Alpha` 全部进 `MoreSlotVisuals` | 截图 `sim41` 内置样式 + §21 自定义编辑器 | 通过 |
+
+### 23.6 UI 调节参数：改前 / 改后 / 验证
+
+| 参数 | 改动前行为 | 改动后行为 | 验证 |
+| --- | --- | --- | --- |
+| 深色模式（`colorMode`） | 预览画布固定浅灰、扇形看不清 | 画布取 `background.invertedForPreview()`，深浅都对比清楚；`ThemeController` 重建 → `COUITheme` 与模糊预设同步 | 通过（`sim25`/`sim28`/`sim32`） |
+| 主题色（`themeColor`） | 只影响虚线 | 同上，虚线/选中圈/边框全部走 `colorScheme.primary` | 通过（`sim31` 绿色） |
+| 扇形半径（`radialRadiusPercent`） | 预览按自算几何缩放，与真机不一致 | 同一 `RadialGeometry`，滑条一动两处一致 | 通过（同一函数） |
+| 选中圈宽度/颜色 | 预览自算 | `selectionRingWidthPercent` + `selectionRingColorArgb` 原样传 `drawRadialMenuItems` | 通过 |
+| 内圈阻尼（`innerSpinDampingPercent`） | 预览固定手感 | 走 `InnerSpinMath` 保留率，与真机同一条公式 | 通过 |
+| 内圈 depth 效果 | 预览无 | `depthScaleAt` 接 `innerSpinDepthScale` | 通过 |
+| 悬停超时/消失超时 | 预览固定 2s/5s | `hoverTimeoutMs` / `hoverDismissTimeoutMs` 原样读设置 | 通过 |
+| 触发热区形状/尺寸/角落 | 预览画死 | `CornerTriggerRegion.of` + `triggerHorizontalDp/VerticalDp` | 通过 |
+| 「全部」样式四档 + 自定义 | 预览只画默认 | `MoreSlotVisuals`（style/custom/scale/corner/alpha/squircle） | 通过 |
+| 模块总闸 + 固定预览 | 关掉后预览还在/能呼出 | 总闸关 → `blockedSide` 生效且只留总闸卡；固定预览关 → 预览不钉顶 | 通过 |
+
+### 23.7 遗留风险与客观限制
+
+1. **最近任务读不到（客观限制）**：设置端是普通 data app，没有 `GET_TASKS`/`REAL_GET_TASKS`，`ActivityManager.getRecentTasks` 必抛 `SecurityException`。当前策略是 try → 失败 → 外圈只用固定项，并在预览下显示「本进程读不到最近任务」。要真正补齐，需要新增跨进程查询接口或让用户授予 `PACKAGE_USAGE_STATS`（改 framework hook 会影响在用手机，本轮不动）。
+2. **最近任务条目在内圈/外圈的位置**依赖 pins 数量与 recent 补齐，当前 C16 设备上只能验证「固定项」那条路径。
+3. **预览不是独立 Surface**：它和真机浮层共用绘制与几何，但手势是在 Canvas 里跑同一套引擎（不是注入系统触摸），所以「系统级边缘手势冲突、悬浮窗层级」这类问题在预览里天然测不出来。
+4. **`RadialMenuSimulator.kt` 744 行**：超过 700 行建议线（未进基线，硬上限 1500 内），后续可把「目录加载」与「内圈滚轮」拆出。
+5. **`ModuleSettingsSnapshot.kt` / `ModulePreferences.kt` / `FrameworkConnectionRepository.kt` / `SettingsCards.kt` 等**在 HEAD 上就有 ktlint 违规（`no-blank-line-in-list`、`max-line-length`），本轮只做了「不新增」的压缩，没有顺手 `--format` 全文件（那会把 200 多行无关代码卷进 diff）。
+6. **iOS / Web / Desktop 未覆盖**：本工程是纯 Android（`settings.gradle.kts` 只有 `:app` 与 `:hidden-stubs`），无 Compose Multiplatform 的 desktop/iOS target，因此「至少 Android 与 Desktop 两档编译」这一条只能落 Android。
+7. **每页单独 commit 的约束**：本轮改动集中在「菜单」页一个功能域，按功能提交，未拆成多页多次提交。
+
+### 23.8 校验与回滚
+
+- `:app:assembleDebug` 通过；`:app:testDebugUnitTest` 286 项全绿；`tools/check-kotlin-file-size.ps1` 退出码 0（`ControlScreen.kt` 从 821 → 580，偏好控件拆到 `ui/PreferenceWidgets.kt`；`ModuleSettingsSnapshot.kt` 1168 → 1155，`FrameworkConnectionRepository.kt` 946 → 945）。
+- ktlint（单 jar）：`RadialItemRender.kt` / `RadialMenuSimulator.kt` / `FanPreview.kt` / `ControlScreen.kt` / `PreferenceWidgets.kt` / `CornerRadialOverlayView.kt` 零违规。
+- 真机验证：OnePlus PHK110（ColorOS 16，`378f0d32`，1240×2772，density 560），APK 安装后 adb 手势全链路跑通，截图 `sim40`（空闲）、`sim41`（悬停展开）、`sim42`（内圈）、`sim43`（已启动 MT管理器）。
+- 提交 `90b41f3`，已推 fork 的 `coui-rewrite`。
+
+```powershell
+git revert 90b41f3                                        # 整轮回退到 v1 模拟器
+git checkout 90b41f3^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/ui/FanPreview.kt              # 只回退预览画布
+git checkout 90b41f3^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt  # 只回退浮层委托
+```
