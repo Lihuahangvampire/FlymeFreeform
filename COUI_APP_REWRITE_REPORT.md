@@ -665,3 +665,84 @@ git checkout 4b8d3b5 -- app/src/main/kotlin/io/github/mangi/flymefreeform/config
 回退 `window/*` 后需要 `su -c "setprop ctl.restart zygote"`（约 45–60s）才生效；只回退 App 侧 UI 装完即可。
 
 校验：`assembleDebug` 通过、`testDebugUnitTest` 286 项全绿、行数门禁 `SIZE_EXIT=0`、两份 `strings.xml` 双语齐全、ktlint 对新改文件 0 违规。提交 `91e13ec`，已推 `fork` 的 `coui-rewrite`（远端 main）。
+
+## 21. 「全部」槽内置三档 + 整条扇形预览（2026-12-11 第二轮）
+
+用户把「更多」槽定名为「全部」，并以三张参考图确认三档内置外观，随后追加六条口径：内置也吃调节参数、圆角 100% 的旧刻度要等价到新范围并标成推荐、预览要画整条扇形（应用条目 + 末端槽）、左右侧用 TabRowWithContour 切、预览钉在设置页顶部滚动不动（可开关）、所有参数都同步进预览。本节记录这一轮的落地与验证。
+
+### 21.1 命名与样式
+
+| 改动点 | 位置 | 说明 |
+| --- | --- | --- |
+| 「更多」→「全部」 | `window/MoreSlotRender.kt` · `res/values*/strings.xml` | `more_slot_label` = All / 全部；`module_io_more_button_title` = All button / 全部按钮 |
+| 三档内置 key | `config/MoreButtonStyle.kt` | `BuiltIn1(0) / BuiltIn2(1) / BuiltIn3(2) / Custom(3)`，`DEFAULT = BuiltIn1`，`fromStored` 按 0..3 匹配，旧存储值天然兼容 |
+| 内置外观 | `window/MoreSlotRender.kt` | sweep 渐变环 + 三颗线性渐变点，几何全按槽径比例（`RING_DIAMETER_FRACTION = 0.905`、`RING_STROKE_FRACTION = 0.064`、`DOT_DIAMETER_FRACTION = 0.129`、`DOT_GAP_FRACTION = 0.194`） |
+| 内置一柔光 | 同上 | 5 圈外扩柔光（`GLOW_BASE_ALPHA = 0.14`、`GLOW_STEP_FRACTION = 0.028`）+ 点径向光晕（`DOT_GLOW_SCALE = 2.1`、`DOT_GLOW_ALPHA = 0.5`） |
+
+### 21.2 三档内置同样吃「图片大小 / 圆角 / 不透明度」
+
+用户口径：「内置的是跟自定义一样的，也算是图片，自定义的参数对其也是一样的作用」。`drawBuiltInSlot` 现在按 `customScalePercent` 缩放环与点、按 `customAlphaPercent` 调透明度、整体裁进 `buildSlotPath(cornerPercent)` 的底板内；`drawPlate` 用同一条路径，所以三个滑条对四档都生效，只有「自定义」才多出导入素材那一行。
+
+圆角路径不再依赖 COUI 的 `addSquircleRect`：自写超椭圆 `buildSlotPath` + `addSmoothSquare`（`SQUIRCLE_EXPONENT = 4.2`、`CIRCLE_EXPONENT = 2f`、`CORNER_SAMPLES = 12`，四角采样 `u = r - r·sin^q(t)`、`v = r - r·cos^q(t)`，q = 2/n）。
+
+### 21.3 圆角推荐刻度
+
+`ModulePreferences.RECOMMENDED_MORE_CUSTOM_CORNER_PERCENT = 90`，同时把 `DEFAULT_MORE_CUSTOM_CORNER_PERCENT` 也设为 90。`buildSlotPath` 里 0–90 按超椭圆半径线性、90–100 只把指数从 4.2 降到 2（半径不变），于是 **100 = 纯圆、90 = 旧刻度的 100%**。滑条 `RemotePercentSliderPreference` 新增可选 `recommended: Float?`，命中时数值后挂「推荐 / Recommended」标签。
+
+旧存储值不做迁移：以前存的 100 现在渲染成纯圆，需手动拖到 90 —— 已在 20.6 写明，这里再确认一次。
+
+### 21.4 预览：整条扇形 + 全参数同步
+
+`ui/FanPreview.kt`（新文件）不再自己造几何，而是**按真机屏幕像素算**，再等比缩印：
+
+1. `RadialIconGeometry.fit(screenW, screenH, density, OverlaySafeInsets(), itemCount = 外圈应用 + 1, innerCount, radiusScale = radialRadiusPercent / 100)`；
+2. `RadialGeometry.layout / layoutInner` 用同一套角度（`SPAN_DEGREES = 84`、`SAFE_DEGREES = 3`，末位 0 号槽 =「全部」）；
+3. 缩印系数 `scale = canvasWidth / screenWidth`，`mapY(y) = h - (screenH - y) * k`，Right 侧走镜像；
+4. 外圈应用圆裁、末端「全部」走 `drawMoreSlot`，内圈也画；
+5. 选中圈用真机同一公式：`strokeWidth = selectionRingMaxWidth * (selectionRingWidthPercent / 100f) * scale`，`radius = iconRadius + strokeWidth / 2`，颜色按 `selectionRingColorArgb`（跟随系统时取 `system_accent1_500`），静态画在第一枚应用上。
+
+同步的参数：样式（含自定义素材）+ 图片大小 / 圆角 / 不透明度、扇形半径、选中圈厚度 / 颜色、外圈与内圈应用集合、左 / 右侧。**未同步**：`fillOuterWithRecent` 的「补最近使用」只画已固定应用，预留。
+
+### 21.5 预览钉顶
+
+`ControlScreen` 的 tab 0 结构从「Box { LazyColumn }」改成「Box { Column { 预览; LazyColumn(weight 1f) } }」：
+
+- 预览用 `Modifier.padding(top = scope.contentPadding.calculateTopPadding())` 落在顶栏下方，列表从它下面开始滚，**不会盖住顶栏标题**（第一版用 `stickyHeader` 试过，sticky 头贴的是 viewport 顶而不是 contentPadding 顶，会压标题，已废弃）；
+- 预览卡加不透明 `backgroundWithCard`，否则滚动内容透过 COUI 半透明卡片糊成一片；
+- 预览在列表外，手指从预览上滑不会带动列表，于是 `pointerInput` 里把纵向拖动转发给 `listState.scrollBy(-dragAmount)`，整屏都能滚；
+- 新增开关「固定预览」（`more_preview_pinned_v1`，默认开）：关掉后 `showPreview = true`，预览回到「全部按钮」卡下方随列表滚动。
+
+### 21.6 真机验证（C17 `6fb60354`，1440×3168，深色）
+
+| 验证点 | 手段 | 结果 |
+| --- | --- | --- |
+| 预览钉在顶部、不随列表滚动 | `w2.png`（滚到「选中圈颜色」）/ `w3.png`（滚到「悬停与内圈转动」）两帧预览位置不变 | 通过 |
+| 预览不压顶栏标题 | `w2.png` / `w3.png` 中「菜单」完整可见 | 通过 |
+| 从预览区域起手滑动仍能滚列表 | 自 `y=900` 起手 swipe，内容从「触发热区」滚到「扇形应用策略」 | 通过 |
+| 预览绘制整条扇形（应用条目 + 末端「全部」+ 内圈） | `w2.png` | 通过 |
+| 选中圈厚度 / 颜色进预览 | 当前 150% 一档，环明显加粗、颜色跟随蓝色 | 通过（数值口径一致） |
+| 「固定预览」关掉 → 预览回到卡片内 | `z2.png`（「扇形预览」卡出现在「全部按钮」下方，「固定预览」开关 off） | 通过 |
+| 再打开 → 预览回顶部、开关 on | `z3.png` | 通过 |
+| 左右侧切换 | TabRowWithContour「左侧 / 右侧」 | 通过（上一轮已验证右侧镜像） |
+| 深色主题下预览可读 | 预览底为反相浅灰、槽底为深色板 | 通过 |
+
+### 21.7 遗留风险
+
+1. `fillOuterWithRecent` 未进预览：外圈未满时真机会补最近使用，预览只画已固定应用 —— 想看一致得再补一条 recent 查询，属新增功能，未擅自做。
+2. 三档内置的 `customScalePercent / customAlphaPercent` 只在代码层核对过路径，没在真机逐档把三个滑条各拖一遍截图（滑条命中区不稳，本轮多次点按/拖动圆角滑条都落在 tooltip 上）。
+3. 选中圈颜色选择器本轮没换色验证，预览取色函数与浮层 `resolveSelectionRingColor` 同源（同一 `system_accent1_500` 兜底蓝）。
+4. 面板缩放 65%、图片大小 150%、选中圈厚度 150% 仍是上轮脚本误触造成的漂移值，未恢复用户原值（参考原值：面板缩放 90%、图片大小 56%、圆角 38–46%、不透明度 68%、选中圈厚度 100%）。
+
+### 21.8 校验与回滚
+
+- `:app:assembleDebug` 通过（`BUILD_EXIT=0`）；`:app:testDebugUnitTest` 286 项全绿（`TEST_EXIT=0`）。
+- ktlint（单 jar，cwd `app/src/main/kotlin`）对 `FanPreview.kt` / `ControlScreen.kt` / `MoreButtonEditor.kt` / `RadialSettingsCard.kt` 零违规（`KTLINT_EXIT=0`）。`ModuleSettingsSnapshot.kt` / `ModulePreferences.kt` / `FrameworkConnectionRepository.kt` 是历史长文件，仓库既有风格与本 jar 默认规则本来就不一致，本轮未做整体重排。
+- 提交 `a265da7`，已推 `fork` 的 `coui-rewrite`（远端 main `95e680e..a265da7`）。
+
+```powershell
+git revert a265da7          # 整轮回退
+# 只回退预览钉顶这一半：
+git checkout a265da7^ -- app/src/main/kotlin/io/github/mangi/flymefreeform/ui/ControlScreen.kt
+```
+
+回退 `window/*` 相关（`MoreSlotRender.kt`）后需 `su -c "setprop ctl.restart zygote"`（约 45–60s）才生效；只回退 App 侧 UI 装完即可。
