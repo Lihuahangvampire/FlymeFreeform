@@ -467,6 +467,7 @@
     <string name="module_io_more_custom_alpha_title">Opacity</string>
     <string name="module_io_more_custom_alpha_summary">Applies to this slot only, not the whole fan.</string>
     <string name="module_io_fan_sim_hint_disabled">This corner gesture is off — turn it on in Trigger area</string>
-    <string name="module_io_fan_sim_hint_more">The “All apps” panel is not simulated here</string>
+    <string name="module_io_fan_sim_hint_more">Tap “All apps” to open the full app panel</string>
+    <string name="module_io_fan_sim_more_panel_title">All apps</string>
     <string name="module_io_fan_sim_hint_recents_missing">Recents cannot be read in this process, so the outer ring only shows pinned apps</string>
 </resources>

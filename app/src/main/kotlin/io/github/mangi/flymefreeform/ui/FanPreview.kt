@@ -2,17 +2,26 @@ package io.github.mangi.flymefreeform.ui
 
 import android.content.res.Resources
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -36,9 +46,13 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
@@ -171,16 +185,26 @@ internal fun FanSimulatorGroup(
 
     CouiSection(title = stringResource(R.string.module_io_fan_sim_title), modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val canvasWidth = if (compact) SimCanvasWidthCompact else SimCanvasWidthExpanded
+            val bottomPadPx = with(LocalDensity.current) { SimBottomPad.toPx() }
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(canvasWidth * SIM_CANVAS_HEIGHT_RATIO + SimBottomPad),
+                contentAlignment = Alignment.Center,
+            ) {
                 Canvas(
                     modifier =
                         Modifier
-                            .width(if (compact) SimCanvasWidthCompact else SimCanvasWidthExpanded)
-                            .aspectRatio(1f / SIM_CANVAS_HEIGHT_RATIO)
+                            .width(canvasWidth)
+                            .height(canvasWidth * SIM_CANVAS_HEIGHT_RATIO + SimBottomPad)
                             .clipToBounds()
                             .pointerInput(state) {
                                 val scale = size.width / screen.width
-                                val cropTop = screen.height - size.height / scale
+                                // @author bomo 画布底部留 `SimBottomPad` 的「屏幕外余量」：
+                                // 屏幕底边对齐到 canvas 高度 - 余量，末端「全部」槽不会被画布边缘切掉。
+                                val cropTop = screen.height + bottomPadPx / scale - size.height / scale
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     val sx = down.position.x / scale
@@ -233,8 +257,8 @@ internal fun FanSimulatorGroup(
                     // 所有几何先按真机 px 算好，再统一 ×scale 搬到画布坐标，不依赖画布矩阵，
                     // 这样条目位置、尺寸、选中圈与真机同一份数值，只是分辨率不同。
                     val scale = size.width / screen.width
-                    val cropHeightPx = size.height
-                    val cropTop = screen.height - cropHeightPx / scale
+                    // 与手势换算同一份：屏幕底边落在 canvas 高度 - bottomPad 的位置。
+                    val cropTop = screen.height + bottomPadPx / scale - size.height / scale
 
                     fun px(value: Float): Float = value * scale
 
@@ -312,6 +336,17 @@ internal fun FanSimulatorGroup(
                         style = Stroke(width = 3f),
                     )
                 }
+                if (state.morePanelOpen) {
+                    // @author bomo 末端「全部」槽点开后的面板：真机是独立的 MorePanel 窗口，
+                    // 预览里用同一批已固定应用铺成网格，点图标等价于「从全部面板启动」。
+                    SimMorePanel(
+                        apps = state.allApps,
+                        canvasWidth = canvasWidth,
+                        canvasHeight = canvasWidth * SIM_CANVAS_HEIGHT_RATIO + SimBottomPad,
+                        onSelect = state::launchFromMorePanel,
+                        onDismiss = state::closeMorePanel,
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp),
@@ -339,6 +374,96 @@ internal fun FanSimulatorGroup(
 
 /** 真机四角圆角占屏宽的比例（ColorOS 机型约 3%–5%，取中间值做视觉近似）。 */
 private const val SCREEN_CORNER_RADIUS_FRACTION = 0.045f
+
+/** 画布底部预留的「屏幕外余量」：保证末端「全部」槽与选中圈不会被画布边缘切掉。 */
+private val SimBottomPad = 16.dp
+
+/** 「全部应用」面板的列数。 */
+private const val MORE_PANEL_COLUMNS = 4
+
+/**
+ * @author bomo 预览里的「全部应用」面板（真机是独立 MorePanel 窗口）。
+ * 只做「能看见、能点」的最小复刻：半透明遮罩 + 圆角卡片 + 图标网格，点图标即启动。
+ */
+@Composable
+private fun SimMorePanel(
+    apps: List<SimApp>,
+    canvasWidth: Dp,
+    canvasHeight: Dp,
+    onSelect: (SimApp) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .width(canvasWidth)
+                .height(canvasHeight)
+                .clickable { onDismiss() },
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)))
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.92f)
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 10.dp)
+                    .padding(bottom = SimBottomPad)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(COUITheme.colorScheme.backgroundWithCard)
+                    .clickable { }
+                    .padding(14.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.module_io_fan_sim_more_panel_title),
+                style = COUITheme.textStyles.bodyM,
+                color = COUITheme.colorScheme.labelPrimary,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                apps.chunked(MORE_PANEL_COLUMNS).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        row.forEach { app ->
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .clickable { onSelect(app) }
+                                        .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Image(
+                                    bitmap = app.icon,
+                                    contentDescription = app.label,
+                                    modifier =
+                                        Modifier
+                                            .width(36.dp)
+                                            .height(36.dp)
+                                            .clip(CircleShape),
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = app.label,
+                                    style = COUITheme.textStyles.bodyS,
+                                    color = COUITheme.colorScheme.labelSecondary,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        repeat(MORE_PANEL_COLUMNS - row.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** 真机尺度 → 画布尺度的几何换算（预览专用，不动业务层）。 */
 private fun RadialVisualMetrics.scaled(scale: Float): RadialVisualMetrics =

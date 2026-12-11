@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -325,6 +326,17 @@ internal class RadialMenuSimulatorState(
     private var moved = false
     private var spinDragging = false
 
+    /** 和浮层一致：拖动判定用 view 的 scaledTouchSlop。 */
+    private val touchSlopPx: Float = touchSlop
+
+    /** 末端「全部」槽被点中后打开的「全部应用」面板（预览内的简化版，见 [allApps]）。 */
+    var morePanelOpen by mutableStateOf(false)
+        private set
+
+    /** 「全部」面板里要展示的全部应用：外圈 + 内圈，顺序与真机面板同源（都是已固定项）。 */
+    val allApps: List<SimApp>
+        get() = catalog.outer + catalog.inner
+
     val spinEnabled: Boolean
         get() = phase == SimPhase.Hover && catalog.inner.size >= 2
 
@@ -568,13 +580,27 @@ internal class RadialMenuSimulatorState(
         }
         val target = targetAt(index)
         if (target == null) {
+            // @author bomo 与浮层 finishInnerSpinGesture 同分支：点中「全部」槽 = 请求打开全部面板。
             moreHintVisible = true
+            morePanelOpen = true
             close()
             return
         }
         val app = catalog.outer.getOrNull(target) ?: catalog.inner.getOrNull(target - catalog.outer.size)
         launchedLabel = app?.label
         close()
+    }
+
+    /** 「全部应用」面板里点中某个应用：直接给出「会启动谁」，并关掉面板。 */
+    fun launchFromMorePanel(app: SimApp) {
+        morePanelOpen = false
+        moreHintVisible = false
+        launchedLabel = app.label
+    }
+
+    fun closeMorePanel() {
+        morePanelOpen = false
+        moreHintVisible = false
     }
 
     // ---------------------------------------------------------- 内圈滚轮
@@ -584,10 +610,13 @@ internal class RadialMenuSimulatorState(
         y: Float,
     ) {
         if (!spinDragging) {
-            if (hypot(x - downX, y - downY) > 8f) {
+            // 和浮层 handleInnerSpinDrag 同一个判据：位移超过 view 的 scaledTouchSlop 才算拖动。
+            if (hypot(x - downX, y - downY) > touchSlopPx) {
                 spinDragging = true
                 selectedIndex = -1
                 refreshRings()
+                spinLastAngle = Float.NaN
+                spinLastTimeMillis = SystemClock.uptimeMillis()
             } else {
                 updateSelection(x, y)
                 return
@@ -597,6 +626,7 @@ internal class RadialMenuSimulatorState(
         val previousAngle = atan2(y - origin.y, x - origin.x)
         if (spinLastAngle.isNaN()) {
             spinLastAngle = previousAngle
+            spinLastTimeMillis = SystemClock.uptimeMillis()
             return
         }
         var delta = previousAngle - spinLastAngle
@@ -604,20 +634,30 @@ internal class RadialMenuSimulatorState(
         if (delta < -PI) delta += (2 * PI).toFloat()
         spinLastAngle = previousAngle
         var degrees = Math.toDegrees(delta.toDouble()).toFloat()
+        // @author bomo 与浮层 stepInnerSpinDrag 逐位一致：左侧取反、右侧取原值，
+        // 两个方向都能转（之前按 side 强制 abs，导致只能单向滑）。
+        degrees = if (side == CornerSide.Left) -degrees else degrees
         degrees =
             degrees.coerceIn(
                 -CornerRadialOverlayView.INNER_SPIN_MAX_DELTA_DEGREES,
                 CornerRadialOverlayView.INNER_SPIN_MAX_DELTA_DEGREES,
             )
-        if (side == CornerSide.Right) degrees = -abs(degrees)
-        if (side == CornerSide.Left) degrees = abs(degrees)
-        spinVelocity = degrees
+        val now = SystemClock.uptimeMillis()
+        val dt =
+            ((now - spinLastTimeMillis) / 1000f).coerceIn(
+                0.001f,
+                CornerRadialOverlayView.INNER_SPIN_MAX_FRAME_SECONDS,
+            )
+        spinLastTimeMillis = now
+        // 浮层的 innerSpinVelocity 单位是「度/秒」，惯性按 dt 积分；这里保持同一单位。
+        spinVelocity = degrees / dt
         innerAngleOffset += degrees
         normalizeSpinOffset()
         refreshLayout()
     }
 
     private var spinLastAngle = Float.NaN
+    private var spinLastTimeMillis = 0L
 
     private fun spinOnRelease() {
         if (!spinDragging) return
@@ -627,22 +667,39 @@ internal class RadialMenuSimulatorState(
         spinJob?.cancel()
         spinJob =
             scope.launch {
-                // 惯性：每帧按设置阻尼衰减，低于吸附阈值后回弹到最近档位。
+                // @author bomo 惯性：逐帧按阻尼衰减，低于吸附阈值后回弹到最近档位（同浮层 startInnerSpinInertia）。
                 var velocity = spinVelocity
+                var last = SystemClock.uptimeMillis()
                 while (abs(velocity) >= CornerRadialOverlayView.INNER_SPIN_ADSORB_VELOCITY_DEG &&
                     phase == SimPhase.Hover
                 ) {
+                    val now = SystemClock.uptimeMillis()
+                    val dt = ((now - last) / 1000f).coerceAtMost(CornerRadialOverlayView.INNER_SPIN_MAX_FRAME_SECONDS)
+                    last = now
                     velocity = InnerSpinMath.decayedVelocity(velocity, damping)
-                    innerAngleOffset += velocity * 0.05f
+                    innerAngleOffset += velocity * dt
                     normalizeSpinOffset()
                     refreshLayout()
-                    delay(16)
+                    delay(8)
                 }
+                spinVelocity = 0f
                 val step = spinStepDegrees()
                 val from = innerAngleOffset
                 val to = InnerSpinMath.snapTarget(from, step)
+                if (abs(to - from) < 0.01f) {
+                    normalizeSpinOffset()
+                    refreshLayout()
+                    return@launch
+                }
                 val snap = Animatable(from)
-                snap.animateTo(to, tween(CornerRadialOverlayView.INNER_SPIN_SNAP_MS.toInt(), easing = LinearEasing)) {
+                snap.animateTo(
+                    targetValue = to,
+                    animationSpec =
+                        tween(
+                            CornerRadialOverlayView.INNER_SPIN_SNAP_MS.toInt(),
+                            easing = { t -> InnerSpinMath.snapEasing(t) },
+                        ),
+                ) {
                     innerAngleOffset = value
                     refreshLayout()
                 }

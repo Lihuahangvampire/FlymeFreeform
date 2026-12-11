@@ -1,11 +1,14 @@
 package io.github.mangi.flymefreeform.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -47,6 +50,7 @@ import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 import io.github.mangi.flymefreeform.ui.coui.CouiTopBarStyle
 import io.github.mangi.flymefreeform.ui.coui.couiPageScroll
 import io.github.mangi.flymefreeform.ui.coui.isWideWindow
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
@@ -243,11 +247,28 @@ internal fun ControlScreen(
                 contentPadding = scope.contentPadding,
                 flingBehavior = rememberCOUIFlingBehavior(),
             ) {
-                // @author bomo 预览钉顶：作为列表的 stickyHeader，跟着列表的内边距落在顶栏下方，
-                // 滑动时固定不动；开关关掉就不生成这个头。
-                if (selectedTab == 0 && categoryOn && cardState.settings.morePreviewPinned) {
-                    stickyHeader(key = "fan_simulator") {
-                        FanSimulatorHeader(settings = cardState.settings, compact = true)
+                // @author bomo 预览永远在列表第一个位置（紧跟顶栏下方）；
+                // 「固定预览」只决定它滑动时是否跟着走：开 = stickyHeader 钉住，关 = 普通 item 随列表滚。
+                // 不能再拿这个开关决定「画不画预览」——那会让关掉开关后整块预览消失。
+                if (selectedTab == 0 && categoryOn) {
+                    if (cardState.settings.morePreviewPinned) {
+                        stickyHeader(key = "fan_simulator") {
+                            // @author bomo 钉顶时 LazyColumn 的 stickyHeader 不吃 contentPadding，
+                            // 得自己补顶栏高度，否则会压在大标题上。
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .background(COUITheme.colorScheme.background)
+                                        .padding(top = scope.contentPadding.calculateTopPadding()),
+                            ) {
+                                FanSimulatorHeader(settings = cardState.settings, compact = true)
+                            }
+                        }
+                    } else {
+                        item(key = "fan_simulator") {
+                            FanSimulatorHeader(settings = cardState.settings, compact = true)
+                        }
                     }
                 }
                 when (selectedTab) {
