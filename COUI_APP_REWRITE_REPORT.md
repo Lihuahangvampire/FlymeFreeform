@@ -587,3 +587,81 @@ git checkout 609c238 -- app/src/main/kotlin/io/github/mangi/flymefreeform/config
 
 回退后 0 档回到「禁用」，滑条回到 250ms 步进。回退 `window/CornerRadialOverlayView.kt` 需要重启 zygote 才生效。
 
+
+---
+
+## 20. 「全部」槽：三档内置外观 + 纯圆圆角 + 预览反色（2026-12-11）
+
+### 20.1 这一轮改了什么
+
+用户给了三张参考图，要求把扇形末端的「更多」槽换成图上的样子，同时四点补充：改名「全部」、三图设为内置、自定义圆角推到纯圆、预览要能看清。
+
+| 项 | 改前 | 改后 |
+| --- | --- | --- |
+| 槽名 | 更多 / More | **全部 / All**（`more_slot_label`、`module_io_more_button_title` = 全部按钮 / All button） |
+| 样式档位 | Icon(0) / IconText(1) / Text(2) / Custom(3) | **BuiltIn1(0) / BuiltIn2(1) / BuiltIn3(2) / Custom(3)** |
+| 内置外观 | 圆盘 + 宫格图标 / 图标+文字 / 纯文字 | 主题底板 + sweep 渐变环 + 三颗渐变圆点；内置一叠加柔光 |
+| 自定义圆角 | 100% = 超椭圆那一档（半径 d/2） | 100% = **真圆**（`addOval` 裁剪）；0% 直角；中间按 `d/2 × p/100` |
+| 设置页预览 | 只有 Custom 档才有预览，深色主题下黑盘黑底看不清 | 三档内置**都有**预览；底色按 `colorScheme.background` 逐通道反相 |
+
+`fromStored` 仍按 0..3 顺序匹配，旧存储值不需要迁移：0/1/2 从旧三档变成新三档内置，3 仍是自定义。
+
+### 20.2 绘制实现（`window/MoreSlotRender.kt`）
+
+几何常量按参考图反推，全部用槽径的比例表达，不写死像素：
+
+- `RING_DIAMETER_FRACTION = 0.905`、`RING_STROKE_FRACTION = 0.064`
+- `DOT_DIAMETER_FRACTION = 0.129`、`DOT_GAP_FRACTION = 0.194`（三点沿 45° 对角线等距）
+- 内置一柔光：`GLOW_LAYERS = 5` 圈递宽递减描边（`GLOW_BASE_ALPHA = 0.14`、`GLOW_STEP_FRACTION = 0.028`），每个点再叠 `DOT_GLOW_SCALE = 2.1 / DOT_GLOW_ALPHA = 0.5` 的径向光晕
+
+配色两套：暖色 `RING_WARM`（#E9408E → #ED5B7F → #7432A0 → #452C93 → #7A33A1 → #D84479 → #F79C3A → 回到 #E9408E）与冷色 `RING_COOL`（#33B7AE → #2AA4B5 → #1C6EA8 → #17497F → #1C5E9C → #2A83BD → 回到 #33B7AE），环用 `Brush.sweepGradient`，点用 `Brush.linearGradient` 纵向渐变。内置一与内置二共用暖色，区别只在柔光有无；内置三走冷色。
+
+旧的 `drawGlyph` / `drawLabel` / `ICON_*` / `TEXT_*` 常量连同 `MoreSlotVisuals.labelLayout / iconPainter / labelColor` 一起删掉，两处调用点（`CornerRadialOverlayView.kt`、`MoreButtonEditor.kt`）同步改签名。
+
+> 记一笔：`sweepGradient` 要 `*list.toTypedArray()` 展开，否则 Kotlin 会把 List 当单色参数。
+
+### 20.3 改名与文案
+
+- `more_slot_label`：All / 全部（浮层里 `moreSlotLabel` 返回这个；三档内置都不写字，该函数只为将来留用）
+- `module_io_more_button_title`：All button / 全部按钮
+- `module_io_more_style_icon` / `icon_text` / `text` → `module_io_more_style_builtin1` / `builtin2` / `builtin3`（Built-in 1/2/3 · 内置一/二/三）
+- `module_io_more_custom_corner_summary`：拖到最右为纯圆、最左为直角、中间按比例过渡
+
+踩坑：第一版写「100% 为纯圆，0% 为直角」时 aapt 直接失败——`Multiple substitutions specified in non-positional format`，`%` 被当成格式符。改成「最右 / 最左」措辞后又顺手把 `%1$s` 的位置参数保留，问题消失。
+
+### 20.4 预览反色
+
+`MoreSlotPreview` 底色从 `colorScheme.background` 改成 `background.inverted()`（`Color(1f - red, 1f - green, 1f - blue, alpha)`）。深色主题下背景是近黑，反相后成浅灰，示例圆盘用 `backgroundWithCard`（深色下是黑），黑白分明；浅色主题反过来。内置三档也新增了预览卡，标题复用 `module_io_more_custom_preview`（预览 / Preview）。
+
+### 20.5 真机验证（C17 `6fb60354`，1440×3168，深色主题）
+
+| 验证点 | 手段 | 结果 |
+| --- | --- | --- |
+| 下拉四项 = 内置一 / 内置二 / 内置三 / 自定义 | 截图 `n6_s.png` | 通过 |
+| 内置一预览：暖色渐变环 + 三点 + 柔光 | 截图 `n7_s.png` | 通过 |
+| 内置二预览：同配色、环更清晰、无柔光 | 截图 `n8_crop` / `n9_s` 对比 | 通过 |
+| 内置三预览：蓝青环 + 蓝点 | 截图 `n9_s.png` | 通过 |
+| 设置页显示值跟随选择（内置二 → 内置三） | 同一截图里的「样式 内置三」 | 通过 |
+| 扇形的末端槽真的用上新样式 | 触发扇形后 `p1_crop` / `p2_crop` 放大到左下角落 | 通过：可见蓝青渐变环 + 三颗点，非旧白圆宫格 |
+| 预览底色反相，深色主题下看得清 | `n4_s.png`（浅灰底 + 黑盘） | 通过 |
+
+动画稳定性：扇形连续两帧 `p1` / `p2` 哈希一致（`1DE675A7BA`），与上一轮「0 档立即悬停」的结论吻合，没有回归。
+
+### 20.6 遗留
+
+1. **底板跟随主题，不是参考图里的固定白盘。** 深色主题下槽底是深色板，只保留渐变环与三点。想强改成参考图那种白盘，把 `drawBuiltInSlot` 里 plate 的取色从 `visuals.plateColor` 改成固定浅色即可，一行的事——等你定。
+2. **「现在的 100% 等价过去推荐数值」** 按「新 100% 半径 = 旧 100% 的 d/2、只是形状从超椭圆变真圆」实现。若你本意是「旧推荐的 38–46% 应映射到新 100%」，那需要重新标定滑条刻度，现有存储值也会变，得单独做一版迁移。
+3. 自定义档的三个滑条（缩放 / 圆角 / 不透明度）本轮只在代码层核对，没逐档点滑条验证渲染；要的话下一轮补一组截图。
+4. 面板缩放降到 65%、选中圈厚度 150% 等数值仍是上轮脚本误触造成的漂移，未恢复原值（原值参考：面板缩放 90%、图片大小 56%、圆角 38–46%、不透明度 68%、选中圈厚度 100%）。
+
+### 20.7 回滚
+
+```powershell
+git revert 91e13ec
+# 只回退工作区：
+git checkout 4b8d3b5 -- app/src/main/kotlin/io/github/mangi/flymefreeform/config/MoreButtonStyle.kt app/src/main/kotlin/io/github/mangi/flymefreeform/ui/MoreButtonEditor.kt app/src/main/kotlin/io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt app/src/main/kotlin/io/github/mangi/flymefreeform/window/MoreSlotRender.kt app/src/main/res/values/strings.xml app/src/main/res/values-zh/strings.xml
+```
+
+回退 `window/*` 后需要 `su -c "setprop ctl.restart zygote"`（约 45–60s）才生效；只回退 App 侧 UI 装完即可。
+
+校验：`assembleDebug` 通过、`testDebugUnitTest` 286 项全绿、行数门禁 `SIZE_EXIT=0`、两份 `strings.xml` 双语齐全、ktlint 对新改文件 0 违规。提交 `91e13ec`，已推 `fork` 的 `coui-rewrite`（远端 main）。
