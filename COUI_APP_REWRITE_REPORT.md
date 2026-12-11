@@ -417,7 +417,17 @@ LaunchedEffect(Unit) { while (true) { withFrameNanos { } } }
 - `dumpsys input` 出现 `[Gesture Monitor] FlymeFreeform-corner`，`ownerPid` = 当前 system_server，`inputConfig=TRUSTED_OVERLAY|SPY`，channel `responsive=true`。
 - 角区滑动被识别：`GESTURE_DOWN_cfgov_x=1200_y=2700` → `GESTURE_ACTIVATE` → 浮层加窗 → 绘制帧持续推进。
 - 洋红探针（画在每个条目的圆形边界上）截图确认：9 个条目确实落在角区弧线上，图标、选中圈、`更多` 槽都在画；清掉探针后图标照常出现。
-- 未能在本轮完成的验证：**清理探针后的最终 APK 没来得及再跑一遍截图** —— 真机 USB 在收尾阶段被切到「仅充电」，adb 掉线（`adb devices` 为空，Windows 侧 ADB Interface 仍在），需要把手机 USB 模式切回「传输文件」才能继续。功能代码与清理前一致，仅删了探针绘制。
+- 清理探针后的最终包复验（`assembleDebug` → `install -r` → `ctl.restart zygote`，system_server pwsh 15122）：
+  - 钩子链 `SYSTEM_FREEFORM_READY_HOOK_INSTALLED` / `SYSTEM_GESTURE_COORDINATOR_READY` / `SYSTEM_GESTURE_MONITOR_REGISTERED` 全绿，`dumpsys input` 命中 5 处 `FlymeFreeform-corner`。
+  - `input swipe 1200 2700 → 1050 2400 (8000ms)` → `GESTURE_ACTIVATE`，浮层加窗并绘制出扇形条目（截图见下）。
+  - `input swipe 1200 2700 → 700 2340 (3000ms)` 松手落在条目上 → 直接拉起对应应用（本次落在 SukiSU/KernelSU），证明「拖到图标 → 启动应用」链路通。
+
+扇形截图（清理探针后的最终包，菜单页背景）：
+
+![扇形呼出实测](docs/fan-overlay-final.png)
+
+> 说明：图上被选中条目会随手指放大并出现选中圈；扇形整体贴右下角、以 84° 弧展开，是 `AdaptiveOverlayGeometry` 的既有排布（图标直径随「面板缩放 = 80%」缩放），本轮没有改动几何算法。
+
 
 ### 16.5 回滚
 
