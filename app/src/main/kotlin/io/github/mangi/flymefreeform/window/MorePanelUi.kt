@@ -1,27 +1,13 @@
 package io.github.mangi.flymefreeform.window
 
-import android.view.KeyEvent
-import android.animation.ValueAnimator
-import android.annotation.SuppressLint
-import android.app.ActivityManager
 import android.content.Context
-import android.content.res.Configuration
-import android.content.res.Resources
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
-import android.view.HapticFeedbackConstants
-import android.view.RoundedCorner
-import android.view.ViewConfiguration
-import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -40,23 +26,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.viewinterop.AndroidView
-import top.yukonga.miuix.kmp.basic.Icon
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,15 +40,18 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,26 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -111,42 +77,20 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.compose.ui.viewinterop.AndroidView
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.gesture.CornerSide
-import io.github.mangi.flymefreeform.gesture.GesturePoint
-import io.github.mangi.flymefreeform.gesture.RadialGeometry
-import io.github.mangi.flymefreeform.gesture.RadialLayout
-import io.github.mangi.flymefreeform.platform.coloros.AppCatalogSnapshot
 import io.github.mangi.flymefreeform.platform.coloros.RadialAppEntry
-import io.github.mangi.flymefreeform.ui.theme.CornerOverlayTheme
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
+import io.github.suqi8.coui.kmp.squircle.squircleSurface
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.anim.folmeSpring
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.addSquircleRect
-import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.PI
-import kotlin.math.round
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /*
  * @author bomo 「更多」面板的界面层：从 CornerRadialOverlayView 里整体搬出。
@@ -165,8 +109,8 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val squircleEnabled = isSquircleEnabled()
-    val panelColor = MiuixTheme.colorScheme.surface.copy(alpha = CornerRadialOverlayView.PANEL_SURFACE_ALPHA)
-    val labelColor = MiuixTheme.colorScheme.onSurface
+    val panelColor = COUITheme.colorScheme.backgroundWithCard.copy(alpha = CornerRadialOverlayView.PANEL_SURFACE_ALPHA)
+    val labelColor = COUITheme.colorScheme.labelPrimary
     val bounds = metrics.bounds
     val width = with(density) { bounds.width.toDp() }
     val height = with(density) { bounds.height.toDp() }
@@ -223,42 +167,47 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
         }
     // @author bomo 按首字母分组：字母（A-Z 后 #）→ 该字母下的全部应用，
     // 组内保持 filteredApps 相对顺序（最近使用在该字母内仍靠前）。
-    val grouped: List<Pair<Char, List<RadialAppEntry>>> = remember(filteredApps) {
-        val letters = LinkedHashSet<Char>()
-        filteredApps.forEach { entry -> letters.add(initialOf(entry.label)) }
-        letters.sortedWith { first, second ->
-            when {
-                first == '#' && second != '#' -> 1
-                second == '#' && first != '#' -> -1
-                else -> first.compareTo(second)
-            }
-        }.map { letter -> letter to filteredApps.filter { initialOf(it.label) == letter } }
-    }
+    val grouped: List<Pair<Char, List<RadialAppEntry>>> =
+        remember(filteredApps) {
+            val letters = LinkedHashSet<Char>()
+            filteredApps.forEach { entry -> letters.add(initialOf(entry.label)) }
+            letters
+                .sortedWith { first, second ->
+                    when {
+                        first == '#' && second != '#' -> 1
+                        second == '#' && first != '#' -> -1
+                        else -> first.compareTo(second)
+                    }
+                }.map { letter -> letter to filteredApps.filter { initialOf(it.label) == letter } }
+        }
     val letters = grouped.map { it.first }
     // 每个字母组标题行在网格中的 item 下标（累计前导标题行数；「最近使用」区占据 1 个标题 + 两行格子）。
     // @author bomo 偏移基准 = 实际渲染的最近使用 item 数（recentApps 不足 columns*CornerRadialOverlayView.RECENT_ROWS 时按实际），
     // 且 columns 变化（面板宽度调整）时重算——修复修改长宽后下次呼出索引与分组错位。
-    val headerTargets: List<Int> = remember(grouped, query, catalog.recentApps, metrics.columns) {
-        val list = mutableListOf<Int>()
-        var acc = 0
-        if (query.isEmpty() && catalog.recentApps.isNotEmpty()) {
-            val recentCells = minOf(catalog.recentApps.size, metrics.columns * CornerRadialOverlayView.RECENT_ROWS)
-            acc += recentCells + 1
+    val headerTargets: List<Int> =
+        remember(grouped, query, catalog.recentApps, metrics.columns) {
+            val list = mutableListOf<Int>()
+            var acc = 0
+            if (query.isEmpty() && catalog.recentApps.isNotEmpty()) {
+                val recentCells = minOf(catalog.recentApps.size, metrics.columns * CornerRadialOverlayView.RECENT_ROWS)
+                acc += recentCells + 1
+            }
+            grouped.forEach { (_, apps) ->
+                list.add(acc)
+                acc += apps.size + 1
+            }
+            list
         }
-        grouped.forEach { (_, apps) ->
-            list.add(acc)
-            acc += apps.size + 1
-        }
-        list
-    }
     // @author bomo 索引条数据：最近使用区用「*」符号（置于字母之前），点击滚动到最近区顶部。
     val starShown = query.isEmpty() && catalog.recentApps.isNotEmpty()
-    val indexLetters = remember(starShown, letters) {
-        if (starShown) listOf('*') + letters else letters
-    }
-    val indexTargets = remember(starShown, headerTargets) {
-        if (starShown) listOf(0) + headerTargets else headerTargets
-    }
+    val indexLetters =
+        remember(starShown, letters) {
+            if (starShown) listOf('*') + letters else letters
+        }
+    val indexTargets =
+        remember(starShown, headerTargets) {
+            if (starShown) listOf(0) + headerTargets else headerTargets
+        }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     // @author bomo 索引高亮直接由滚动位置派生（每帧同步，无 LaunchedEffect 滞后）：
@@ -296,8 +245,7 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                     cornerRadius = metrics.cornerRadius,
                     anchorOnLeft = side == CornerSide.Left,
                     squircleEnabled = squircleEnabled,
-                )
-                .squircleSurface(color = panelColor, cornerRadius = cornerRadius)
+                ).squircleSurface(color = panelColor, cornerRadius = cornerRadius)
                 .then(
                     if (panelEditMode) {
                         Modifier.border(
@@ -308,8 +256,7 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                     } else {
                         Modifier
                     },
-                )
-                .pointerInput(Unit) {
+                ).pointerInput(Unit) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         resetPanelTimeout()
@@ -338,12 +285,11 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                             .clip(RoundedCornerShape(17.dp))
                             .background(
                                 if (panelEditMode) {
-                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                    COUITheme.colorScheme.primary.copy(alpha = 0.12f)
                                 } else {
                                     labelColor.copy(alpha = 0.08f)
                                 },
-                            )
-                            .pointerInput(Unit) {
+                            ).pointerInput(Unit) {
                                 detectTapGestures(
                                     onTap = { panelEditMode = !panelEditMode },
                                     onDoubleTap = { resetPanelGeometry() },
@@ -356,8 +302,11 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                         contentDescription = "设置",
                         modifier = Modifier.size(18.dp),
                         tint =
-                            if (panelEditMode) MiuixTheme.colorScheme.primary
-                            else labelColor.copy(alpha = 0.65f),
+                            if (panelEditMode) {
+                                COUITheme.colorScheme.primary
+                            } else {
+                                labelColor.copy(alpha = 0.65f)
+                            },
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
@@ -427,7 +376,7 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                                     }
                                     post {
                                         // @author bomo 视图 attach 后立即请求焦点并唤起 IME
-                                        //（不等 onWindowFocusChanged，面板打开时窗口可能已聚焦、变化不触发）。
+                                        // （不等 onWindowFocusChanged，面板打开时窗口可能已聚焦、变化不触发）。
                                         requestFocus()
                                         runCatching {
                                             val imm =
@@ -497,12 +446,11 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                                 .clip(RoundedCornerShape(17.dp))
                                 .background(
                                     if (payPage) {
-                                        MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+                                        COUITheme.colorScheme.primary.copy(alpha = 0.12f)
                                     } else {
                                         labelColor.copy(alpha = 0.08f)
                                     },
-                                )
-                                .clickable {
+                                ).clickable {
                                     payPage = !payPage
                                     resetPanelTimeout()
                                 },
@@ -513,8 +461,11 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                             contentDescription = "聚合支付",
                             modifier = Modifier.size(18.dp),
                             tint =
-                                if (payPage) MiuixTheme.colorScheme.primary
-                                else labelColor.copy(alpha = 0.65f),
+                                if (payPage) {
+                                    COUITheme.colorScheme.primary
+                                } else {
+                                    labelColor.copy(alpha = 0.65f)
+                                },
                         )
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -550,338 +501,376 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                 }
             }
             Box(modifier = Modifier.weight(1f)) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(metrics.columns),
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val progress =
-                            if (animationsEnabled) {
-                                contentProgress.value.coerceIn(0f, 1f)
-                            } else {
-                                1f
-                            }
-                        alpha = progress
-                        translationY =
-                            (1f - progress) *
-                                metrics.iconDiameter *
-                                CornerRadialOverlayView.PANEL_CONTENT_TRANSLATION_FRACTION
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
-                    },
-            state = gridState,
-            contentPadding =
-                // @author bomo 索引条跟随呼出方向：左侧呼出 → 索引在左（网格右侧留白）；右侧呼出 → 索引在右。
-                PaddingValues(
-                    start =
-                        if (side == CornerSide.Left) {
-                            horizontalPadding + CornerRadialOverlayView.PANEL_INDEX_BAR_WIDTH
-                        } else {
-                            horizontalPadding
-                        },
-                    top = verticalPadding,
-                    end =
-                        if (side == CornerSide.Left) {
-                            horizontalPadding
-                        } else {
-                            horizontalPadding + CornerRadialOverlayView.PANEL_INDEX_BAR_WIDTH
-                        },
-                    bottom = verticalPadding,
-                ),
-            verticalArrangement = Arrangement.Top,
-            userScrollEnabled = inputEnabled,
-        ) {
-            // @author bomo 空结果提示：搜索无匹配时不显示空网格（同时避免空索引导致崩溃）。
-            if (filteredApps.isEmpty() && query.isNotBlank()) {
-                item(key = "more_panel_no_result", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 56.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "未找到「${query.trim()}」",
-                            color = labelColor.copy(alpha = 0.5f),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            // @author bomo 「最近使用」区：与下方 A-Z 分组同样的格子分布，只显示两行（[CornerRadialOverlayView.RECENT_ROWS] × 列数）。
-            if (query.isEmpty() && catalog.recentApps.isNotEmpty()) {
-                item(
-                    key = "recent_header",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    // @author bomo 「最近使用」标题行：与字母组标题同样式。
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = horizontalPadding + 4.dp)
-                                .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = "最近使用",
-                            color = labelColor.copy(alpha = 0.75f),
-                            fontSize = labelSize,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.sp,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                items(
-                    items = catalog.recentApps.take(metrics.columns * CornerRadialOverlayView.RECENT_ROWS),
-                    key = { entry -> entry.component.flattenToShortString() + "_recent" },
-                ) { entry ->
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(cellHeight)
-                                .clickable(enabled = inputEnabled) {
-                                    listener.onAppCommitted(entry)
-                                },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Image(
-                            bitmap = panelImages[entry.component] ?: entry.icon.asImageBitmap(),
-                            contentDescription = null,
-                            modifier = Modifier.size(iconSize),
-                            filterQuality = FilterQuality.High,
-                        )
-                        Spacer(modifier = Modifier.height(labelGap))
-                        Text(
-                            text = entry.label,
-                            modifier = Modifier.fillMaxWidth(),
-                            color = labelColor,
-                            fontSize = labelSize,
-                            letterSpacing = 0.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            grouped.forEach { (letter, apps) ->
-                item(
-                    key = "more_panel_header_$letter",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    // @author bomo 字母组标题行：左上角显示首字母；上下留间距增大组与组之间的距离。
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = horizontalPadding + 4.dp)
-                                .padding(vertical = 6.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = letter.toString(),
-                            color = labelColor.copy(alpha = 0.75f),
-                            fontSize = labelSize,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.sp,
-                            maxLines = 1,
-                        )
-                    }
-                }
-                items(
-                    items = apps,
-                    key = { entry -> entry.component.flattenToShortString() },
-                ) { entry ->
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(cellHeight)
-                                .clickable(enabled = inputEnabled) {
-                                    listener.onAppCommitted(entry)
-                                },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        panelImages[entry.component]?.let { image ->
-                            Image(
-                                bitmap = image,
-                                contentDescription = null,
-                                modifier = Modifier.size(iconSize),
-                                filterQuality = FilterQuality.High,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(labelGap))
-                        Text(
-                            text = entry.label,
-                            modifier = Modifier.fillMaxWidth(),
-                            color = labelColor,
-                            fontSize = labelSize,
-                            letterSpacing = 0.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-        if (letters.size > 1) {
-            BoxWithConstraints(
-                modifier =
-                    Modifier
-                        // @author bomo 索引条跟随呼出方向：左侧呼出 → 靠左；右侧呼出 → 靠右。
-                        .align(
-                            if (side == CornerSide.Left) {
-                                Alignment.CenterStart
-                            } else {
-                                Alignment.CenterEnd
-                            },
-                        )
-                        .fillMaxHeight()
-                        .width(CornerRadialOverlayView.PANEL_INDEX_BAR_WIDTH),
-            ) {
-                val barHeight = constraints.maxHeight.toFloat()
-                // @author bomo 以默认高度（16dp 间距可容纳全部字母）为标准：
-                // 高度增加 → 间距均匀增大填满（全部显示）；高度减小 → 保持 16dp 间距、减少可见数量。
-                val minStride = 16f * density.density
-                val vPadPx = verticalPadding.value * density.density
-                val availableHeight = (barHeight - vPadPx * 2).coerceAtLeast(1f)
-                val fullCount = indexLetters.size.coerceAtLeast(1)
-                val stride =
-                    if (availableHeight >= fullCount * minStride) {
-                        availableHeight / fullCount
-                    } else {
-                        minStride
-                    }
-                val visibleCount =
-                    if (stride >= minStride) fullCount else (availableHeight / stride).toInt().coerceAtLeast(1)
-                // @author bomo 高度不足时索引条为「跟随当前字母滑动」的窗口：
-                // 当前字母居中，保证滚动到底部也能看到/点到对应字母。
-                val activeIndex = activeLetter?.let { indexLetters.indexOf(it) } ?: 0
-                val startIndex =
-                    if (visibleCount < fullCount) {
-                        (activeIndex - visibleCount / 2).coerceIn(0, fullCount - visibleCount)
-                    } else {
-                        0
-                    }
-                val textMeasurer = rememberTextMeasurer()
-                val primaryColor = MiuixTheme.colorScheme.primary
-                // @author bomo 当前分组字母放大一点（activeLetter 高亮 + 12sp，其余 10sp）。
-                val layouts: List<TextLayoutResult> =
-                    remember(indexLetters, activeLetter, primaryColor, labelColor, startIndex, visibleCount) {
-                        (startIndex until startIndex + visibleCount).map { i ->
-                            val letter = indexLetters[i]
-                            val active = letter == activeLetter
-                            textMeasurer.measure(
-                                AnnotatedString(letter.toString()),
-                                style =
-                                    TextStyle(
-                                        color =
-                                            if (active) {
-                                                primaryColor
-                                            } else {
-                                                labelColor.copy(alpha = 0.65f)
-                                            },
-                                        fontSize = if (active) 12.sp else 10.sp,
-                                        fontWeight =
-                                            if (active) FontWeight.SemiBold
-                                            else FontWeight.Medium,
-                                    ),
-                            )
-                        }
-                    }
-                Box(
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(metrics.columns),
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .padding(
-                                // @author bomo 索引靠边方向跟随呼出方向：靠左 → start 留白；靠右 → end 留白。
-                                start = if (side == CornerSide.Left) 2.dp else 0.dp,
-                                end = if (side == CornerSide.Left) 0.dp else 2.dp,
-                                top = verticalPadding,
-                                bottom = verticalPadding,
-                            )
-                            .pointerInput(indexLetters, indexTargets, visibleCount, stride, startIndex, metrics) {
-                                if (!inputEnabled) return@pointerInput
-                                // @author bomo 点击/滑动索引滚动（rel35 组合，方向跟随版手感）：
-                                // 1) 距离远（含从下往上）时先瞬时跳到目标前一段，让目标附近 item 先渲染，
-                                //    避免 LazyGrid 长距离预估高度修正导致的分段滚动；
-                                // 2) 再以短距离动画精确到位（目标已渲染、无预估误差）；
-                                // 3) 兜底：动画后若首个可见 item 仍不是目标，瞬时校正一次保证对齐。
-                                suspend fun smoothScrollTo(target: Int) {
-                                    val padPx = CornerRadialOverlayView.PANEL_INDEX_TARGET_PADDING_DP.value * density.density
-                                    val preTarget = (target - CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS).coerceAtLeast(0)
-                                    if (abs(gridState.firstVisibleItemIndex - target) > CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS * 2) {
-                                        gridState.scrollToItem(preTarget, 0)
+                            .graphicsLayer {
+                                val progress =
+                                    if (animationsEnabled) {
+                                        contentProgress.value.coerceIn(0f, 1f)
+                                    } else {
+                                        1f
                                     }
-                                    gridState.animateScrollToItem(target, padPx.toInt())
-                                    if (gridState.firstVisibleItemIndex != target) {
-                                        gridState.scrollToItem(target, padPx.toInt())
-                                    }
-                                }
-                                fun jumpTo(index: Int) {
-                                    val target = indexTargets[index]
-                                    scope.launch { smoothScrollTo(target) }
-                                }
-                                fun selectAt(y: Float) {
-                                    val index =
-                                        (startIndex + ((y - vPadPx) / stride).toInt())
-                                            .coerceIn(startIndex, startIndex + visibleCount - 1)
-                                    jumpTo(index)
-                                }
-                                detectDragGestures(
-                                    onDragStart = { offset -> selectAt(offset.y) },
-                                    onDrag = { change, _ ->
-                                        change.consume()
-                                        selectAt(change.position.y)
-                                    },
+                                alpha = progress
+                                translationY =
+                                    (1f - progress) *
+                                    metrics.iconDiameter *
+                                    CornerRadialOverlayView.PANEL_CONTENT_TRANSLATION_FRACTION
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            },
+                    state = gridState,
+                    // @author bomo 索引条跟随呼出方向：左侧呼出 → 索引在左（网格右侧留白）；右侧呼出 → 索引在右。
+                    contentPadding =
+                        PaddingValues(
+                            start =
+                                if (side == CornerSide.Left) {
+                                    horizontalPadding + CornerRadialOverlayView.PANEL_INDEX_BAR_WIDTH
+                                } else {
+                                    horizontalPadding
+                                },
+                            top = verticalPadding,
+                            end =
+                                if (side == CornerSide.Left) {
+                                    horizontalPadding
+                                } else {
+                                    horizontalPadding + CornerRadialOverlayView.PANEL_INDEX_BAR_WIDTH
+                                },
+                            bottom = verticalPadding,
+                        ),
+                    verticalArrangement = Arrangement.Top,
+                    userScrollEnabled = inputEnabled,
+                ) {
+                    // @author bomo 空结果提示：搜索无匹配时不显示空网格（同时避免空索引导致崩溃）。
+                    if (filteredApps.isEmpty() && query.isNotBlank()) {
+                        item(key = "more_panel_no_result", span = { GridItemSpan(maxLineSpan) }) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 56.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "未找到「${query.trim()}」",
+                                    color = labelColor.copy(alpha = 0.5f),
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            .pointerInput(indexLetters, indexTargets, visibleCount, stride, startIndex, metrics) {
-                                if (!inputEnabled) return@pointerInput
-                                // @author bomo 点击索引：同样走 smoothScrollTo（条件预跳 + 短距动画 + 兜底校正）。
-                                suspend fun smoothScrollTo(target: Int) {
-                                    val padPx = CornerRadialOverlayView.PANEL_INDEX_TARGET_PADDING_DP.value * density.density
-                                    val preTarget = (target - CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS).coerceAtLeast(0)
-                                    if (abs(gridState.firstVisibleItemIndex - target) > CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS * 2) {
-                                        gridState.scrollToItem(preTarget, 0)
-                                    }
-                                    gridState.animateScrollToItem(target, padPx.toInt())
-                                    if (gridState.firstVisibleItemIndex != target) {
-                                        gridState.scrollToItem(target, padPx.toInt())
-                                    }
+                        }
+                    }
+                    // @author bomo 「最近使用」区：与下方 A-Z 分组同样的格子分布，只显示两行（[CornerRadialOverlayView.RECENT_ROWS] × 列数）。
+                    if (query.isEmpty() && catalog.recentApps.isNotEmpty()) {
+                        item(
+                            key = "recent_header",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            // @author bomo 「最近使用」标题行：与字母组标题同样式。
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = horizontalPadding + 4.dp)
+                                        .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    text = "最近使用",
+                                    color = labelColor.copy(alpha = 0.75f),
+                                    fontSize = labelSize,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        items(
+                            items = catalog.recentApps.take(metrics.columns * CornerRadialOverlayView.RECENT_ROWS),
+                            key = { entry -> entry.component.flattenToShortString() + "_recent" },
+                        ) { entry ->
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(cellHeight)
+                                        .clickable(enabled = inputEnabled) {
+                                            listener.onAppCommitted(entry)
+                                        },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Image(
+                                    bitmap = panelImages[entry.component] ?: entry.icon.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(iconSize),
+                                    filterQuality = FilterQuality.High,
+                                )
+                                Spacer(modifier = Modifier.height(labelGap))
+                                Text(
+                                    text = entry.label,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = labelColor,
+                                    fontSize = labelSize,
+                                    letterSpacing = 0.sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    grouped.forEach { (letter, apps) ->
+                        item(
+                            key = "more_panel_header_$letter",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            // @author bomo 字母组标题行：左上角显示首字母；上下留间距增大组与组之间的距离。
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = horizontalPadding + 4.dp)
+                                        .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    text = letter.toString(),
+                                    color = labelColor.copy(alpha = 0.75f),
+                                    fontSize = labelSize,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.sp,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        items(
+                            items = apps,
+                            key = { entry -> entry.component.flattenToShortString() },
+                        ) { entry ->
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(cellHeight)
+                                        .clickable(enabled = inputEnabled) {
+                                            listener.onAppCommitted(entry)
+                                        },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                panelImages[entry.component]?.let { image ->
+                                    Image(
+                                        bitmap = image,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(iconSize),
+                                        filterQuality = FilterQuality.High,
+                                    )
                                 }
-                                detectTapGestures { offset ->
-                                    val index =
-                                        (startIndex + ((offset.y - vPadPx) / stride).toInt())
-                                            .coerceIn(startIndex, startIndex + visibleCount - 1)
-                                    val target = indexTargets[index]
-                                    scope.launch { smoothScrollTo(target) }
-                                }
-                            },
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        layouts.forEachIndexed { i, layout ->
-                            val centerY = vPadPx + stride * i + stride / 2f
-                            drawText(
-                                textLayoutResult = layout,
-                                topLeft =
-                                    Offset(
-                                        (size.width - layout.size.width) / 2f,
-                                        centerY - layout.size.height / 2f,
-                                    ),
-                            )
+                                Spacer(modifier = Modifier.height(labelGap))
+                                Text(
+                                    text = entry.label,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = labelColor,
+                                    fontSize = labelSize,
+                                    letterSpacing = 0.sp,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
-            }
-            }
+                if (letters.size > 1) {
+                    BoxWithConstraints(
+                        modifier =
+                            Modifier
+                                // @author bomo 索引条跟随呼出方向：左侧呼出 → 靠左；右侧呼出 → 靠右。
+                                .align(
+                                    if (side == CornerSide.Left) {
+                                        Alignment.CenterStart
+                                    } else {
+                                        Alignment.CenterEnd
+                                    },
+                                ).fillMaxHeight()
+                                .width(CornerRadialOverlayView.PANEL_INDEX_BAR_WIDTH),
+                    ) {
+                        val barHeight = constraints.maxHeight.toFloat()
+                        // @author bomo 以默认高度（16dp 间距可容纳全部字母）为标准：
+                        // 高度增加 → 间距均匀增大填满（全部显示）；高度减小 → 保持 16dp 间距、减少可见数量。
+                        val minStride = 16f * density.density
+                        val vPadPx = verticalPadding.value * density.density
+                        val availableHeight = (barHeight - vPadPx * 2).coerceAtLeast(1f)
+                        val fullCount = indexLetters.size.coerceAtLeast(1)
+                        val stride =
+                            if (availableHeight >= fullCount * minStride) {
+                                availableHeight / fullCount
+                            } else {
+                                minStride
+                            }
+                        val visibleCount =
+                            if (stride >= minStride) fullCount else (availableHeight / stride).toInt().coerceAtLeast(1)
+                        // @author bomo 高度不足时索引条为「跟随当前字母滑动」的窗口：
+                        // 当前字母居中，保证滚动到底部也能看到/点到对应字母。
+                        val activeIndex = activeLetter?.let { indexLetters.indexOf(it) } ?: 0
+                        val startIndex =
+                            if (visibleCount < fullCount) {
+                                (activeIndex - visibleCount / 2).coerceIn(0, fullCount - visibleCount)
+                            } else {
+                                0
+                            }
+                        val textMeasurer = rememberTextMeasurer()
+                        val primaryColor = COUITheme.colorScheme.primary
+                        // @author bomo 当前分组字母放大一点（activeLetter 高亮 + 12sp，其余 10sp）。
+                        val layouts: List<TextLayoutResult> =
+                            remember(indexLetters, activeLetter, primaryColor, labelColor, startIndex, visibleCount) {
+                                (startIndex until startIndex + visibleCount).map { i ->
+                                    val letter = indexLetters[i]
+                                    val active = letter == activeLetter
+                                    textMeasurer.measure(
+                                        AnnotatedString(letter.toString()),
+                                        style =
+                                            TextStyle(
+                                                color =
+                                                    if (active) {
+                                                        primaryColor
+                                                    } else {
+                                                        labelColor.copy(alpha = 0.65f)
+                                                    },
+                                                fontSize = if (active) 12.sp else 10.sp,
+                                                fontWeight =
+                                                    if (active) {
+                                                        FontWeight.SemiBold
+                                                    } else {
+                                                        FontWeight.Medium
+                                                    },
+                                            ),
+                                    )
+                                }
+                            }
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        // @author bomo 索引靠边方向跟随呼出方向：靠左 → start 留白；靠右 → end 留白。
+                                        start = if (side == CornerSide.Left) 2.dp else 0.dp,
+                                        end = if (side == CornerSide.Left) 0.dp else 2.dp,
+                                        top = verticalPadding,
+                                        bottom = verticalPadding,
+                                    ).pointerInput(
+                                        indexLetters,
+                                        indexTargets,
+                                        visibleCount,
+                                        stride,
+                                        startIndex,
+                                        metrics,
+                                    ) {
+                                        if (!inputEnabled) return@pointerInput
+
+                                        // @author bomo 点击/滑动索引滚动（rel35 组合，方向跟随版手感）：
+                                        // 1) 距离远（含从下往上）时先瞬时跳到目标前一段，让目标附近 item 先渲染，
+                                        //    避免 LazyGrid 长距离预估高度修正导致的分段滚动；
+                                        // 2) 再以短距离动画精确到位（目标已渲染、无预估误差）；
+                                        // 3) 兜底：动画后若首个可见 item 仍不是目标，瞬时校正一次保证对齐。
+                                        suspend fun smoothScrollTo(target: Int) {
+                                            val padPx =
+                                                CornerRadialOverlayView.PANEL_INDEX_TARGET_PADDING_DP.value *
+                                                    density.density
+                                            val preTarget =
+                                                (
+                                                    target -
+                                                        CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS
+                                                ).coerceAtLeast(
+                                                    0,
+                                                )
+                                            if (abs(gridState.firstVisibleItemIndex - target) >
+                                                CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS * 2
+                                            ) {
+                                                gridState.scrollToItem(preTarget, 0)
+                                            }
+                                            gridState.animateScrollToItem(target, padPx.toInt())
+                                            if (gridState.firstVisibleItemIndex != target) {
+                                                gridState.scrollToItem(target, padPx.toInt())
+                                            }
+                                        }
+
+                                        fun jumpTo(index: Int) {
+                                            val target = indexTargets[index]
+                                            scope.launch { smoothScrollTo(target) }
+                                        }
+
+                                        fun selectAt(y: Float) {
+                                            val index =
+                                                (startIndex + ((y - vPadPx) / stride).toInt())
+                                                    .coerceIn(startIndex, startIndex + visibleCount - 1)
+                                            jumpTo(index)
+                                        }
+                                        detectDragGestures(
+                                            onDragStart = { offset -> selectAt(offset.y) },
+                                            onDrag = { change, _ ->
+                                                change.consume()
+                                                selectAt(change.position.y)
+                                            },
+                                        )
+                                    }.pointerInput(
+                                        indexLetters,
+                                        indexTargets,
+                                        visibleCount,
+                                        stride,
+                                        startIndex,
+                                        metrics,
+                                    ) {
+                                        if (!inputEnabled) return@pointerInput
+
+                                        // @author bomo 点击索引：同样走 smoothScrollTo（条件预跳 + 短距动画 + 兜底校正）。
+                                        suspend fun smoothScrollTo(target: Int) {
+                                            val padPx =
+                                                CornerRadialOverlayView.PANEL_INDEX_TARGET_PADDING_DP.value *
+                                                    density.density
+                                            val preTarget =
+                                                (
+                                                    target -
+                                                        CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS
+                                                ).coerceAtLeast(
+                                                    0,
+                                                )
+                                            if (abs(gridState.firstVisibleItemIndex - target) >
+                                                CornerRadialOverlayView.PANEL_INDEX_PRE_RENDER_ITEMS * 2
+                                            ) {
+                                                gridState.scrollToItem(preTarget, 0)
+                                            }
+                                            gridState.animateScrollToItem(target, padPx.toInt())
+                                            if (gridState.firstVisibleItemIndex != target) {
+                                                gridState.scrollToItem(target, padPx.toInt())
+                                            }
+                                        }
+                                        detectTapGestures { offset ->
+                                            val index =
+                                                (startIndex + ((offset.y - vPadPx) / stride).toInt())
+                                                    .coerceIn(startIndex, startIndex + visibleCount - 1)
+                                            val target = indexTargets[index]
+                                            scope.launch { smoothScrollTo(target) }
+                                        }
+                                    },
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                layouts.forEachIndexed { i, layout ->
+                                    val centerY = vPadPx + stride * i + stride / 2f
+                                    drawText(
+                                        textLayoutResult = layout,
+                                        topLeft =
+                                            Offset(
+                                                (size.width - layout.size.width) / 2f,
+                                                centerY - layout.size.height / 2f,
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         // @author bomo 面板编辑模式：中心四向箭头（移动位置）+ 右下角手柄（调整长宽）。
@@ -962,17 +951,19 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                                 val oldWidthPercent = morePanelWidthPercent
                                 val oldHeightPercent = morePanelHeightPercent
                                 morePanelWidthPercent =
-                                    ((baseWidth * oldWidthPercent / 100f + dragAmount.x) /
-                                        baseWidth * 100f)
-                                        .roundToInt()
+                                    (
+                                        (baseWidth * oldWidthPercent / 100f + dragAmount.x) /
+                                            baseWidth * 100f
+                                    ).roundToInt()
                                         .coerceIn(
                                             ModulePreferences.MIN_MORE_PANEL_WIDTH_PERCENT,
                                             ModulePreferences.MAX_MORE_PANEL_WIDTH_PERCENT,
                                         )
                                 morePanelHeightPercent =
-                                    ((baseHeight * oldHeightPercent / 100f + dragAmount.y) /
-                                        baseHeight * 100f)
-                                        .roundToInt()
+                                    (
+                                        (baseHeight * oldHeightPercent / 100f + dragAmount.y) /
+                                            baseHeight * 100f
+                                    ).roundToInt()
                                         .coerceIn(
                                             ModulePreferences.MIN_MORE_PANEL_HEIGHT_PERCENT,
                                             ModulePreferences.MAX_MORE_PANEL_HEIGHT_PERCENT,
@@ -1043,7 +1034,7 @@ internal fun CornerRadialOverlayView.MoreAppsPanel(
                 onClear = { query = "" },
                 onDone = { showKeyboard = false },
                 labelColor = labelColor,
-                primaryColor = MiuixTheme.colorScheme.primary,
+                primaryColor = COUITheme.colorScheme.primary,
                 panelColor = panelColor,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )

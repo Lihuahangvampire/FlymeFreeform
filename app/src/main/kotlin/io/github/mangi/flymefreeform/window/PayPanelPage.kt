@@ -46,13 +46,14 @@ import androidx.compose.ui.unit.sp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.platform.coloros.RadialAppEntry
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.theme.COUITheme
 
 /** 一格的图标直径：比设置页图标大一点，触摸留存更好。 */
 private val PAY_CELL_ICON = 38.dp
 private val PAY_CELL_HEIGHT = 112.dp
+
 /** 动作角标（收付款＝码 / 扫一扫＝扫描框）：同一应用的两个动作靠它区分。 */
 private val PAY_BADGE_SIZE = 18.dp
 private val PAY_BADGE_ICON = 12.dp
@@ -73,7 +74,7 @@ internal fun CornerRadialOverlayView.PayPanelPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val labelColor = MiuixTheme.colorScheme.onSurface
+    val labelColor = COUITheme.colorScheme.labelPrimary
     val context = LocalContext.current
     // @author bomo 图标按「本页显示的动作」一次算好：目录里找不到还能退回包图标，避免空格。
     val icons =
@@ -262,7 +263,10 @@ private fun CornerRadialOverlayView.iconOf(action: String): ImageBitmap? {
 }
 
 /** 目录里没有（应用被全部固定、或目录还没加载完）时的兜底：直接问 PackageManager 要包图标。 */
-private fun packageIcon(context: android.content.Context, action: String): ImageBitmap? {
+private fun packageIcon(
+    context: android.content.Context,
+    action: String,
+): ImageBitmap? {
     val pkg = PayActions.packageOf(action) ?: return null
     val drawable =
         runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull() ?: return null

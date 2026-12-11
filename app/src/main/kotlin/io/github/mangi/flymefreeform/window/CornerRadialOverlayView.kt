@@ -6,112 +6,54 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.RoundedCorner
 import android.view.ViewConfiguration
 import android.view.WindowInsets
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.OpenWith
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.viewinterop.AndroidView
-import top.yukonga.miuix.kmp.basic.Icon
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.absoluteOffset
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AbstractComposeView
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -129,21 +71,15 @@ import io.github.mangi.flymefreeform.platform.coloros.AppCatalogSnapshot
 import io.github.mangi.flymefreeform.platform.coloros.RadialAppEntry
 import io.github.mangi.flymefreeform.ui.theme.CornerOverlayTheme
 import io.github.mangi.flymefreeform.window.radial.InnerSpinMath
+import io.github.suqi8.coui.kmp.anim.folmeSpring
+import io.github.suqi8.coui.kmp.squircle.addSquircleRect
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.anim.folmeSpring
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.addSquircleRect
-import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.PI
-import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -151,7 +87,9 @@ import kotlin.math.sin
 internal class CornerRadialOverlayView(
     context: Context,
     internal val listener: Listener,
-) : AbstractComposeView(context), LifecycleOwner, SavedStateRegistryOwner {
+) : AbstractComposeView(context),
+    LifecycleOwner,
+    SavedStateRegistryOwner {
     interface Listener {
         fun onAppCommitted(entry: RadialAppEntry)
 
@@ -166,7 +104,12 @@ internal class CornerRadialOverlayView(
         fun onMorePanelRequested()
 
         /** @author bomo 自绘「更多」面板拖拽调整几何（宽/高百分比 + 偏移 dp）松手时回调，用于落盘同步设置页。 */
-        fun onMorePanelGeometryChanged(widthPercent: Int, heightPercent: Int, offsetXDp: Int, offsetYDp: Int)
+        fun onMorePanelGeometryChanged(
+            widthPercent: Int,
+            heightPercent: Int,
+            offsetXDp: Int,
+            offsetYDp: Int,
+        )
 
         fun onDismissRequested()
 
@@ -216,62 +159,84 @@ internal class CornerRadialOverlayView(
     private var dismissNotified = false
     private var disposed = false
     private var radialRadiusScale = 1f
+
     /** @author bomo 选中圈描边厚度缩放系数（0.5 ~ 2.5），来自设置「选中圈厚度」。 */
     private var selectionRingWidthScale = 1f
+
     /** @author bomo 选中圈颜色 ARGB；[ModulePreferences.SELECTION_RING_COLOR_SYSTEM] = 跟随系统。 */
     private var selectionRingColorArgb = ModulePreferences.SELECTION_RING_COLOR_SYSTEM
+
     /** @author bomo 自绘「更多」面板自定义几何（默认值 = 自适应几何计算）。 */
     internal var morePanelWidthPercent = ModulePreferences.DEFAULT_MORE_PANEL_WIDTH_PERCENT
     internal var morePanelHeightPercent = ModulePreferences.DEFAULT_MORE_PANEL_HEIGHT_PERCENT
     private var morePanelCornerRadiusDp = ModulePreferences.DEFAULT_MORE_PANEL_CORNER_RADIUS_DP
     internal var morePanelOffsetXDp = ModulePreferences.DEFAULT_MORE_PANEL_OFFSET_X_DP
     internal var morePanelOffsetYDp = ModulePreferences.DEFAULT_MORE_PANEL_OFFSET_Y_DP
+
     /** @author bomo 悬停超时（毫秒；0 = 禁用自动悬停）。 */
     private var hoverTimeoutMs = ModulePreferences.DEFAULT_HOVER_TIMEOUT_MS
+
     /** @author bomo 内圈惯性转动阻尼系数（百分比，95 = 0.95/帧）。 */
     private var innerSpinDampingPercent = ModulePreferences.DEFAULT_INNER_SPIN_DAMPING_PERCENT
+
     /** @author bomo 内圈转动立体感开关（默认关）。 */
     private var innerSpinDepthEffect = ModulePreferences.DEFAULT_INNER_SPIN_DEPTH_EFFECT
+
     /** @author bomo 悬停消失超时（毫秒；0 = 不自动消失）。 */
     private var hoverDismissTimeoutMs = ModulePreferences.DEFAULT_HOVER_DISMISS_TIMEOUT_MS
+
     /** @author bomo 是否已进入悬停模式（外圈静止、内圈可滚动转动）。 */
     private var hoverMode = false
+
     /**
      * @author bomo 悬停是否已「稳定」（第一次呼出手势已松手）。
      * 稳定前的第一次松手只进入悬停（不判定打开/消失），稳定后的触摸才做 tap 判定。
      */
     private var hoverSettled = false
+
     /** @author bomo 内圈角度偏移（deg）：悬停模式下随手指转动、惯性衰减、吸附档位。 */
     private var innerAngleOffset = 0f
+
     /** @author bomo 内圈惯性转动角速度（deg/s）：松手记录、逐帧衰减。 */
     private var innerSpinVelocity = 0f
+
     /** @author bomo 内圈是否正在惯性滚动中。 */
     private var innerSpinAnimating = false
+
     /** @author bomo 悬停模式下内圈是否正在被拖动。 */
     private var innerSpinDragging = false
+
     /** @author bomo 悬停模式是否已在本次呼出内触发过进入提示（避免重复脉动）。 */
     private var hoverHintShown = false
+
     /** @author bomo 悬停拖动起点（用于区分点击与拖动）。 */
     private var innerSpinDownX = 0f
     private var innerSpinDownY = 0f
+
     /** @author bomo 上一次拖动点（用于计算角速度）。 */
     private var innerSpinLastX = 0f
     private var innerSpinLastY = 0f
     private var innerSpinLastTime = 0L
+
     /** @author bomo 内圈惯性/吸附动画器。 */
     private var innerSpinAnimator: ValueAnimator? = null
     private var innerSpinLastAnimTime = 0L
+
     /** @author bomo 悬停滚轮模式下，内圈 itemCenters 对应的 radialApps 下标（顺序一致）。 */
     private var innerSpinTargets: List<Int> = emptyList()
+
     /** @author bomo 进入悬停视觉提示的脉动幅度（0~0.12，一次性呼吸脉冲）。 */
     private val hoverHintPulse = mutableFloatStateOf(0f)
+
     /** @author bomo 定制前的自适应几何（拖拽调整的基准，避免基于上次定制结果反复缩放）。 */
     internal var basePanelMetrics: AdaptiveOverlayMetrics? = null
     private var lastTickUptime = 0L
     private val timeout = Runnable(::requestDismiss)
     private val dismissFallback = Runnable(::completeRadialExit)
+
     /** @author bomo 悬停计时器：超时未选择 → 进入悬停模式（外圈静止、内圈可转动）。 */
     private val hoverTimeout = Runnable(::enterHoverMode)
+
     /** @author bomo 悬停消失计时器：进入悬停后静止超过此时长 → 自动关闭扇形（0 = 不自动关闭）。 */
     private val hoverDismissTimeout = Runnable(::requestDismiss)
 
@@ -399,7 +364,10 @@ internal class CornerRadialOverlayView(
         }
     }
 
-    fun updateGesture(x: Float, y: Float): Int? {
+    fun updateGesture(
+        x: Float,
+        y: Float,
+    ): Int? {
         latestX = x
         latestY = y
         if (panelModeState.value || dismissing) return selectedIndex
@@ -546,10 +514,11 @@ internal class CornerRadialOverlayView(
                         } else {
                             ring.animateTo(
                                 targetValue = target,
-                                animationSpec = tween(
-                                    RadialEntryMotion.SELECTION_DURATION_MILLIS.toInt(),
-                                    easing = { RadialEntryMotion.selectionProgress(it) },
-                                ),
+                                animationSpec =
+                                    tween(
+                                        RadialEntryMotion.SELECTION_DURATION_MILLIS.toInt(),
+                                        easing = { RadialEntryMotion.selectionProgress(it) },
+                                    ),
                             )
                         }
                     }
@@ -688,29 +657,39 @@ internal class CornerRadialOverlayView(
                     radialHandoffProgress.value
                 }
             val exitRequest = exitRequestState.value
-            val entrySample = RadialEntryMotion.sample(
-                when {
-                    !animationsEnabled -> 1f
-                    exitRequest != null -> exitRequest.entryProgress
-                    panelModeState.value -> handoffEntryProgress.floatValue
-                    else -> entryProgress.value
-                },
-            )
+            val entrySample =
+                RadialEntryMotion.sample(
+                    when {
+                        !animationsEnabled -> 1f
+                        exitRequest != null -> exitRequest.entryProgress
+                        panelModeState.value -> handoffEntryProgress.floatValue
+                        else -> entryProgress.value
+                    },
+                )
             val exitSample = RadialDismissMotion.sample(exitProgress.value)
-            val handoffVisuals = RadialHandoffMotion.sample(
-                frozenRevealProgress = entrySample.contentAlpha,
-                handoffProgress = handoff,
-                panelProgress = panel,
-            )
+            val handoffVisuals =
+                RadialHandoffMotion.sample(
+                    frozenRevealProgress = entrySample.contentAlpha,
+                    handoffProgress = handoff,
+                    panelProgress = panel,
+                )
             // 提早松手时从当前入场帧衔接退出，不跳到完整展开位置。
             val dismissalBlend = exitProgress.value.coerceIn(0f, 1f)
-            val dismissal = if (exitRequest == null) null else RadialEntryVisuals(
-                contentAlpha = entrySample.contentAlpha * exitSample.contentAlpha,
-                radialProgress = exitSample.radialProgress + (entrySample.radialProgress - 1f) * (1f - dismissalBlend),
-                horizontalOvershoot = exitSample.horizontalOvershoot + entrySample.horizontalOvershoot * (1f - dismissalBlend),
-                rotationDegrees = exitSample.rotationDegrees + entrySample.rotationDegrees * (1f - dismissalBlend),
-                iconScale = exitSample.iconScale + (entrySample.iconScale - 1f) * (1f - dismissalBlend),
-            )
+            val dismissal =
+                if (exitRequest == null) {
+                    null
+                } else {
+                    RadialEntryVisuals(
+                        contentAlpha = entrySample.contentAlpha * exitSample.contentAlpha,
+                        radialProgress =
+                            exitSample.radialProgress + (entrySample.radialProgress - 1f) * (1f - dismissalBlend),
+                        horizontalOvershoot =
+                            exitSample.horizontalOvershoot + entrySample.horizontalOvershoot * (1f - dismissalBlend),
+                        rotationDegrees =
+                            exitSample.rotationDegrees + entrySample.rotationDegrees * (1f - dismissalBlend),
+                        iconScale = exitSample.iconScale + (entrySample.iconScale - 1f) * (1f - dismissalBlend),
+                    )
+                }
             val visual = dismissal ?: entrySample
             val scrimAlpha = if (panelModeState.value) handoffVisuals.scrimProgress else visual.contentAlpha
             drawRect(Color.Black, alpha = OverlayBackdrop.MAX_ALPHA * scrimAlpha)
@@ -738,7 +717,8 @@ internal class CornerRadialOverlayView(
         selectionRingColor: Color,
     ) {
         val direction = if (layout.side == CornerSide.Left) 1f else -1f
-        val overshoot = direction * RadialEntryMotion.HORIZONTAL_OVERSHOOT_DP * metrics.pixelsPerBaseDp * motion.horizontalOvershoot
+        val overshoot =
+            direction * RadialEntryMotion.HORIZONTAL_OVERSHOOT_DP * metrics.pixelsPerBaseDp * motion.horizontalOvershoot
         layout.itemCenters.forEachIndexed { index, destination ->
             val centerX = layout.origin.x + (destination.x - layout.origin.x) * motion.radialProgress + overshoot
             val centerY = layout.origin.y + (destination.y - layout.origin.y) * motion.radialProgress
@@ -907,7 +887,6 @@ internal class CornerRadialOverlayView(
         }
     }
 
-
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (!disposed && !lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -926,7 +905,12 @@ internal class CornerRadialOverlayView(
         cleanupFailure?.let(listener::onCleanupFailed)
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    override fun onSizeChanged(
+        w: Int,
+        h: Int,
+        oldw: Int,
+        oldh: Int,
+    ) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (oldw != 0 && (oldw != w || oldh != h)) {
             requestDismiss()
@@ -1042,12 +1026,10 @@ internal class CornerRadialOverlayView(
     }
 
     /** 外圈应用：目录顺序的前 outerCount 个（由配置决定，见 AppCatalogSnapshot.outerCount）。 */
-    private fun outerApps(): List<RadialAppEntry> =
-        catalog.radialApps.take(catalog.outerCount)
+    private fun outerApps(): List<RadialAppEntry> = catalog.radialApps.take(catalog.outerCount)
 
     /** 内圈应用：外圈之后的部分。 */
-    private fun innerApps(): List<RadialAppEntry> =
-        catalog.radialApps.drop(catalog.outerCount)
+    private fun innerApps(): List<RadialAppEntry> = catalog.radialApps.drop(catalog.outerCount)
 
     /**
      * 合并布局下标 → 应用下标（[catalog.radialApps] 内）；返回 null 表示「更多」槽。
@@ -1076,8 +1058,7 @@ internal class CornerRadialOverlayView(
     }
 
     /** @author bomo 悬停模式且内圈 ≥2 时启用滚轮转动；1 个或 0 个不滚（静止显示）。 */
-    private fun innerSpinEnabled(): Boolean =
-        hoverMode && innerApps().size >= 2
+    private fun innerSpinEnabled(): Boolean = hoverMode && innerApps().size >= 2
 
     /**
      * @author bomo 滚轮档位角距（deg）：内圈 > 可视窗口（5 档）时用固定 16.8° 循环；
@@ -1096,7 +1077,10 @@ internal class CornerRadialOverlayView(
      * 应用首尾相接成环：`((k + 0.5) * step + offset) mod (N * step)`，
      * 滑动 offset 变化时一侧滑出、另一侧补齐，实现无缝循环。
      */
-    private fun innerSpinWindowPosition(k: Int, count: Int): Float? =
+    private fun innerSpinWindowPosition(
+        k: Int,
+        count: Int,
+    ): Float? =
         InnerSpinMath.windowPosition(
             k = k,
             count = count,
@@ -1154,8 +1138,7 @@ internal class CornerRadialOverlayView(
             innerApps.indices
                 .mapNotNull { k ->
                     innerSpinWindowPosition(k, innerApps.size)?.let { pos -> pos to k }
-                }
-                .sortedBy { it.first }
+                }.sortedBy { it.first }
         val centers =
             items.map { (pos, _) ->
                 val radians = innerSpinDisplayAngle(pos) * PI.toFloat() / 180f
@@ -1202,7 +1185,10 @@ internal class CornerRadialOverlayView(
     }
 
     /** @author bomo 悬停模式手势：位移小 = 点击意图（高亮手指下应用），位移大 = 拖动滚动。 */
-    private fun handleInnerSpinDrag(x: Float, y: Float) {
+    private fun handleInnerSpinDrag(
+        x: Float,
+        y: Float,
+    ) {
         if (!innerSpinEnabled()) {
             // 内圈 <5：均匀铺满不滚，但可点击启动 → 沿用选中高亮。
             updateGestureFromLatestPoint()
@@ -1231,7 +1217,10 @@ internal class CornerRadialOverlayView(
     }
 
     /** @author bomo 悬停拖动：手指极角变化映射为滚动偏移，并记录角速度供松手惯性使用。 */
-    private fun stepInnerSpinDrag(x: Float, y: Float) {
+    private fun stepInnerSpinDrag(
+        x: Float,
+        y: Float,
+    ) {
         val origin = layoutState.value.origin
         val now = SystemClock.uptimeMillis()
         val dt = ((now - innerSpinLastTime) / 1000f).coerceAtLeast(0.001f)
@@ -1440,7 +1429,10 @@ internal class CornerRadialOverlayView(
      * 全部为默认值时原样返回（保持自适应几何）。宽度以面板中心为锚缩放，高度以底边为锚缩放，
      * 偏移在此基础上平移整个面板；圆角 0 表示跟随自适应几何。
      */
-    private fun applyMorePanelCustomization(metrics: AdaptiveOverlayMetrics, density: Float): AdaptiveOverlayMetrics {
+    private fun applyMorePanelCustomization(
+        metrics: AdaptiveOverlayMetrics,
+        density: Float,
+    ): AdaptiveOverlayMetrics {
         if (morePanelWidthPercent == ModulePreferences.DEFAULT_MORE_PANEL_WIDTH_PERCENT &&
             morePanelHeightPercent == ModulePreferences.DEFAULT_MORE_PANEL_HEIGHT_PERCENT &&
             morePanelCornerRadiusDp == ModulePreferences.DEFAULT_MORE_PANEL_CORNER_RADIUS_DP &&
@@ -1468,7 +1460,8 @@ internal class CornerRadialOverlayView(
         val panelColumns =
             kotlin.math.min(
                 catalog.panelApps.size.coerceAtLeast(1),
-                kotlin.math.floor((width - metrics.panel.contentHorizontalPadding * 2) / metrics.panel.minCellWidth)
+                kotlin.math
+                    .floor((width - metrics.panel.contentHorizontalPadding * 2) / metrics.panel.minCellWidth)
                     .toInt()
                     .coerceAtLeast(1),
             )
@@ -1572,18 +1565,19 @@ internal class CornerRadialOverlayView(
             backdropAlpha.floatValue = 0f
             return
         }
-        backdropAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 500L
-            addUpdateListener {
-                val alpha = AllAppsPanelMotion.exit(it.currentPlayTime / 1000f).alpha
-                backdropAlpha.floatValue = alpha
-                if (alpha <= AllAppsPanelMotion.EXIT_ALPHA_THRESHOLD) {
-                    backdropAlpha.floatValue = 0f
-                    cancel()
+        backdropAnimator =
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 500L
+                addUpdateListener {
+                    val alpha = AllAppsPanelMotion.exit(it.currentPlayTime / 1000f).alpha
+                    backdropAlpha.floatValue = alpha
+                    if (alpha <= AllAppsPanelMotion.EXIT_ALPHA_THRESHOLD) {
+                        backdropAlpha.floatValue = 0f
+                        cancel()
+                    }
                 }
+                start()
             }
-            start()
-        }
     }
 
     fun hideBackdropAfterFrame(onHidden: () -> Unit) {
@@ -1668,17 +1662,22 @@ internal class CornerRadialOverlayView(
     private fun mergeCleanupFailure(
         current: Throwable?,
         next: Throwable,
-    ): Throwable =
-        current?.also { previous -> previous.addSuppressed(next) } ?: next
+    ): Throwable = current?.also { previous -> previous.addSuppressed(next) } ?: next
 
     private fun currentRadialInsets(): OverlaySafeInsets {
         val windowInsets = appliedWindowInsets ?: rootWindowInsets ?: return OverlaySafeInsets()
         // 扇形属于角落手势本身；系统手势保留区及屏幕圆角不是整页绘制边距。
         // 只避让实际系统栏、缺口和键盘，正常竖屏圆心落在物理侧边与导航栏顶边。
-        val insets = windowInsets.getInsets(
-            WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
+        val insets =
+            windowInsets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
+            )
+        return OverlaySafeInsets(
+            insets.left.toFloat(),
+            insets.top.toFloat(),
+            insets.right.toFloat(),
+            insets.bottom.toFloat(),
         )
-        return OverlaySafeInsets(insets.left.toFloat(), insets.top.toFloat(), insets.right.toFloat(), insets.bottom.toFloat())
     }
 
     private fun currentSafeInsets(): OverlaySafeInsets {
@@ -1750,13 +1749,18 @@ internal class CornerRadialOverlayView(
         return FALLBACK_SELECTION_RING_COLOR
     }
 
-    private data class ExitRequest(val pendingCommit: RadialAppEntry?, val entryProgress: Float)
+    private data class ExitRequest(
+        val pendingCommit: RadialAppEntry?,
+        val entryProgress: Float,
+    )
 
     internal companion object {
         val EMPTY_LAYOUT =
             RadialLayout(
                 side = CornerSide.Right,
-                origin = io.github.mangi.flymefreeform.gesture.GesturePoint(0f, 0f),
+                origin =
+                    io.github.mangi.flymefreeform.gesture
+                        .GesturePoint(0f, 0f),
                 radius = 0f,
                 itemCenters = emptyList(),
             )
@@ -1773,48 +1777,69 @@ internal class CornerRadialOverlayView(
         const val GESTURE_TIMEOUT_MS = 5_000L
         const val PANEL_TIMEOUT_MS = 15_000L
         const val DISMISS_FALLBACK_GRACE_MS = 260L
+
         /** @author bomo 选中项的放大尺度（1.3 = 放大 30%）：图标与紧贴它的选中圈同步放大。 */
         const val SELECTION_RING_ENLARGE_SCALE = 1.3f
+
         /** @author bomo 「更多」宫格格心间距系数（<1 = 四格更紧凑；1 = 铺满圆盘）。 */
         const val MORE_GRID_COMPACT_FRACTION = 0.72f
+
         /** @author bomo 「更多」面板顶栏（关闭 + 搜索框）高度。 */
         val PANEL_TOP_BAR_HEIGHT = 52.dp
+
         /** @author bomo 「更多」面板右侧 A-Z 首字母索引条宽度。 */
         val PANEL_INDEX_BAR_WIDTH = 22.dp
+
         /** @author bomo 「更多」面板顶部「最近使用」区行数（两行，格子与 A-Z 分组一致）。 */
         const val RECENT_ROWS = 2
+
         /** @author bomo 「更多」面板图标放大系数：仅放大图标尺寸，不影响格子布局。 */
         const val PANEL_ICON_SIZE_BOOST = 1.3f
+
         /** @author bomo 点击索引跳转时预渲染的目标前移格数：先瞬时跳到附近再短距离动画，避免分段滚动。 */
         const val PANEL_INDEX_PRE_RENDER_ITEMS = 8
+
         /** @author bomo 索引点击后目标标题距内容区顶的留白：避免标题顶死贴边，保留原版（rel35）手感。 */
         val PANEL_INDEX_TARGET_PADDING_DP = 8.dp
+
         /** @author bomo 系统强调蓝解析失败时的回退色（ColorOS 风格蓝）。 */
         val FALLBACK_SELECTION_RING_COLOR = Color(0xFF0A84FF)
+
         /** @author bomo 扇形半径缩放系数的钳制区间（对应设置百分比 60% ~ 150%）。 */
         const val RADIAL_RADIUS_SCALE_MIN = 0.6f
         const val RADIAL_RADIUS_SCALE_MAX = 1.5f
+
         /** @author bomo 选中圈描边厚度缩放系数的钳制区间（对应设置百分比 50% ~ 250%）。 */
         const val SELECTION_RING_WIDTH_SCALE_MIN = 0.5f
         const val SELECTION_RING_WIDTH_SCALE_MAX = 2.5f
+
         /** @author bomo 内圈滚轮转动：可视档位上限（内圈 ≥5 固定显示 5 个，<5 均匀铺满）。 */
         const val INNER_SPIN_MAX_SLOTS = 5
+
         /** @author bomo 内圈滚轮档位间距（度）：84° 弧 / 5 档。 */
         const val INNER_SPIN_STEP_DEGREES = 16.8f
+
         /** @author bomo 内圈弧张角（度），与 RadialGeometry.SPAN_DEGREES 一致。 */
         const val INNER_SPAN_DEGREES = 84f
+
         /** @author bomo 内圈弧安全角（度），与 RadialGeometry.SAFE_DEGREES 一致。 */
         const val INNER_SAFE_DEGREES = 3f
+
         /** @author bomo 惯性吸附角速度阈值（deg/s）：低于此值直接进入吸附。 */
         const val INNER_SPIN_ADSORB_VELOCITY_DEG = 30f
+
         /** @author bomo 单帧最大角度增量（deg）：防止极端快速滑动一帧跳过多档。 */
         const val INNER_SPIN_MAX_DELTA_DEGREES = 32f
+
         /** @author bomo 吸附短弹簧动画时长（ms）。 */
         const val INNER_SPIN_SNAP_MS = 130L
+
         /** @author bomo 惯性单帧最大时间步（s）：防止掉帧导致速度积分爆炸。 */
         const val INNER_SPIN_MAX_FRAME_SECONDS = 0.05f
+
         /** @author bomo 进入悬停视觉提示的脉动放大幅度（比例）。 */
         const val HOVER_HINT_PULSE_AMPLITUDE = 0.12f
+
         /** @author bomo 转动立体感的正面项放大幅度（比例；窗口中间最大，两端为 0）。 */
         const val INNER_SPIN_DEPTH_AMPLITUDE = 0.15f
     }
