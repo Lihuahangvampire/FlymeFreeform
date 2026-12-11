@@ -2,7 +2,6 @@ package io.github.mangi.flymefreeform.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +38,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
@@ -261,7 +259,7 @@ internal fun ControlScreen(
                 // @author bomo 预览钉顶：放在列表外面（不是 stickyHeader），
                 // 这样它永远停在顶栏下方，列表从它下面开始滚，不会盖住顶栏标题。
                 if (selectedTab == 0 && categoryOn && cardState.settings.morePreviewPinned) {
-                    FanPreviewGroup(
+                    FanSimulatorGroup(
                         settings = cardState.settings,
                         style = cardState.settings.moreButtonStyle,
                         customImage =
@@ -272,15 +270,10 @@ internal fun ControlScreen(
                             Modifier
                                 .padding(
                                     top = scope.contentPadding.calculateTopPadding(),
-                                )
-                                // @author bomo 预览在列表外面，手指从预览上滑不会带动列表；
-                                // 这里把纵向拖动转发给列表，整屏都能滚。
-                                .pointerInput(listState) {
-                                    detectVerticalDragGestures { change, dragAmount ->
-                                        change.consume()
-                                        scrollScope.launch { listState.scrollBy(-dragAmount) }
-                                    }
-                                },
+                                ),
+                        // @author bomo 模拟器内部自己判定：热区外的纵向拖动交回列表滚动，
+                        // 不再在父级挂 drag 转发（那会把模拟器的手势抢走）。
+                        onScrollBy = { delta -> scrollScope.launch { listState.scrollBy(delta) } },
                         compact = true,
                     )
                 }
@@ -301,15 +294,16 @@ internal fun ControlScreen(
                     when (selectedTab) {
                         0 -> {
                             // @author bomo 每个大类页第一张卡就是本大类总闸，关掉即撤钩。
+                            // 「固定预览」按用户口径并进这张卡：它就是呼出菜单这一页的显示设置。
                             item(key = "menu_gate") {
-                                CouiSwitchRow(
-                                    title = stringResource(R.string.category_radial_title),
-                                    summary = stringResource(R.string.category_radial_summary),
-                                    checked = state.settings.categoryRadialEnabled,
-                                    enabled = state.canChangeSettings,
-                                    onCheckedChange = {
+                                RadialGateCard(
+                                    categoryEnabled = state.settings.categoryRadialEnabled,
+                                    canChangeSettings = state.canChangeSettings,
+                                    previewPinned = cardState.settings.morePreviewPinned,
+                                    onCategoryEnabledChange = {
                                         onCategoryEnabledChange(ModuleCategory.Radial, it)
                                     },
+                                    onPreviewPinnedChange = onMorePreviewPinChange,
                                 )
                             }
                             // 总闸关掉时整页只留总闸：撤钩之后子卡改不了任何行为。
@@ -331,8 +325,6 @@ internal fun ControlScreen(
                                         onMoreButtonStyleChange = onMoreButtonStyleChange,
                                         onMoreCustomImageChange = onMoreCustomImageChange,
                                         onMoreCustomTuningChange = onMoreCustomTuningChange,
-                                        onMorePreviewPinChange = onMorePreviewPinChange,
-                                        showPreview = !cardState.settings.morePreviewPinned,
                                         onNavigateToPinnedApps = onNavigateToPinnedApps,
                                     )
                                 }

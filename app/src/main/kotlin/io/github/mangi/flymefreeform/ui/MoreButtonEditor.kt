@@ -26,7 +26,6 @@ import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiPick
-import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 import io.github.mangi.flymefreeform.window.decodeMoreCustomImage
 import java.io.ByteArrayOutputStream
 
@@ -46,8 +45,6 @@ internal fun MoreButtonCard(
     onStyleChange: (MoreButtonStyle) -> Unit,
     onImageChange: (String) -> Unit,
     onTuningChange: (Int, Int, Int) -> Unit,
-    onPreviewPinChange: (Boolean) -> Unit,
-    showPreview: Boolean,
 ) {
     val style = settings.moreButtonStyle
     val customImage = remember(settings.moreCustomImage) { decodeMoreCustomImage(settings.moreCustomImage) }
@@ -71,23 +68,6 @@ internal fun MoreButtonCard(
                 },
             )
         }
-        // @author bomo 预览默认钉在页面顶部；关掉这个开关才回到本卡里，随列表滚动。
-        item {
-            CouiSwitchRow(
-                title = stringResource(R.string.module_io_more_preview_pinned_title),
-                summary = stringResource(R.string.module_io_more_preview_pinned_summary),
-                checked = settings.morePreviewPinned,
-                enabled = enabled,
-                onCheckedChange = onPreviewPinChange,
-            )
-        }
-    }
-    if (showPreview) {
-        FanPreviewGroup(
-            settings = settings,
-            style = style,
-            customImage = customImage,
-        )
     }
     MoreAppearanceCard(
         settings = settings,

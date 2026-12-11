@@ -443,6 +443,14 @@
     <string name="module_io_more_preview_pinned_summary">固定在页面顶部，滚动调节时也能一直看到扇形效果</string>
     <string name="module_io_more_fan_preview_left">左侧</string>
     <string name="module_io_more_fan_preview_right">右侧</string>
+    <string name="module_io_fan_sim_title">扇形模拟器</string>
+    <string name="module_io_fan_sim_hint_idle_left">按住左下角虚线圈往里滑，呼出扇形</string>
+    <string name="module_io_fan_sim_hint_idle_right">按住右下角虚线圈往里滑，呼出扇形</string>
+    <string name="module_io_fan_sim_hint_arming">继续往里滑…</string>
+    <string name="module_io_fan_sim_hint_select">松手落在图标上即启动，落空白处保持展开</string>
+    <string name="module_io_fan_sim_hint_hover">已进入悬停：左右拖动转内圈，点图标启动</string>
+    <string name="module_io_fan_sim_hint_launch">已启动 %1$s</string>
+    <string name="module_io_fan_sim_hint_dismiss">正在收起…</string>
     <string name="module_io_more_appearance_title">外观调节</string>
     <string name="module_io_more_corner_recommended_tag">推荐</string>
     <string name="module_io_more_custom_empty">还没导入素材，这一格先用原来的宫格样式。</string>

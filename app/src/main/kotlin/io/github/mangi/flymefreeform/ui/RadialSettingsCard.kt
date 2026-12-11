@@ -73,10 +73,6 @@ internal fun SettingsCard(
     onMoreCustomImageChange: (String) -> Unit,
     /** @author bomo 自定义素材缩放 / 圆角 / 不透明度（百分比）变更。 */
     onMoreCustomTuningChange: (Int, Int, Int) -> Unit,
-    /** @author bomo 扇形预览是否固定在页面顶部变更。 */
-    onMorePreviewPinChange: (Boolean) -> Unit,
-    /** @author bomo 预览是否停在本卡内（固定到顶部时为 false）。 */
-    showPreview: Boolean,
     onNavigateToPinnedApps: () -> Unit,
 ) {
     val appsSummary =
@@ -287,8 +283,6 @@ internal fun SettingsCard(
         onStyleChange = onMoreButtonStyleChange,
         onImageChange = onMoreCustomImageChange,
         onTuningChange = onMoreCustomTuningChange,
-        onPreviewPinChange = onMorePreviewPinChange,
-        showPreview = showPreview,
     )
     // @author bomo 扇形应用是二级页入口，单独成卡，不跟上面的滑条混在一起。
     CouiCardGroup(title = stringResource(R.string.category_pinned_apps_title)) {

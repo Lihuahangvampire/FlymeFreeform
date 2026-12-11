@@ -443,6 +443,14 @@
     <string name="module_io_more_preview_pinned_summary">Keeps the fan preview at the top while you scroll and tune it</string>
     <string name="module_io_more_fan_preview_left">Left</string>
     <string name="module_io_more_fan_preview_right">Right</string>
+    <string name="module_io_fan_sim_title">Fan simulator</string>
+    <string name="module_io_fan_sim_hint_idle_left">Press inside the dotted corner and slide inward to open the fan</string>
+    <string name="module_io_fan_sim_hint_idle_right">Press inside the dotted corner and slide inward to open the fan</string>
+    <string name="module_io_fan_sim_hint_arming">Keep sliding inward…</string>
+    <string name="module_io_fan_sim_hint_select">Release on an icon to launch; release on empty space to keep it open</string>
+    <string name="module_io_fan_sim_hint_hover">Hovering: drag sideways to spin the inner ring, tap an icon to launch</string>
+    <string name="module_io_fan_sim_hint_launch">Launched %1$s</string>
+    <string name="module_io_fan_sim_hint_dismiss">Closing…</string>
     <string name="module_io_more_appearance_title">Appearance</string>
     <string name="module_io_more_corner_recommended_tag">Recommended</string>
     <string name="module_io_more_custom_empty">No image imported yet - the slot uses the classic grid look.</string>
