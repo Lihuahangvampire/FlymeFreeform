@@ -428,6 +428,27 @@ LaunchedEffect(Unit) { while (true) { withFrameNanos { } } }
 
 > 说明：图上被选中条目会随手指放大并出现选中圈；扇形整体贴右下角、以 84° 弧展开，是 `AdaptiveOverlayGeometry` 的既有排布（图标直径随「面板缩放 = 80%」缩放），本轮没有改动几何算法。
 
+### 16.6 ColorOS 17 真机复验（PKJ110 / 17.0.1.201 / Android 17 / 1440×3168 / 640dpi）
+
+前面 16.4 的验证跑在 `PHK110_16.0.2.400`（ColorOS 16）上，换到 C17 后按同一套流程复验：
+
+| 项目 | 结果 |
+| --- | --- |
+| 装机 + `ctl.restart zygote` | ✅（system_server 19495） |
+| `[Gesture Monitor] FlymeFreeform-corner` | ✅ `ownerPid=19495`、`TRUSTED_OVERLAY|SPY`、`responsive=true` |
+| 角区呼出 | ✅ `GESTURE_DOWN_x=1400_y=3120_zone=Sector/224` → 连续 MOVE → `GESTURE_ACTIVATE`（约 1.7s） |
+| 浮层绘制 | ✅ 扇形条目（GitHub / Gmail / QQ 音乐等）沿右下角弧线出现 |
+| 选中并启动 | ✅ `input swipe 1400 3120 → 900 2700` 松手，前台切到 `com.tencent.qqmusic` |
+
+C17 上的截图（菜单页与扇形叠加）：
+
+![C17 扇形呼出](docs/fan-overlay-c17.png)
+
+一点差异：C17 上「角落触发范围」被设成 56 dp（C16 是 84 dp），热区半径 224 px；`density=4.0`，位移阈值 `in=56 / up=16` 不变。呼出需要「斜向内上方」推过 56 px 横向 + 16 px 纵向，慢慢推大约 1.5–1.7s 才 claim 手势，纯竖向推不会触发（这是 `CornerGestureEngine` 的既有判定，不是回归）。
+
+手机侧日志已统一放到 **`/sdcard/ff-debug-20261211/`**（`logs/` 里是 LSPosed modules/verbose、diagnostics.log、logcat.txt、dumpsys_input.txt、dumpsys_window.txt；`screenshots/` 预留），要清直接删这个目录。
+
+
 
 ### 16.5 回滚
 
