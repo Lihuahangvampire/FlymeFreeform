@@ -3,7 +3,7 @@
 
 # 2026-12-11 COUI 化 window/*：CornerRadialOverlayView 只换了 import 与主题取色，
 # 但 ktlint 自动格式化把若干长行折行，行数 1854 → 1879（无新增逻辑），基线同步上调。
-1879 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
+1887 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
 1068 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
 1052 io/github/mangi/flymefreeform/window/MorePanelUi.kt
 938 io/github/mangi/flymefreeform/ui/SettingsCards.kt

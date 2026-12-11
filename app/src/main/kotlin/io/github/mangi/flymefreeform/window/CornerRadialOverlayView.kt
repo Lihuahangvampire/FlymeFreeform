@@ -466,6 +466,13 @@ internal class CornerRadialOverlayView(
 
     @Composable
     override fun Content() {
+        // system_server 里这层窗口不会被 Activity 驱动帧：显式挂一个帧泵，
+        // 否则 Compose 动画停在首帧（实测入场进度永远 0，扇形整块透明）。
+        LaunchedEffect(Unit) {
+            while (true) {
+                androidx.compose.runtime.withFrameNanos { }
+            }
+        }
         CornerOverlayTheme {
             val metrics = metricsState.value
             val layout = layoutState.value
@@ -948,7 +955,9 @@ internal class CornerRadialOverlayView(
     }
 
     private fun updateLayout() {
-        if (width <= 0 || height <= 0 || disposed) return
+        if (width <= 0 || height <= 0 || disposed) {
+            return
+        }
         updateLayout(
             requestedWidth = width,
             requestedHeight = height,

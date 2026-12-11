@@ -19,12 +19,18 @@ internal object OemReflect {
     private val methodCache = ConcurrentHashMap<String, Method?>()
     private val fieldCache = ConcurrentHashMap<String, Field?>()
 
-    /** 按「方法名 + 参数个数」找方法；先查本类，再沿父类链。 */
+    /**
+     * 按「方法名 + 参数个数」找方法；先查本类，再沿父类链。
+     *
+     * 命中才写缓存：`ConcurrentHashMap` 不接受 null 值，用 `getOrPut` 缓存「找不到」会在
+     * Q/WM 这类重载缺失的机型上抛 NPE（ColorOS 17 上实测把整个 system_server 钩子安装带崩）。
+     */
     fun method(target: Class<*>, name: String, arity: Int): Method? {
         val key = target.name + "#" + name + "/" + arity
-        return methodCache.getOrPut(key) {
-            find(target) { it.name == name && it.parameterCount == arity }
-        }
+        methodCache[key]?.let { return it }
+        val resolved = find(target) { it.name == name && it.parameterCount == arity } ?: return null
+        methodCache[key] = resolved
+        return resolved
     }
 
     /** 按「方法名 + 参数类型」找方法；参数类型按可赋值匹配，先查本类再沿父类链。 */
@@ -106,19 +112,20 @@ internal object OemReflect {
     /** 读 int 字段，含父类链；用于 `mTaskId` 这类跨版本位置会变的字段。 */
     fun taskIdOf(instance: Any?): Int = readField(instance, "mTaskId") as? Int ?: -1
 
+    /** 字段缓存同样只存命中：`ConcurrentHashMap` 不接受 null，见 [method]。 */
     private fun field(target: Class<*>, name: String): Field? {
         val key = target.name + "#" + name
-        return fieldCache.getOrPut(key) {
-            var cursor: Class<*>? = target
-            var found: Field? = null
-            while (cursor != null && found == null) {
-                found =
-                    runCatching { cursor.getDeclaredField(name) }
-                        .getOrNull()
-                        ?.apply { isAccessible = true }
-                cursor = cursor.superclass
-            }
-            found
+        fieldCache[key]?.let { return it }
+        var cursor: Class<*>? = target
+        var found: Field? = null
+        while (cursor != null && found == null) {
+            found =
+                runCatching { cursor.getDeclaredField(name) }
+                    .getOrNull()
+                    ?.apply { isAccessible = true }
+            cursor = cursor.superclass
         }
+        if (found != null) fieldCache[key] = found
+        return found
     }
 }

@@ -37,50 +37,68 @@ internal class SystemServerHookInstaller(
         installResourcesFallback()
         // @author bomo 配置热生效：App 改完设置推过来的整份快照得有人接（详见 ConfigPushReceiver）。
         installConfigPushReceiver()
+        // @author bomo 每一步都单独兜住：某个钩子在本机找不到目标方法时只丢自己，
+        // 不能连带把后面的角区协调器一起饿死（ColorOS 17 实测过反射 NPE 把全链中断）。
         // @author bomo 必须早于协调器：角区按下的第一条流就要被吞掉，否则系统手势已经起势。
-        SystemGestureSuppressor(module).install(classLoader)
-        OutsideTapCloseHookInstaller(module, configuration, environment).install(classLoader)
-        HandleSwipeUpHookInstaller(module, configuration, environment).install(classLoader)
+        step("SYSTEM_GESTURE_SUPPRESS") { SystemGestureSuppressor(module).install(classLoader) }
+        step("OUTSIDE_TAP_CLOSE") {
+            OutsideTapCloseHookInstaller(module, configuration, environment).install(classLoader)
+        }
+        step("HANDLE_SWIPE_UP") {
+            HandleSwipeUpHookInstaller(module, configuration, environment).install(classLoader)
+        }
         // @author bomo 小窗数量上限与准入：只挂 system_server 的窗口裁决，不影响角区手势。
-        FlexibleWindowLimitHook(module, configuration) { priority, code, throwable ->
-            module.log(priority, TAG, code, throwable)
-        }.install(classLoader)
+        step("ZOOM_LIMIT") {
+            FlexibleWindowLimitHook(module, configuration) { priority, code, throwable ->
+                module.log(priority, TAG, code, throwable)
+            }.install(classLoader)
+        }
         // @author bomo 边缘拖动变全屏：把小窗 caption 的左右触摸区补上并改判动作，
         // 全屏动作仍由系统自己执行，所以撤钩后不会留中间态。
-        EdgeDragFullScreenHook(module, configuration) { priority, code, throwable ->
-            module.log(priority, TAG, code, throwable)
-        }.install(classLoader)
+        step("EDGE_DRAG_FULL_SCREEN") {
+            EdgeDragFullScreenHook(module, configuration) { priority, code, throwable ->
+                module.log(priority, TAG, code, throwable)
+            }.install(classLoader)
+        }
         // @author bomo 轻量打开：只改 ActivityOptions，不代劳创建窗口；任一场景关闭即不读配置。
-        ActivityStarterZoomInjector(module, configuration) { priority, code, throwable ->
-            module.log(priority, TAG, code, throwable)
-        }.install(classLoader)
+        step("ACTIVITY_STARTER_ZOOM") {
+            ActivityStarterZoomInjector(module, configuration) { priority, code, throwable ->
+                module.log(priority, TAG, code, throwable)
+            }.install(classLoader)
+        }
         // @author bomo 横屏小窗落点：只改算完之后那个 Rect 的 x，宽高与动画不动。
-        ZoomLandscapeSideHook(module, configuration).install(classLoader)
+        step("ZOOM_LANDSCAPE_SIDE") { ZoomLandscapeSideHook(module, configuration).install(classLoader) }
         // @author bomo 小窗叠放错开：同一处改 Rect 的 y，只在上限 ≥ 2 时介入。
-        FloatCascadeHook(module, configuration).install(classLoader)
+        step("FLOAT_CASCADE") { FloatCascadeHook(module, configuration).install(classLoader) }
         // @author bomo 贴边浮标个数：getter 改返回值 + 加浮标入口改缓存字段，两条路任一生效。
-        FloatHandleLimitHook(module, configuration).install(classLoader)
+        step("FLOAT_HANDLE_LIMIT") { FloatHandleLimitHook(module, configuration).install(classLoader) }
         // @author bomo 长按静音的回收事件源：任务被移除 / 浮动退场各投一次。
-        WindowMuteHookInstaller(module) { priority, code, throwable ->
-            module.log(priority, TAG, code, throwable)
-        }.install(classLoader)
+        step("WINDOW_MUTE") {
+            WindowMuteHookInstaller(module) { priority, code, throwable ->
+                module.log(priority, TAG, code, throwable)
+            }.install(classLoader)
+        }
         // @author bomo 自动贴边：只在「桌面成为前台」这一次切换上接管，执行器稍后回填。
-        autoDock.install(classLoader)
+        step("AUTO_DOCK") { autoDock.install(classLoader) }
         // @author bomo 剪贴板建议的来源侧：剪贴板内容只有 system_server 读得到，
         // 分类后把一小段文本广播给 SystemUI 去画气泡。
-        ClipboardSuggestionHook(module, configuration) { priority, code, throwable ->
-            module.log(priority, TAG, code, throwable)
-        }.install(classLoader)
+        step("CLIPBOARD_SUGGESTION") {
+            ClipboardSuggestionHook(module, configuration) { priority, code, throwable ->
+                module.log(priority, TAG, code, throwable)
+            }.install(classLoader)
+        }
         // @author bomo 内容拖拽白名单：只给名单内应用补拖拽配置，游戏模式不接管。
-        DragUnlockHook(module, configuration, environment).install(classLoader)
+        step("DRAG_UNLOCK") { DragUnlockHook(module, configuration, environment).install(classLoader) }
         // @author bomo 游戏模式里的 Aicy 建议：只改系统那个「游戏免打扰」开关，退出还原。
-        AicyGameSilenceHook(module, configuration, environment).install()
+        step("AICY_GAME_SILENCE") { AicyGameSilenceHook(module, configuration, environment).install() }
         // @author bomo 软重启：只认快照里变大的请求号，写 ctl.restart 让 init 拉起 zygote。
-        SoftRebootHook(module, configuration).install()
+        step("SOFT_REBOOT") { SoftRebootHook(module, configuration).install() }
         // @author bomo 重启后清空最近任务：开机解锁后自己跑一次，不等桌面来清。
-        RecentsBootClear(configuration) { priority, code, throwable ->
-            module.log(priority, TAG, code, throwable)
-        }.schedule(classLoader)
+        step("RECENTS_BOOT_CLEAR") {
+            RecentsBootClear(configuration) { priority, code, throwable ->
+                module.log(priority, TAG, code, throwable)
+            }.schedule(classLoader)
+        }
         try {
             val controllerClass = classLoader.loadClass(FLEXIBLE_TASK_CONTROLLER_CLASS)
             val systemReady = controllerClass.getDeclaredMethod("systemReady", Boolean::class.javaPrimitiveType)
@@ -111,6 +129,23 @@ internal class SystemServerHookInstaller(
             module.log(Log.WARN, TAG, "SYSTEM_FREEFORM_TARGET_UNAVAILABLE", exception)
         } catch (exception: LinkageError) {
             module.log(Log.WARN, TAG, "SYSTEM_FREEFORM_TARGET_LINKAGE_FAILED", exception)
+        } catch (exception: Throwable) {
+            module.log(Log.WARN, TAG, "SYSTEM_FREEFORM_TARGET_FAILED", exception)
+        }
+    }
+
+    /**
+     * @author bomo 单步安装的护栏。
+     *
+     * 每个钩子只认自己那套厂商签名，ColorOS 大版本一动就可能整条 `install()` 抛异常，
+     * 以前一次反射 NPE 就让角区协调器从未启动、扇形彻底呼不出。这里把失败收在本步，
+     * 记一行 `SYSTEM_STEP_FAILED_` 便于定位，后续步骤照常走。
+     */
+    private inline fun step(code: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (throwable: Throwable) {
+            module.log(Log.WARN, TAG, "SYSTEM_STEP_FAILED_$code", throwable)
         }
     }
 
