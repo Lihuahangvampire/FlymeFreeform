@@ -2,11 +2,16 @@ package io.github.mangi.flymefreeform.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,13 +39,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModulePreferences
-import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.config.TriggerShape
@@ -59,12 +66,14 @@ import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 import io.github.mangi.flymefreeform.ui.coui.CouiTopBarStyle
 import io.github.mangi.flymefreeform.ui.coui.couiPageScroll
 import io.github.mangi.flymefreeform.ui.coui.isWideWindow
+import io.github.mangi.flymefreeform.window.decodeMoreCustomImage
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBar
 import io.github.suqi8.coui.kmp.basic.FloatingNavigationBarItem
 import io.github.suqi8.coui.kmp.basic.VerticalScrollBar
 import io.github.suqi8.coui.kmp.basic.rememberScrollBarAdapter
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.rememberCOUIFlingBehavior
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -102,6 +111,8 @@ internal fun ControlScreen(
     onMoreCustomImageChange: (String) -> Unit,
     /** @author bomo 自定义素材缩放 / 圆角 / 不透明度（百分比）变更。 */
     onMoreCustomTuningChange: (Int, Int, Int) -> Unit,
+    /** @author bomo 扇形预览是否固定在页面顶部（App 侧观感开关）。 */
+    onMorePreviewPinChange: (Boolean) -> Unit,
     /** @author bomo 扇形悬停超时（毫秒；0 = 禁用自动悬停）变更。 */
     onHoverTimeoutChange: (Int) -> Unit,
     /** @author bomo 内圈惯性转动阻尼系数（百分比，85 ~ 98）变更。 */
@@ -235,6 +246,7 @@ internal fun ControlScreen(
             if (categoryOn) state else state.copy(settingsLocked = true)
         }
     val listState = rememberLazyListState()
+    val scrollScope = rememberCoroutineScope()
     // @author bomo 顶栏标题跟随当前分类，五页各自显示自己的名字（菜单 / 小窗 / 通知 / 系统 / 通用）。
     val pageTitleRes = SettingsTab.entries.getOrNull(selectedTab)?.labelRes ?: R.string.tab_menu
 
@@ -245,203 +257,241 @@ internal fun ControlScreen(
         bottomBar = { CouiSettingsBottomBar(selected = selectedTab, onSelect = onSelectTab) },
     ) { scope ->
         Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.couiPageScroll(scope),
-                contentPadding = scope.contentPadding,
-                flingBehavior = rememberCOUIFlingBehavior(),
-            ) {
-                when (selectedTab) {
-                    0 -> {
-                        // @author bomo 每个大类页第一张卡就是本大类总闸，关掉即撤钩。
-                        item(key = "menu_gate") {
-                            CouiSwitchRow(
-                                title = stringResource(R.string.category_radial_title),
-                                summary = stringResource(R.string.category_radial_summary),
-                                checked = state.settings.categoryRadialEnabled,
-                                enabled = state.canChangeSettings,
-                                onCheckedChange = {
-                                    onCategoryEnabledChange(ModuleCategory.Radial, it)
+            Column(modifier = Modifier.fillMaxSize()) {
+                // @author bomo 预览钉顶：放在列表外面（不是 stickyHeader），
+                // 这样它永远停在顶栏下方，列表从它下面开始滚，不会盖住顶栏标题。
+                if (selectedTab == 0 && categoryOn && cardState.settings.morePreviewPinned) {
+                    FanPreviewGroup(
+                        settings = cardState.settings,
+                        style = cardState.settings.moreButtonStyle,
+                        customImage =
+                            remember(cardState.settings.moreCustomImage) {
+                                decodeMoreCustomImage(cardState.settings.moreCustomImage)
+                            },
+                        modifier =
+                            Modifier
+                                .padding(
+                                    top = scope.contentPadding.calculateTopPadding(),
+                                )
+                                // @author bomo 预览在列表外面，手指从预览上滑不会带动列表；
+                                // 这里把纵向拖动转发给列表，整屏都能滚。
+                                .pointerInput(listState) {
+                                    detectVerticalDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        scrollScope.launch { listState.scrollBy(-dragAmount) }
+                                    }
                                 },
-                            )
-                        }
-                        // 总闸关掉时整页只留总闸：撤钩之后子卡改不了任何行为。
-                        if (categoryOn) {
-                            item(key = "settings") {
-                                SettingsCard(
-                                    cardState,
-                                    onLeftCornerEnabledChange,
-                                    onRightCornerEnabledChange,
-                                    onCornerTriggerRangeChange,
-                                    onTriggerShapeChange = onTriggerShapeChange,
-                                    onTriggerHorizontalDpChange = onTriggerHorizontalDpChange,
-                                    onTriggerVerticalDpChange = onTriggerVerticalDpChange,
-                                    onCornerRangePreviewChange = { cornerRangePreview = it },
-                                    onPanelScaleChange = onPanelScaleChange,
-                                    onRadialRadiusChange = onRadialRadiusChange,
-                                    onSelectionRingWidthChange = onSelectionRingWidthChange,
-                                    onSelectionRingColorChange = onSelectionRingColorChange,
-                                    onMoreButtonStyleChange = onMoreButtonStyleChange,
-                                    onMoreCustomImageChange = onMoreCustomImageChange,
-                                    onMoreCustomTuningChange = onMoreCustomTuningChange,
-                                    onNavigateToPinnedApps = onNavigateToPinnedApps,
-                                )
-                            }
-                            item(key = "radial_apps_policy") {
-                                RadialAppsPolicyCard(
-                                    state = cardState,
-                                    onFillOuterWithRecentChange = onFillOuterWithRecentChange,
-                                )
-                            }
-                            item(key = "radial_hover") {
-                                RadialHoverCard(
-                                    state = cardState,
-                                    onHoverTimeoutChange = onHoverTimeoutChange,
-                                    onInnerSpinDampingChange = onInnerSpinDampingChange,
-                                    onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
-                                    onHoverDismissTimeoutChange = onHoverDismissTimeoutChange,
-                                )
-                            }
-                        } else {
-                            item(key = "menu_off_note") {
-                                CouiNoteCard(
-                                    stringResource(R.string.category_off_note_title),
-                                    stringResource(R.string.category_off_note_summary),
-                                )
-                            }
-                        }
-                    }
-
-                    1 ->
-                        zoomTab(
-                            state = state,
-                            cardState = cardState,
-                            onCategoryEnabledChange = onCategoryEnabledChange,
-                            onZoomMaxWindowsChange = onZoomMaxWindowsChange,
-                            onCascadeStepDpChange = onCascadeStepDpChange,
-                            onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
-                            onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
-                            onParallelZoomChange = onParallelZoomChange,
-                            onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
-                            onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
-                            onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,
-                            onZoomLandscapeSideChange = onZoomLandscapeSideChange,
-                            onFloatHandleMaxChange = onFloatHandleMaxChange,
-                            onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
-                            onHandleSwipeUpToMiniEnabledChange = onHandleSwipeUpToMiniEnabledChange,
-                            onMiniLongPressActionChange = onMiniLongPressActionChange,
-                            onAutoDockEnabledChange = onAutoDockEnabledChange,
-                            onNavigateToAutoDockApps = onNavigateToAutoDockApps,
-                        )
-
-                    2 ->
-                        notifyTab(
-                            state = state,
-                            cardState = cardState,
-                            onCategoryEnabledChange = onCategoryEnabledChange,
-                            onStatusScrollEnabledChange = onStatusScrollEnabledChange,
-                            onStatusScrollRoundsChange = onStatusScrollRoundsChange,
-                            onStatusScrollSpeedChange = onStatusScrollSpeedChange,
-                            onHeadsUpSilencedChange = onHeadsUpSilencedChange,
-                            onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
-                            onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,
-                            onNavigateToNotifBox = onNavigateToNotifBox,
-                            onBubbleEnabledChange = onBubbleEnabledChange,
-                            onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
-                            onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
-                            onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
-                            onNavigateToBubbleApps = onNavigateToBubbleApps,
-                            onNavigateToContactBarApps = onNavigateToContactBarApps,
-                            onContactBarShapeChange = onContactBarShapeChange,
-                            onContactBarCornerDpChange = onContactBarCornerDpChange,
-                            onContactBarOpenInWindowChange = onContactBarOpenInWindowChange,
-                            onContactBarKeepAfterOpenChange = onContactBarKeepAfterOpenChange,
-                            onContactBarAutoHideSecondsChange = onContactBarAutoHideSecondsChange,
-                            onSuggestionEnabledChange = onSuggestionEnabledChange,
-                            onSuggestionChildChange = onSuggestionChildChange,
-                        )
-
-                    3 -> {
-                        item(key = "system_gate") {
-                            CouiSwitchRow(
-                                title = stringResource(R.string.category_system_title),
-                                summary = stringResource(R.string.category_system_summary),
-                                checked = state.settings.categorySystemEnabled,
-                                enabled = state.canChangeSettings,
-                                onCheckedChange = {
-                                    onCategoryEnabledChange(ModuleCategory.System, it)
-                                },
-                            )
-                        }
-                        // 同上：总闸关掉只留总闸，子卡不摆出来。
-                        if (systemOn) {
-                            item(key = "system_chrome") {
-                                SystemChromeCard(cardState, onNavHandleImmersiveChange)
-                            }
-                            item(key = "system_drag") {
-                                SystemDragCard(cardState, onDragUnlockEnabledChange, onNavigateToDragUnlockApps)
-                            }
-                            item(key = "system_recents") {
-                                SystemRecentsCard(cardState, onRecentsClearOnBootChange, onRecentsHideMiniChange)
-                            }
-                            item(key = "system_side_swipe") {
-                                SystemSideSwipeCard(
-                                    cardState,
-                                    onSideSwipeEnabledChange,
-                                    onSideSwipeModeChange,
-                                    onSideSwipeDistanceDpChange,
-                                )
-                            }
-                            item(key = "system_game_silence") {
-                                SystemGameSilenceCard(
-                                    cardState,
-                                    onGameSilenceExtrasChange,
-                                    onGameSilenceBubbleChange,
-                                    onGameSilenceSuggestionChange,
-                                    onGameSilenceAicyChange,
-                                )
-                            }
-                            item(key = "system_keyguard") {
-                                SystemKeyguardCard(cardState, onKeyguardSlideChange)
-                            }
-                            item(key = "system_pay") {
-                                SystemPayCard(cardState, onPayEnabledChange, onPayActionChange)
-                            }
-                            item(key = "system_soft_reboot") {
-                                SystemSoftRebootCard(cardState, onSoftRebootEnabledChange, onSoftRebootRequest)
-                            }
-                            item(key = "system_pending") {
-                                CouiNoteCard(
-                                    stringResource(R.string.coui_page_pending_title),
-                                    stringResource(R.string.coui_page_pending_summary),
-                                )
-                            }
-                        } else {
-                            item(key = "system_off_note") {
-                                CouiNoteCard(
-                                    stringResource(R.string.category_off_note_title),
-                                    stringResource(R.string.category_off_note_summary),
-                                )
-                            }
-                        }
-                    }
-
-                    else ->
-                        generalTab(
-                            state = state,
-                            appearance = appearance,
-                            onModuleEnabledChange = onModuleEnabledChange,
-                            onThemeModeChange = onThemeModeChange,
-                            onAccentChange = onAccentChange,
-                            onLanguageChange = onLanguageChange,
-                            onRequestScopes = onRequestScopes,
-                            onSettingsRestore = onSettingsRestore,
-                            onNavigateToLogCenter = onNavigateToLogCenter,
-                            onPauseInLandscapeChange = onPauseInLandscapeChange,
-                            onPauseInGameModeChange = onPauseInGameModeChange,
-                        )
+                        compact = true,
+                    )
                 }
-                item(key = "page_tail") { Spacer(Modifier.height(32.dp)) }
+                LazyColumn(
+                    state = listState,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .couiPageScroll(scope),
+                    contentPadding =
+                        if (selectedTab == 0 && categoryOn && cardState.settings.morePreviewPinned) {
+                            PaddingValues(bottom = scope.contentPadding.calculateBottomPadding())
+                        } else {
+                            scope.contentPadding
+                        },
+                    flingBehavior = rememberCOUIFlingBehavior(),
+                ) {
+                    when (selectedTab) {
+                        0 -> {
+                            // @author bomo 每个大类页第一张卡就是本大类总闸，关掉即撤钩。
+                            item(key = "menu_gate") {
+                                CouiSwitchRow(
+                                    title = stringResource(R.string.category_radial_title),
+                                    summary = stringResource(R.string.category_radial_summary),
+                                    checked = state.settings.categoryRadialEnabled,
+                                    enabled = state.canChangeSettings,
+                                    onCheckedChange = {
+                                        onCategoryEnabledChange(ModuleCategory.Radial, it)
+                                    },
+                                )
+                            }
+                            // 总闸关掉时整页只留总闸：撤钩之后子卡改不了任何行为。
+                            if (categoryOn) {
+                                item(key = "settings") {
+                                    SettingsCard(
+                                        cardState,
+                                        onLeftCornerEnabledChange,
+                                        onRightCornerEnabledChange,
+                                        onCornerTriggerRangeChange,
+                                        onTriggerShapeChange = onTriggerShapeChange,
+                                        onTriggerHorizontalDpChange = onTriggerHorizontalDpChange,
+                                        onTriggerVerticalDpChange = onTriggerVerticalDpChange,
+                                        onCornerRangePreviewChange = { cornerRangePreview = it },
+                                        onPanelScaleChange = onPanelScaleChange,
+                                        onRadialRadiusChange = onRadialRadiusChange,
+                                        onSelectionRingWidthChange = onSelectionRingWidthChange,
+                                        onSelectionRingColorChange = onSelectionRingColorChange,
+                                        onMoreButtonStyleChange = onMoreButtonStyleChange,
+                                        onMoreCustomImageChange = onMoreCustomImageChange,
+                                        onMoreCustomTuningChange = onMoreCustomTuningChange,
+                                        onMorePreviewPinChange = onMorePreviewPinChange,
+                                        showPreview = !cardState.settings.morePreviewPinned,
+                                        onNavigateToPinnedApps = onNavigateToPinnedApps,
+                                    )
+                                }
+                                item(key = "radial_apps_policy") {
+                                    RadialAppsPolicyCard(
+                                        state = cardState,
+                                        onFillOuterWithRecentChange = onFillOuterWithRecentChange,
+                                    )
+                                }
+                                item(key = "radial_hover") {
+                                    RadialHoverCard(
+                                        state = cardState,
+                                        onHoverTimeoutChange = onHoverTimeoutChange,
+                                        onInnerSpinDampingChange = onInnerSpinDampingChange,
+                                        onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
+                                        onHoverDismissTimeoutChange = onHoverDismissTimeoutChange,
+                                    )
+                                }
+                            } else {
+                                item(key = "menu_off_note") {
+                                    CouiNoteCard(
+                                        stringResource(R.string.category_off_note_title),
+                                        stringResource(R.string.category_off_note_summary),
+                                    )
+                                }
+                            }
+                        }
+
+                        1 ->
+                            zoomTab(
+                                state = state,
+                                cardState = cardState,
+                                onCategoryEnabledChange = onCategoryEnabledChange,
+                                onZoomMaxWindowsChange = onZoomMaxWindowsChange,
+                                onCascadeStepDpChange = onCascadeStepDpChange,
+                                onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
+                                onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
+                                onParallelZoomChange = onParallelZoomChange,
+                                onZoomLaunchNoticeChange = onZoomLaunchNoticeChange,
+                                onZoomLaunchControlCenterChange = onZoomLaunchControlCenterChange,
+                                onZoomLaunchInterAppChange = onZoomLaunchInterAppChange,
+                                onZoomLandscapeSideChange = onZoomLandscapeSideChange,
+                                onFloatHandleMaxChange = onFloatHandleMaxChange,
+                                onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
+                                onHandleSwipeUpToMiniEnabledChange = onHandleSwipeUpToMiniEnabledChange,
+                                onMiniLongPressActionChange = onMiniLongPressActionChange,
+                                onAutoDockEnabledChange = onAutoDockEnabledChange,
+                                onNavigateToAutoDockApps = onNavigateToAutoDockApps,
+                            )
+
+                        2 ->
+                            notifyTab(
+                                state = state,
+                                cardState = cardState,
+                                onCategoryEnabledChange = onCategoryEnabledChange,
+                                onStatusScrollEnabledChange = onStatusScrollEnabledChange,
+                                onStatusScrollRoundsChange = onStatusScrollRoundsChange,
+                                onStatusScrollSpeedChange = onStatusScrollSpeedChange,
+                                onHeadsUpSilencedChange = onHeadsUpSilencedChange,
+                                onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
+                                onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,
+                                onNavigateToNotifBox = onNavigateToNotifBox,
+                                onBubbleEnabledChange = onBubbleEnabledChange,
+                                onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
+                                onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
+                                onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
+                                onNavigateToBubbleApps = onNavigateToBubbleApps,
+                                onNavigateToContactBarApps = onNavigateToContactBarApps,
+                                onContactBarShapeChange = onContactBarShapeChange,
+                                onContactBarCornerDpChange = onContactBarCornerDpChange,
+                                onContactBarOpenInWindowChange = onContactBarOpenInWindowChange,
+                                onContactBarKeepAfterOpenChange = onContactBarKeepAfterOpenChange,
+                                onContactBarAutoHideSecondsChange = onContactBarAutoHideSecondsChange,
+                                onSuggestionEnabledChange = onSuggestionEnabledChange,
+                                onSuggestionChildChange = onSuggestionChildChange,
+                            )
+
+                        3 -> {
+                            item(key = "system_gate") {
+                                CouiSwitchRow(
+                                    title = stringResource(R.string.category_system_title),
+                                    summary = stringResource(R.string.category_system_summary),
+                                    checked = state.settings.categorySystemEnabled,
+                                    enabled = state.canChangeSettings,
+                                    onCheckedChange = {
+                                        onCategoryEnabledChange(ModuleCategory.System, it)
+                                    },
+                                )
+                            }
+                            // 同上：总闸关掉只留总闸，子卡不摆出来。
+                            if (systemOn) {
+                                item(key = "system_chrome") {
+                                    SystemChromeCard(cardState, onNavHandleImmersiveChange)
+                                }
+                                item(key = "system_drag") {
+                                    SystemDragCard(cardState, onDragUnlockEnabledChange, onNavigateToDragUnlockApps)
+                                }
+                                item(key = "system_recents") {
+                                    SystemRecentsCard(cardState, onRecentsClearOnBootChange, onRecentsHideMiniChange)
+                                }
+                                item(key = "system_side_swipe") {
+                                    SystemSideSwipeCard(
+                                        cardState,
+                                        onSideSwipeEnabledChange,
+                                        onSideSwipeModeChange,
+                                        onSideSwipeDistanceDpChange,
+                                    )
+                                }
+                                item(key = "system_game_silence") {
+                                    SystemGameSilenceCard(
+                                        cardState,
+                                        onGameSilenceExtrasChange,
+                                        onGameSilenceBubbleChange,
+                                        onGameSilenceSuggestionChange,
+                                        onGameSilenceAicyChange,
+                                    )
+                                }
+                                item(key = "system_keyguard") {
+                                    SystemKeyguardCard(cardState, onKeyguardSlideChange)
+                                }
+                                item(key = "system_pay") {
+                                    SystemPayCard(cardState, onPayEnabledChange, onPayActionChange)
+                                }
+                                item(key = "system_soft_reboot") {
+                                    SystemSoftRebootCard(cardState, onSoftRebootEnabledChange, onSoftRebootRequest)
+                                }
+                                item(key = "system_pending") {
+                                    CouiNoteCard(
+                                        stringResource(R.string.coui_page_pending_title),
+                                        stringResource(R.string.coui_page_pending_summary),
+                                    )
+                                }
+                            } else {
+                                item(key = "system_off_note") {
+                                    CouiNoteCard(
+                                        stringResource(R.string.category_off_note_title),
+                                        stringResource(R.string.category_off_note_summary),
+                                    )
+                                }
+                            }
+                        }
+
+                        else ->
+                            generalTab(
+                                state = state,
+                                appearance = appearance,
+                                onModuleEnabledChange = onModuleEnabledChange,
+                                onThemeModeChange = onThemeModeChange,
+                                onAccentChange = onAccentChange,
+                                onLanguageChange = onLanguageChange,
+                                onRequestScopes = onRequestScopes,
+                                onSettingsRestore = onSettingsRestore,
+                                onNavigateToLogCenter = onNavigateToLogCenter,
+                                onPauseInLandscapeChange = onPauseInLandscapeChange,
+                                onPauseInGameModeChange = onPauseInGameModeChange,
+                            )
+                    }
+                    item(key = "page_tail") { Spacer(Modifier.height(32.dp)) }
+                }
             }
             VerticalScrollBar(
                 adapter = rememberScrollBarAdapter(listState),
@@ -577,6 +627,11 @@ internal fun RemotePercentSliderPreference(
     /** @author bomo 滑条取值区间与钳制函数（面板缩放 / 扇形半径各有口径，不可共用）。 */
     valueRange: ClosedFloatingPointRange<Float>,
     coerceValue: (Int) -> Int,
+    /**
+     * @author bomo 可选「推荐档」：滑条停在这一档时，数值后面挂一个「推荐」小标签。
+     * 圆角用它在 90% 标注——那一档等价于旧口径的 100%（超椭圆满圆角）。
+     */
+    recommended: Float? = null,
     onCommit: (Int) -> Unit,
 ) {
     var draftValue by rememberSaveable { mutableFloatStateOf(confirmedValue.toFloat()) }
@@ -584,11 +639,20 @@ internal fun RemotePercentSliderPreference(
     LaunchedEffect(confirmedValue, isUpdating, enabled) {
         if (!isDragging && !isUpdating) draftValue = confirmedValue.toFloat()
     }
+    val rounded = draftValue.roundToInt()
+    val valueText =
+        if (recommended != null && rounded == recommended.roundToInt()) {
+            stringResource(R.string.percent_value, rounded) +
+                " " +
+                stringResource(R.string.module_io_more_corner_recommended_tag)
+        } else {
+            stringResource(R.string.percent_value, rounded)
+        }
     CouiSlider(
         icon = icon,
         title = title,
         summary = summary,
-        valueText = stringResource(R.string.percent_value, draftValue.roundToInt()),
+        valueText = valueText,
         value = draftValue,
         valueRange = valueRange,
         steps = valueRange.endInclusive.toInt() - valueRange.start.toInt() - 1,

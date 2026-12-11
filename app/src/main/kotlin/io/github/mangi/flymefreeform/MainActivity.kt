@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                     onMoreButtonStyleChange = repository::setMoreButtonStyle,
                     onMoreCustomImageChange = repository::setMoreCustomImage,
                     onMoreCustomTuningChange = repository::setMoreCustomTuning,
+                    onMorePreviewPinChange = repository::setMorePreviewPinned,
                     onHoverTimeoutChange = repository::setHoverTimeoutMs,
                     onInnerSpinDampingChange = repository::setInnerSpinDampingPercent,
                     onInnerSpinDepthEffectChange = repository::setInnerSpinDepthEffect,

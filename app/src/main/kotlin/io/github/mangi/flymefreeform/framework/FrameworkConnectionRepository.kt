@@ -151,6 +151,9 @@ internal class FrameworkConnectionRepository(
      */
     fun setMoreButtonStyle(style: MoreButtonStyle) = updateSettings { it.copy(moreButtonStyle = style) }
 
+    /** @author bomo 扇形预览是否固定在设置页顶部（纯 App 侧观感开关，不影响浮层）。 */
+    fun setMorePreviewPinned(pinned: Boolean) = updateSettings { it.copy(morePreviewPinned = pinned) }
+
     /** @author bomo 写入自定义「更多」素材（Base64 PNG；空串 = 清除）。 */
     fun setMoreCustomImage(base64: String) = updateSettings { it.copy(moreCustomImage = base64) }
 

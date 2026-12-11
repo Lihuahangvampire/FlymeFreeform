@@ -19,8 +19,11 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.MoreButtonStyle
-import io.github.suqi8.coui.kmp.squircle.addSquircleRect
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
 import kotlin.math.roundToInt
 
 /*
@@ -52,6 +55,20 @@ private const val DOT_GLOW_SCALE = 2.1f
 private const val DOT_GLOW_ALPHA = 0.5f
 
 private const val LEGACY_GRID_COMPACT_FRACTION = 0.72f
+
+/**
+ * 圆角刻度的「推荐」位置。用户口径：旧口径的 100%（超椭圆、半径 = 槽径一半）
+ * 现在等价到 90%，滑条在这一档标「推荐」；再往右才把形状从超椭圆推成纯圆。
+ */
+private val RECOMMENDED_CORNER_PERCENT = ModulePreferences.RECOMMENDED_MORE_CUSTOM_CORNER_PERCENT_F
+
+/** 超椭圆的指数（ColorOS 圆角的观感接近 4），指数降到 2 就是正圆。 */
+private const val SQUIRCLE_EXPONENT = 4.2f
+private const val CIRCLE_EXPONENT = 2f
+
+/** 每个圆角采样多少段折线；12 段在 90px 直径下已经看不出棱角。 */
+private const val CORNER_SAMPLES = 12
+private const val HALF_PI = (Math.PI / 2.0).toFloat()
 
 /** 底板不透明度（与扇形其余图标的板子一致）。 */
 internal const val MORE_PLATE_ALPHA = 235f / 255f
@@ -144,7 +161,78 @@ internal fun DrawScope.drawMoreSlot(
     }
 }
 
-/** squircle 底板：颜色取 COUITheme（调用方给），圆角按满圆（d/2）走超椭圆。 */
+/**
+ * @author bomo 圆角路径：0 = 直角，[RECOMMENDED_CORNER_PERCENT] = 超椭圆满圆角，
+ * 100 = 纯圆。推荐档与 100 之间只改形状（超椭圆指数 4.2 → 2），半径不变，
+ * 这样「把旧的 100% 落到推荐档」和「最右是纯圆」两个要求互不冲突。
+ */
+private fun Path.buildSlotPath(
+    diameter: Float,
+    cornerPercent: Int,
+    squircleEnabled: Boolean,
+) {
+    rewind()
+    if (diameter <= 0f) return
+    val percent = cornerPercent.coerceIn(0, 100)
+    val half = diameter / 2f
+    val radius = half * (percent / RECOMMENDED_CORNER_PERCENT).coerceAtMost(1f)
+    val exponent =
+        when {
+            !squircleEnabled -> CIRCLE_EXPONENT
+            percent <= RECOMMENDED_CORNER_PERCENT -> SQUIRCLE_EXPONENT
+            else ->
+                SQUIRCLE_EXPONENT +
+                    (CIRCLE_EXPONENT - SQUIRCLE_EXPONENT) *
+                    ((percent - RECOMMENDED_CORNER_PERCENT) / (100f - RECOMMENDED_CORNER_PERCENT))
+        }
+    addSmoothSquare(diameter, radius, exponent)
+}
+
+/** 四角按超椭圆采样：`u = r - r·sin^q(t)`、`v = r - r·cos^q(t)`，q = 2/n；n = 2 时就是四段正圆弧。 */
+private fun Path.addSmoothSquare(
+    side: Float,
+    radius: Float,
+    exponent: Float,
+) {
+    val r = radius.coerceIn(0f, side / 2f)
+    if (r <= 0.5f) {
+        addRect(Rect(0f, 0f, side, side))
+        return
+    }
+    if (exponent <= CIRCLE_EXPONENT + 0.01f && r >= side / 2f - 0.5f) {
+        addOval(Rect(0f, 0f, side, side))
+        return
+    }
+    val q = 2f / exponent
+    fun u(t: Float) = r - r * sin(t).pow(q)
+    fun v(t: Float) = r - r * cos(t).pow(q)
+    moveTo(r, 0f)
+    lineTo(side - r, 0f)
+    for (i in 1..CORNER_SAMPLES) {
+        val t = i * HALF_PI / CORNER_SAMPLES
+        lineTo(side - u(t), v(t))
+    }
+    lineTo(side, side - r)
+    for (i in CORNER_SAMPLES - 1 downTo 0) {
+        val t = i * HALF_PI / CORNER_SAMPLES
+        lineTo(side - u(t), side - v(t))
+    }
+    lineTo(r, side)
+    for (i in 1..CORNER_SAMPLES) {
+        val t = i * HALF_PI / CORNER_SAMPLES
+        lineTo(u(t), side - v(t))
+    }
+    lineTo(0f, r)
+    for (i in CORNER_SAMPLES - 1 downTo 0) {
+        val t = i * HALF_PI / CORNER_SAMPLES
+        lineTo(u(t), v(t))
+    }
+    close()
+}
+
+/**
+ * 底板：形状跟着「圆角」滑条走（内置三档同样可调），颜色取 COUITheme（调用方给）。
+ */
 private fun DrawScope.drawPlate(
     visuals: MoreSlotVisuals,
     centerX: Float,
@@ -152,20 +240,17 @@ private fun DrawScope.drawPlate(
     diameter: Float,
     alpha: Float,
 ) {
-    slotPath.rewind()
-    slotPath.addSquircleRect(
-        width = diameter,
-        height = diameter,
-        cornerRadius = diameter / 2f,
-        squircleEnabled = visuals.squircleEnabled,
-    )
+    slotPath.buildSlotPath(diameter, visuals.customCornerPercent, visuals.squircleEnabled)
     translate(left = centerX - diameter / 2f, top = centerY - diameter / 2f) {
         drawPath(path = slotPath, color = visuals.plateColor, alpha = alpha * MORE_PLATE_ALPHA)
     }
 }
 
 /**
- * @author bomo 三档内置的共用画法：白底板 + 渐变环 + 环内三个渐变圆点。
+ * @author bomo 三档内置的共用画法：底板 + 渐变环 + 环内三个渐变圆点。
+ * 内置三档与自定义同口径：缩放 / 圆角 / 不透明度三个滑条对它们一样生效，
+ * 环与点按「缩放」等比缩放后整体裁进底板，所以素材大小与裁切关系和自定义素材一致。
+ *
  * [glow] 为真时先叠几圈低透明度描边做柔光（内置一），[cool] 为真时换蓝／青配色（内置三）。
  */
 private fun DrawScope.drawBuiltInSlot(
@@ -177,8 +262,31 @@ private fun DrawScope.drawBuiltInSlot(
     cool: Boolean,
     glow: Boolean,
 ) {
-    drawPlate(visuals, centerX, centerY, diameter, alpha)
-    val center = Offset(centerX, centerY)
+    val contentAlpha = alpha * (visuals.customAlphaPercent / 100f)
+    drawPlate(visuals, centerX, centerY, diameter, contentAlpha)
+    val contentDiameter = diameter * (visuals.customScalePercent / 100f)
+    slotPath.buildSlotPath(diameter, visuals.customCornerPercent, visuals.squircleEnabled)
+    translate(left = centerX - diameter / 2f, top = centerY - diameter / 2f) {
+        clipPath(path = slotPath) {
+            drawBuiltInRing(
+                center = Offset(diameter / 2f, diameter / 2f),
+                diameter = contentDiameter,
+                alpha = contentAlpha,
+                cool = cool,
+                glow = glow,
+            )
+        }
+    }
+}
+
+/** 环 + 三点，几何全部按给定直径算，方便按「缩放」整体放大缩小。 */
+private fun DrawScope.drawBuiltInRing(
+    center: Offset,
+    diameter: Float,
+    alpha: Float,
+    cool: Boolean,
+    glow: Boolean,
+) {
     val ringRadius = diameter * RING_DIAMETER_FRACTION / 2f
     val stroke = diameter * RING_STROKE_FRACTION
     val brush = Brush.sweepGradient(*(if (cool) RING_COOL else RING_WARM).toTypedArray(), center = center)
@@ -194,13 +302,12 @@ private fun DrawScope.drawBuiltInSlot(
         }
     }
     drawCircle(brush = brush, radius = ringRadius, center = center, alpha = alpha, style = Stroke(width = stroke))
-    drawSlotDots(centerX, centerY, diameter, alpha, if (cool) DOTS_COOL else DOTS_WARM, glow)
+    drawSlotDots(center, diameter, alpha, if (cool) DOTS_COOL else DOTS_WARM, glow)
 }
 
 /** 环内三个圆点：横向等距排布，每个点自带一段纵向渐变。 */
 private fun DrawScope.drawSlotDots(
-    centerX: Float,
-    centerY: Float,
+    center: Offset,
     diameter: Float,
     alpha: Float,
     dots: List<Pair<Color, Color>>,
@@ -209,17 +316,17 @@ private fun DrawScope.drawSlotDots(
     val radius = diameter * DOT_DIAMETER_FRACTION / 2f
     val gap = diameter * DOT_GAP_FRACTION
     dots.forEachIndexed { index, (top, bottom) ->
-        val center = Offset(centerX + (index - 1) * gap, centerY)
+        val dotCenter = Offset(center.x + (index - 1) * gap, center.y)
         if (glow) {
             drawCircle(
                 brush =
                     Brush.radialGradient(
                         colors = listOf(top.copy(alpha = DOT_GLOW_ALPHA), Color.Transparent),
-                        center = center,
+                        center = dotCenter,
                         radius = radius * DOT_GLOW_SCALE,
                     ),
                 radius = radius * DOT_GLOW_SCALE,
-                center = center,
+                center = dotCenter,
                 alpha = alpha,
             )
         }
@@ -227,11 +334,11 @@ private fun DrawScope.drawSlotDots(
             brush =
                 Brush.linearGradient(
                     colors = listOf(top, bottom),
-                    start = Offset(center.x, center.y - radius),
-                    end = Offset(center.x, center.y + radius),
+                    start = Offset(dotCenter.x, dotCenter.y - radius),
+                    end = Offset(dotCenter.x, dotCenter.y + radius),
                 ),
             radius = radius,
-            center = center,
+            center = dotCenter,
             alpha = alpha,
         )
     }
@@ -240,8 +347,7 @@ private fun DrawScope.drawSlotDots(
 /**
  * @author bomo 自定义素材：按缩放铺进裁剪区，保持原图比例（不拉伸）。
  *
- * 圆角百分比 100 = **纯圆**（直接按椭圆裁剪，不再走超椭圆），0 = 直角，中间线性过渡。
- * 100% 的圆角半径仍是槽径的一半，也就是改动前「跟随 ColorOS 超椭圆」那一档的尺寸。
+ * 圆角与内置三档同一套口径：0 = 直角，90 = 推荐（旧的 100%，超椭圆满圆角），100 = 纯圆。
  */
 private fun DrawScope.drawCustomSlot(
     visuals: MoreSlotVisuals,
@@ -258,18 +364,7 @@ private fun DrawScope.drawCustomSlot(
     val factor = box / maxOf(imageWidth, imageHeight)
     val drawWidth = imageWidth * factor
     val drawHeight = imageHeight * factor
-    val cornerPercent = visuals.customCornerPercent.coerceIn(0, 100)
-    slotPath.rewind()
-    if (cornerPercent >= 100) {
-        slotPath.addOval(Rect(0f, 0f, diameter, diameter))
-    } else {
-        slotPath.addSquircleRect(
-            width = diameter,
-            height = diameter,
-            cornerRadius = diameter / 2f * (cornerPercent / 100f),
-            squircleEnabled = visuals.squircleEnabled,
-        )
-    }
+    slotPath.buildSlotPath(diameter, visuals.customCornerPercent, visuals.squircleEnabled)
     translate(left = centerX - diameter / 2f, top = centerY - diameter / 2f) {
         clipPath(slotPath) {
             drawImage(

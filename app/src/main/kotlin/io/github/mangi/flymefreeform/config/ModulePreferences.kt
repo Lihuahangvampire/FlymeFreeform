@@ -118,14 +118,28 @@ internal object ModulePreferences {
     const val MIN_MORE_CUSTOM_SCALE_PERCENT = 50
     const val MAX_MORE_CUSTOM_SCALE_PERCENT = 150
 
-    /** 自定义素材圆角百分比（100 = squircle 满圆角，0 = 直角）。 */
+    /**
+     * 外观调节（缩放 / 圆角 / 不透明度）对四档都生效：内置三档同样是「一张素材」。
+     *
+     * 圆角口径（用户 2026-12-11 定稿）：0 = 直角，[RECOMMENDED_MORE_CUSTOM_CORNER_PERCENT]
+     * = 推荐（旧口径的 100%，超椭圆满圆角），100 = 纯圆，中间按比例过渡。
+     */
+    const val RECOMMENDED_MORE_CUSTOM_CORNER_PERCENT = 90
+
     const val KEY_MORE_CUSTOM_CORNER_PERCENT = "more_custom_corner_percent_v1"
-    const val DEFAULT_MORE_CUSTOM_CORNER_PERCENT = 100
+    const val DEFAULT_MORE_CUSTOM_CORNER_PERCENT = RECOMMENDED_MORE_CUSTOM_CORNER_PERCENT
+
+    /** 推荐档的 Float 口径，给绘制层与滑条用。 */
+    val RECOMMENDED_MORE_CUSTOM_CORNER_PERCENT_F = RECOMMENDED_MORE_CUSTOM_CORNER_PERCENT.toFloat()
 
     /** 自定义素材不透明度百分比（10 ~ 100）。 */
     const val KEY_MORE_CUSTOM_ALPHA_PERCENT = "more_custom_alpha_percent_v1"
     const val DEFAULT_MORE_CUSTOM_ALPHA_PERCENT = 100
     const val MIN_MORE_CUSTOM_ALPHA_PERCENT = 10
+
+    /** 扇形预览是否固定在页面顶部（默认固定：改参数时一直能看见效果）。 */
+    const val KEY_MORE_PREVIEW_PINNED = "more_preview_pinned_v1"
+    const val DEFAULT_MORE_PREVIEW_PINNED = true
 
     const val DEFAULT_ENABLED = false
     const val DEFAULT_CORNER_ENABLED = true

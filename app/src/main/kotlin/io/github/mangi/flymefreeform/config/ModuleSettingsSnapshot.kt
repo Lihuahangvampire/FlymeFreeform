@@ -28,8 +28,10 @@ internal data class ModuleSettingsSnapshot(
     val moreCustomImage: String = "",
     /** @author bomo 自定义素材边长缩放百分比。 */
     val moreCustomScalePercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_SCALE_PERCENT,
-    /** @author bomo 自定义素材圆角百分比（100 = squircle 满圆角）。 */
+    /** @author bomo 自定义素材圆角百分比（90 = 推荐 / 超椭圆，100 = 纯圆）。 */
     val moreCustomCornerPercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_CORNER_PERCENT,
+    /** @author bomo 扇形预览是否固定在页面顶部（见 `ModulePreferences.KEY_MORE_PREVIEW_PINNED`）。 */
+    val morePreviewPinned: Boolean = ModulePreferences.DEFAULT_MORE_PREVIEW_PINNED,
     /** @author bomo 自定义素材不透明度百分比。 */
     val moreCustomAlphaPercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_ALPHA_PERCENT,
     /** @author bomo 自绘「更多」面板宽度百分比（100 = 自适应）。 */
@@ -530,6 +532,9 @@ internal data class ModuleSettingsSnapshot(
             ).putInt(
                 ModulePreferences.KEY_MORE_CUSTOM_ALPHA_PERCENT,
                 ModulePreferences.coerceMoreCustomAlphaPercent(moreCustomAlphaPercent),
+            ).putBoolean(
+                ModulePreferences.KEY_MORE_PREVIEW_PINNED,
+                morePreviewPinned,
             )
             .putInt(
                 ModulePreferences.KEY_MORE_PANEL_WIDTH_PERCENT,
@@ -700,6 +705,11 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_MORE_CUSTOM_ALPHA_PERCENT,
                         ModulePreferences.DEFAULT_MORE_CUSTOM_ALPHA_PERCENT,
                     ),
+                )
+            val morePreviewPinned =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_MORE_PREVIEW_PINNED,
+                    ModulePreferences.DEFAULT_MORE_PREVIEW_PINNED,
                 )
             val morePanelWidthPercent =
                 ModulePreferences.coerceMorePanelWidthPercent(
@@ -876,6 +886,7 @@ internal data class ModuleSettingsSnapshot(
                 moreCustomScalePercent = moreCustomScalePercent,
                 moreCustomCornerPercent = moreCustomCornerPercent,
                 moreCustomAlphaPercent = moreCustomAlphaPercent,
+                morePreviewPinned = morePreviewPinned,
                 morePanelWidthPercent = morePanelWidthPercent,
                 morePanelHeightPercent = morePanelHeightPercent,
                 morePanelCornerRadiusDp = morePanelCornerRadiusDp,

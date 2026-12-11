@@ -63,6 +63,8 @@ internal fun FlymeFreeformNavHost(
     onMoreCustomImageChange: (String) -> Unit,
     /** @author bomo 自定义素材缩放 / 圆角 / 不透明度（百分比）变更。 */
     onMoreCustomTuningChange: (Int, Int, Int) -> Unit,
+    /** @author bomo 扇形预览是否固定在页面顶部（App 侧观感开关）。 */
+    onMorePreviewPinChange: (Boolean) -> Unit,
     /** @author bomo 扇形悬停超时（毫秒；0 = 禁用）变更。 */
     onHoverTimeoutChange: (Int) -> Unit,
     /** @author bomo 内圈惯性转动阻尼系数（百分比）变更。 */
@@ -192,6 +194,7 @@ internal fun FlymeFreeformNavHost(
                 onMoreButtonStyleChange = onMoreButtonStyleChange,
                 onMoreCustomImageChange = onMoreCustomImageChange,
                 onMoreCustomTuningChange = onMoreCustomTuningChange,
+                onMorePreviewPinChange = onMorePreviewPinChange,
                 onHoverTimeoutChange = onHoverTimeoutChange,
                 onInnerSpinDampingChange = onInnerSpinDampingChange,
                 onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,
