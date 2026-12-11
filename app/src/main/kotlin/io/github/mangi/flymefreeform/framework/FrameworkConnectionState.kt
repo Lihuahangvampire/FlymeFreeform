@@ -25,11 +25,18 @@ internal data class FrameworkConnectionState(
     val missingScopes: Set<String>
         get() = REQUIRED_SCOPES - grantedScopes
 
+    /**
+     * @author bomo 交互门禁只反映「能不能改」的持久条件，**不含 [isUpdating]**。
+     *
+     * 写入本是单线程 worker 串行（[FrameworkConnectionRepository] 里的 `newSingleThreadExecutor`），
+     * 后一次写入会排在前一次之后、并基于最新快照做 transform，不会互相覆盖。旧实现在这里带上
+     * `!isUpdating`，导致每改一项，全页所有行在写入窗口内一起被置灰、写完再恢复颜色——
+     * 用户看到的就是「改一个数据整页闪一下」，而且写入窗口内的点击会被直接丢掉（表现为「功能用不了」）。
+     */
     val canChangeSettings: Boolean
         get() =
             !settingsLocked &&
                 status == FrameworkConnectionStatus.Connected &&
-                !isUpdating &&
                 !isRequestingScope &&
                 missingScopes.isEmpty()
 
