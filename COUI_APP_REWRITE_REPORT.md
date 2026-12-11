@@ -460,3 +460,75 @@ git revert 0d64350   # hook 修复 + 帧泵 + 探针清理
 
 
 
+
+## 17. 「更多」槽四档样式 + 自定义素材（6baf744）
+
+需求原话：四种都做，右上的（只换图标）为默认，其余进下拉菜单；「现状」（白圆 + 四宫格）改称「自定义」并排最后；只有选「自定义」才显示导入素材与可编辑预览。
+
+### 17.1 实现
+
+| 层 | 文件 | 内容 |
+| --- | --- | --- |
+| 枚举 | `config/MoreButtonStyle.kt`（新） | `Icon`(0, 默认) / `IconText`(1) / `Text`(2) / `Custom`(3)，`storedValue` + `fromStored` |
+| 存储 | `config/ModulePreferences.kt` | 新增 `KEY_MORE_BUTTON_STYLE`、`KEY_MORE_CUSTOM_IMAGE`（Base64 PNG）、`KEY_MORE_CUSTOM_SCALE/CORNER/ALPHA_PERCENT` + 3 个 coerce（缩放 50–150、圆角 0–100、透明度 10–100） |
+| 快照 | `config/ModuleSettingsSnapshot.kt` | 加 5 字段，`writeTo` / `readFrom` / 构造同步；广播靠 `ConfigSnapshotCodec` 全量 dump，不需要新通道 |
+| 写入口 | `framework/FrameworkConnectionRepository.kt` | `setMoreButtonStyle` / `setMoreCustomImage` / `setMoreCustomTuning` |
+| 绘制 | `window/MoreSlotRender.kt`（新） | 唯一绘制入口：`drawMoreSlot` 按四档分发；`drawPlate` 用 squircle 底板 + `colorScheme.backgroundWithCard`；`drawGlyph` 用 `Icons.Rounded.Apps` + tint；`drawLabel` 12sp 量一次后 `withTransform(scale)`；`drawCustomSlot` 等比缩放 + squircle 裁剪 + `FilterQuality.High`；`drawLegacySlot` 是「自定义但没导入素材」的兜底（白圆 + 2×2 宫格 + 放大镜） |
+| 浮层 | `window/CornerRadialOverlayView.kt` | 删掉原 `drawMoreItem` 一族（约 245 行），改调 `drawMoreSlot`；`begin(...)` 多 5 个形参，内部 decode 一次存 `ImageBitmap` |
+| 设置页 | `ui/MoreButtonEditor.kt`（新） | `MoreButtonCard`：`CouiPick` 四档下拉（自定义排最后）；仅 Custom 时展开 `MoreButtonCustomCard`：预览弧画 3 个示例圆 + 末端槽位、`CouiArrow` 导入/移除、三条 `RemotePercentSliderPreference` |
+| 文案 | `values/strings.xml` / `values-zh/strings.xml` | 各 +22 key（`module_io_more_*`、`more_slot_label`），两边 439↔439 |
+| 门禁 | `tools/kotlin-file-size-baseline.txt` | 5 处基线上调，`check-kotlin-file-size.ps1` 通过 |
+
+补充：`window/*` 跑在 system_server，拿不到模块 `res`，所以浮层文案由 `moreSlotLabel(context)` 按 locale 就地取（zh → 「更多」，否则 "More"）；设置页走正常字符串资源。
+
+导入链路：`PickVisualMedia` 选图 → `encodeMoreCustomImage` 解码 → `centerCropSquare` → 缩到 192 px → PNG → `Base64.NO_WRAP` → 写进配置；编码失败返回空串，**不覆盖**已有素材。
+
+### 17.2 真机验证（C17 `6fb60354`）
+
+| 功能点 | 新交互 | 验证方式 | 结果 |
+| --- | --- | --- | --- |
+| 样式下拉四档 | 设置页「更多按钮 → 样式」`CouiPick` | 截图 s5/app3/app7：只换图标 / 图标+文字 / 纯文字 / 自定义，自定义在最后且带 ✓ | 通过 |
+| 默认值 | 首次进入 = 只换图标 | 改成纯文字后改回，截图 app8 显示「只换图标」 | 通过 |
+| 自定义才展开编辑器 | 选自定义后出现「预览」卡 | 选纯文字时编辑器消失（app4/app5），选自定义后出现（s6/s7/c1） | 通过 |
+| 导入素材 | 导入图片行 → 系统相簿 | 选图后行文案变「已导入图片」，预览槽位出现该图（c5） | 通过 |
+| 三条滑条 | 图片大小 56% / 圆角 38% / 不透明度 68% | 拖动后预览槽位同步变小变淡（c6），读数为 56/38/68 | 通过 |
+| 状态双向 + 持久化 | 写 Settings → 广播快照 | `am force-stop` 后重启，样式=自定义、已导入图片、56/38/68 全部保持（c7/c8） | 通过 |
+| 未导入素材时的兜底 | 自定义 + 无图 | 预览槽位仍是白圆 + 四宫格（s7/c1） | 通过 |
+| 浮层按档位绘制 | `drawMoreSlot` 分发 | 与设置页预览共用同一函数，但**浮层本体现在整窗不可见**（见 §18），四档在扇形上的实际像素**未能验证** | 未通过（环境阻塞） |
+
+结论：设置、存储、跨进程快照、预览渲染、持久化全部实测通过；唯一缺口是浮层窗口在 C17 当前状态下不落屏，导致四档在真实扇形里的外观没法截屏确认。
+
+### 17.3 回滚
+
+```
+git revert 6baf744
+```
+
+用户若想临时回到旧外观：设置页把「样式」选成「自定义」并清掉素材，即白圆 + 四宫格（与改动前一致）。
+
+
+## 18. C17 浮层整窗不可见排查（未结案）
+
+现象：角区手势能正常触发（`GESTURE_ACTIVATE`、松手能拉起小窗），浮层窗口也 `addView` 成功，但屏幕上什么都看不到。
+
+已排除（每项都做了实机对照）：
+
+| 假设 | 做法 | 结果 |
+| --- | --- | --- |
+| 四档改动引入回归 | `git stash` 12 个改动 + 新建文件移走，回基线编译装机 | 基线**同样不可见** → 不是本次改动 |
+| 绘制逻辑异常 | `Canvas` 内 try/catch 打 `DRAW_FAIL` | 无异常 |
+| 入场动画没跑完 | `withFrameNanos` 探针每 10 帧打日志 | `alpha=1.0 entry=1.0 size=1440x3168 items=12`，动画与帧泵正常 |
+| 图层 alpha 为 0 | `dumpsys SurfaceFlinger` 看图层 | `isVisible=true alpha=1.000000 buffer frame=48 bounds 0,0-1440,3168` |
+| 内容真的在画 | alpha>0 时直画 160×160 洋红块 `0xFFFF00FF` | 截屏里没有 |
+| 窗口底色不出屏 | `view.setBackgroundColor(0xCC00FF00)` 绿色 | 截屏里没有绿色 |
+| 硬件加速管线问题 | 去掉 `FLAG_HARDWARE_ACCELERATED` 走软件渲染 | 仍不可见 |
+| 窗口参数（`FLAG_LAYOUT_NO_LIMITS` 导致父层几何异常） | 暂时去掉 `FLAG_LAYOUT_NO_LIMITS` 编译装机 | 仍不可见，已还原该 flag |
+
+关键证据：窗口父层 `aaa6b55 FlymeFreeformCornerOverlay#53413` 是 `invisible reason=nothing to draw`、`croppedBufferSize={0,0,-1,-1}`、`bounds={-14400,-31680,14400,31680}`（屏的 20 倍）；子层 `VRI-FlymeFreeformCornerOverlay#53416` 反过来是可见、有 buffer。`dumpsys window windows` 里查不到这个窗口标题（但 WM 日志有 `addWindow` 与 `state from DRAW_PENDING to HAS_DRAWN`）。
+
+另有一条历史对照：§16.6 的记录与 `docs/fan-overlay-c17.png` 证明**今天早些时候 C17 上扇形是画得出来的**，所以更像设备侧状态漂移（模块被关过、多次 zygote 重启、ColorOS 侧合成策略变化），而不是代码问题。
+
+扫尾时已清理全部调试残留（`probeFrameCount`、`FFPROBE` 日志、洋红方块、`DRAW_FAIL` try/catch、窗口绿色底色、根目录 `_probe_stash/`）。
+
+下一步要确认的只有一件事：人眼在真机上能不能看到扇形（若能看到，说明只是截屏通道漏掉了 system_server 窗口；若看不到，需要在用户侧把模块重新开关一次或整机重启后复测）。
+
