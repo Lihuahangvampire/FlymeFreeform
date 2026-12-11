@@ -1189,3 +1189,69 @@ App 侧 `SharedStateReceiver` 收到后落私有文件 `files/radial_icon_catalo
 git revert <this-commit>
 ```
 framework 侧改动同样要重启 zygote 才装载；装完必须先呼出一次扇形，清单与图标才会写进 `Settings.Global`。
+
+---
+
+## §25.11 扇形「全部」槽长按 → 直达「扇形应用」编辑页（方案 A）
+
+用户诉求：呼出扇形后，能直接改内外圈应用，不想「返回主页 → 打开 App → 找设置项」绕一圈。
+
+### 为什么必须是「一跳」
+
+配置写权限只在 App 进程（MMKV/DataStore 在 App 私有目录），Hook 侧通过 `RemotePreferences`
+只能读不能写；要在浮层里就地编辑，等于在 system_server 里复刻一遍编辑 UI + 一套跨进程写通道，
+维护成本翻倍。所以取最省的方案：浮层只负责**识别意图**，真正的编辑器还是 App 里那一套
+（`ui/PinnedAppsScreen.kt`，路径 `AppRoute.PinnedApps`），用深链把 App 拉起来。
+
+### 三段改动
+
+1. **浮层侧** `window/CornerRadialOverlayView.kt`
+   - `MORE_LONG_PRESS_MS = 450L`；`trackMoreLongPress(x, y)` 插在 `updateGesture()` 顶部：DOWN 起计时，
+     位移超 `scaledTouchSlop` 立刻取消（防拖动误判）。
+   - 命中判定复用手势几何：`RadialGeometry.selection(...)` 拿到槽位索引，再
+     `itemTarget(index) == null && index <= catalog.radialApps.size` 才认「全部」槽。
+   - 跨阈值时 `performHapticFeedback(LONG_PRESS)` 给一次震动反馈。
+   - `finishGesture()` 最前面 `if (consumeMoreLongPress()) { listener.onRadialAppsEditorRequested(); return }`
+     —— 非悬停（`target == null`）与悬停（`finishInnerSpinGesture`）两条路径都由这一个出口覆盖，
+     不会出现「悬停态长按失效」。
+   - `cancelGesture()`、`dismissAnimated()` 都清计时，避免浮层退场后残留回调。
+2. **协调侧** `platform/coloros/ColorOsFreeformCoordinator.kt`
+   - `onRadialAppsEditorRequested()`：先 `removeOverlay()` 收掉浮层，再
+     `Intent().setClassName(MODULE_PACKAGE, MainActivity).addFlags(NEW_TASK).putExtra(EXTRA_OPEN_RADIAL_EDITOR, true)`；
+     `runCatching` 包 `startActivity`，失败落 `RADIAL_EDITOR_LAUNCH_FAILED`。
+3. **App 侧** 深链接收
+   - `config/SharedStateProtocol.kt` 新增 `EXTRA_OPEN_RADIAL_EDITOR = "open_radial_editor"`。
+   - `ui/PendingNavigation.kt`（新增）：`MutableStateFlow<Int>` 计数器，而不是布尔 —— 连续长按也能再次触发。
+   - `MainActivity`：`onCreate` 与新增的 `onNewIntent` 都走 `handleRadialEditorDeepLink(intent)`，
+     读完 `removeExtra` 再投递，避免复用旧 Intent 时重复导航。
+   - `ui/FlymeFreeformNavHost.kt`：`LaunchedEffect(radialEditorRequests)`，栈顶不是
+     `AppRoute.PinnedApps` 时才 `backStack.add`。
+
+### 交互定义（最终）
+
+| 操作「全部」槽 | 行为 |
+| --- | --- |
+| 短按（< 450ms） | 打开 A–Z 全部应用列表抽屉（既有能力，未变） |
+| 长按（≥ 450ms） | 收浮层 + 直达「扇形应用」编辑页 |
+
+### 验证
+
+- 长按坐标按 r5 截图换算到设备（1240×2772）：`全部` 槽中心约 `(717, 2618)`。
+- `h3.png` 悬停态浮层（13 项 + 三点「全部」盘）；`h4.png` 松手后浮层保持。
+- `h6.png` / `h9.png`：长按 900ms 松手 → 直接落在「扇形应用」页（外圈 6 个 + 内圈列表），
+  没有任何中间跳转；浮层已自动收掉。
+- `h7.png`：短按仍打开 A–Z 抽屉 —— 既有行为未被长按识别破坏。
+- `i1.png`：编辑页按返回 → 回到「菜单」页（扇形模拟器在顶上），栈没串。
+
+### 踩坑
+
+- 重启 zygote 后头两次手势（`input motionevent` 连在一条 `sh` 里快速连发）没能呼出浮层，
+  `h1/h2.png` 都是纯桌面；改成「每条 motionevent 之间隔 200ms、UP 前留 400ms」后稳定复现（`h3.png`）。
+  合成手势发太快会让浮层的 DOWN 判定拿不到有效位移，看起来像「功能坏了」——排查时先怀疑手势节奏。
+- 浮层不吃返回键（`keyevent 4` 无效），清残留用 `input tap` 到空白处。
+
+### 回滚
+
+```bash
+git revert <this-commit>
+```
