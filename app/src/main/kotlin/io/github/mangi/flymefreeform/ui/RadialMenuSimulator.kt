@@ -26,6 +26,7 @@ import androidx.core.graphics.drawable.toBitmap
 import io.github.mangi.flymefreeform.apps.AppSelectionPolicy
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.gesture.AdaptiveCornerGestureConfig
 import io.github.mangi.flymefreeform.gesture.CornerGestureEngine
 import io.github.mangi.flymefreeform.gesture.CornerSide
@@ -219,10 +220,14 @@ internal object SimCatalogLoader {
     }
 
     /**
-     * 最近任务：真机由 system_server 侧读取后下发；App 进程没有 GET_TASKS 权限，
-     * 这里只能尽力而为，失败就是空表（外圈回落到固定项 + 全量补齐）。
+     * 最近任务：优先用 system_server 写进 `Settings.Global` 的那份真实最近列表
+     * （[SharedSettings.readRecentFreeform]，和真机浮层补齐外圈用的是同一份数据）；
+     * App 进程自己 `getRecentTasks` 没有 GET_TASKS 权限，必然抛 SecurityException，
+     * 只有共享通道读不到时才退回它（此时列表为空，外圈回落到全量）。
      */
     private fun recentComponents(context: Context): List<ComponentName> {
+        val shared = SharedSettings.readRecentFreeform(context)
+        if (shared.isNotEmpty()) return shared
         val activityManager = context.getSystemService(ActivityManager::class.java) ?: return emptyList()
         return runCatching {
             @Suppress("DEPRECATION")
