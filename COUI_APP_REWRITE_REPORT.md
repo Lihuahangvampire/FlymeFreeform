@@ -364,3 +364,68 @@ git revert d00bf03 d1eb22c fa4352c be9fcc6 9297a7b 9c3acfb 9ce2dee
 3. `miuix` 依赖还在 `build.gradle.kts`：代码已 0 引用，删依赖属发布配置边缘改动，按护栏本轮未动，建议下轮单独一条提交验证。
 4. 双连点测试是「两次写入都落地」的间接证明；整页闪灰的**视觉消失**没有逐帧录屏证据（本机 `screenrecord` 不可用），依据是门禁代码已不再触发 disabled 配色。
 
+## 16. 「无法呼出」根因与修复（角区扇形浮层）
+
+### 16.1 结论
+
+角区手势在 ColorOS 17 上完全唤不出，不是 UI 重写导致，而是 **system_server 侧钩子链在第一步就崩了**：
+
+1. `OemReflect.method(target, name, arity)` 用 `ConcurrentHashMap.getOrPut` 缓存反射结果。`getOrPut` 在 value 为 `null` 时会把 null 塞进 map，`ConcurrentHashMap` 不接受 null → `NullPointerException`。
+2. ColorOS 17 删掉了 `updateTouchRegion` 的 7 参重载，反射解析结果为 null，于是第一次调用就抛 NPE。
+3. NPE 发生在 `EdgeDragFullScreenHook.install()` 里，异常一路贯穿 `SystemServerHookInstaller.install()`：它后面所有 `installXxx()` 都没执行，包括用 `FlexibleTaskController.systemReady` 启动的 `ColorOsFreeformCoordinator`。
+4. 协调器没启动 → 没有 `FlymeFreeform-corner` 手势监听线程、没有 gesture monitor、没有浮层窗口 → 角区滑动被系统原样放行（日志只有 `GESTURE_MOVE_PassThrough`）。
+
+LSPosed 的 `modules` 日志里看不到这条异常，只在 `verbose` 日志里有：
+
+```
+E/LSPosedFramework ... Error when calling onSystemServerLoaded of io.github.mangi.flymefreeform
+java.lang.NullPointerException
+  at java.util.concurrent.ConcurrentHashMap.putVal/putIfAbsent
+  ← OemReflect.method(OemReflect.kt:127)
+  ← EdgeDragFullScreenHook.hookTouchRegion(:166)
+  ← EdgeDragFullScreenHook.install(:63)
+  ← SystemServerHookInstaller.install(:52)
+  ← ModuleMain.onSystemServerStarting(:65)
+```
+
+补充事实：`FlexibleTaskController` 并没有被删，它在 `oplus-services.jar`（不是 `services.jar`）里，`systemReady(Z)V` 仍是 PUBLIC。
+
+### 16.2 第二层原因：浮层能加窗但画不出来
+
+钩子修好、协调器起来后，`dumpsys window` 里 `FlymeFreeformCornerOverlay` 已经是 `shown=true / HAS_DRAWN`，SurfaceFlinger 里 alpha=1、buffer 1240×2772、z 序在桌面之上，红色探针能被截图捕获 —— 窗口与合成链路正常，但 Compose 内容是空的。
+
+原因是 **system_server 进程里的窗口拿不到 Activity 的帧时钟**：`withFrameNanos` 永远不返回，`entryProgress` 卡在 0，入场动画每一帧都算成「还没开始」，内容 alpha 恒为 0。加一个常驻帧泵后：
+
+```kotlin
+LaunchedEffect(Unit) { while (true) { withFrameNanos { } } }
+```
+
+入场进度才会推进（实测 `contentAlpha=1.0 radialProgress=1.0 itemCenters=9`），扇形图标与「更多」槽真正画出来。
+
+### 16.3 改动
+
+| 文件 | 改动 |
+| --- | --- |
+| `hook/OemReflect.kt` | `method()` / `field()` 只在命中时写缓存；解析为 null 直接返回 null，注释写明 CHM 不接受 null |
+| `hook/SystemServerHookInstaller.kt` | 新增 `step(code){}` 护栏包住每一步安装；单步失败记 `SYSTEM_STEP_FAILED_<CODE>` 继续往下装；协调器 try 块补 `catch Throwable → SYSTEM_FREEFORM_TARGET_FAILED` |
+| `window/CornerRadialOverlayView.kt` | `Content()` 挂常驻 `withFrameNanos` 帧泵（附注释说明为什么 system_server 窗口要手动推帧）；删除全部调试探针 |
+| `tools/kotlin-file-size-baseline.txt` | `CornerRadialOverlayView` 1879 → 1887（帧泵 + 注释） |
+
+### 16.4 真机验证（`ctl.restart zygote` 后）
+
+- 钩子链全通：`RESOURCES_GETTEXT_FALLBACK_INSTALLED` → `SYSTEM_GESTURE_SUPPRESS_INSTALLED` → `EDGE_DRAG_INSTALLED_n2` → … → `SYSTEM_FREEFORM_READY_HOOK_INSTALLED` → `SYSTEM_GESTURE_COORDINATOR_READY` → `SYSTEM_GESTURE_MONITOR_REGISTERED`。
+- `dumpsys input` 出现 `[Gesture Monitor] FlymeFreeform-corner`，`ownerPid` = 当前 system_server，`inputConfig=TRUSTED_OVERLAY|SPY`，channel `responsive=true`。
+- 角区滑动被识别：`GESTURE_DOWN_cfgov_x=1200_y=2700` → `GESTURE_ACTIVATE` → 浮层加窗 → 绘制帧持续推进。
+- 洋红探针（画在每个条目的圆形边界上）截图确认：9 个条目确实落在角区弧线上，图标、选中圈、`更多` 槽都在画；清掉探针后图标照常出现。
+- 未能在本轮完成的验证：**清理探针后的最终 APK 没来得及再跑一遍截图** —— 真机 USB 在收尾阶段被切到「仅充电」，adb 掉线（`adb devices` 为空，Windows 侧 ADB Interface 仍在），需要把手机 USB 模式切回「传输文件」才能继续。功能代码与清理前一致，仅删了探针绘制。
+
+### 16.5 回滚
+
+```
+git revert 0d64350   # hook 修复 + 帧泵 + 探针清理
+```
+
+如果只想退帧泵、保留钩子修复：单独把 `CornerRadialOverlayView.Content()` 里的 `LaunchedEffect(Unit){ while(true){ withFrameNanos{} } }` 删掉即可（浮层会退回「窗口在但内容全透明」）。
+
+
+
