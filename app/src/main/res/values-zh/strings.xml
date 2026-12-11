@@ -76,8 +76,8 @@
     <string name="fill_outer_with_recent_title">外圈未满时补齐最近使用</string>
     <string name="fill_outer_with_recent_summary">外圈固定应用少于 6 个时，用最近使用的应用补齐空缺；不会覆盖已固定的应用</string>
     <string name="hover_timeout_title">悬停超时</string>
-    <string name="hover_timeout_summary">呼出后超过此时长未选择，外圈静止、内圈变为可滚动；0 为禁用</string>
-    <string name="hover_timeout_disabled">禁用</string>
+    <string name="hover_timeout_summary">呼出后超过此时长未选择，外圈静止、内圈变为可滚动；0 为立即悬停</string>
+    <string name="hover_timeout_immediate">立即悬停</string>
     <string name="hover_timeout_seconds">%1$s 秒</string>
     <string name="hover_dismiss_timeout_title">悬停消失超时</string>
     <string name="hover_dismiss_timeout_summary">进入悬停后静止超过此时长自动关闭扇形；0 为不自动消失</string>

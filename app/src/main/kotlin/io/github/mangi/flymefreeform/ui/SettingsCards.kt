@@ -163,7 +163,7 @@ internal fun RadialHoverCard(
     }
 }
 
-/** @author bomo 悬停超时滑条：0 = 禁用自动悬停，0.25~2 秒（步进 0.25s）。 */
+/** @author bomo 悬停超时滑条：0 = 立即悬停，0.1~2 秒（步进 0.1s）。 */
 @Composable
 internal fun HoverTimeoutSlider(
     confirmedValue: Int,
@@ -182,7 +182,7 @@ internal fun HoverTimeoutSlider(
         summary = stringResource(R.string.hover_timeout_summary),
         valueText =
             if (draftValue.roundToInt() <= 0) {
-                stringResource(R.string.hover_timeout_disabled)
+                stringResource(R.string.hover_timeout_immediate)
             } else {
                 stringResource(
                     R.string.hover_timeout_seconds,
@@ -208,15 +208,13 @@ internal fun HoverTimeoutSlider(
     )
 }
 
-/** @author bomo 把 250ms 步进的悬停超时毫秒值格式化为「0.25/0.5/0.75/1/1.25…」秒文案。 */
+/** @author bomo 把 100ms 步进的悬停超时毫秒值格式化为「0.1/0.2/…/1/1.1/…/2」秒文案。 */
 internal fun formatHoverSeconds(ms: Int): String {
-    val quarters = ms / ModulePreferences.HOVER_TIMEOUT_STEP_MS
-    val whole = quarters / 4
-    return when (quarters % 4) {
+    val tenths = ms / ModulePreferences.HOVER_TIMEOUT_STEP_MS
+    val whole = tenths / 10
+    return when (val rest = tenths % 10) {
         0 -> "$whole"
-        1 -> "$whole.25"
-        2 -> "$whole.5"
-        else -> "$whole.75"
+        else -> "$whole.$rest"
     }
 }
 

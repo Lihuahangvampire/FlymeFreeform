@@ -391,12 +391,10 @@ internal class CornerRadialOverlayView(
         )
         removeCallbacks(timeout)
         postDelayed(timeout, GESTURE_TIMEOUT_MS)
-        // @author bomo 启动悬停计时器：超时未选择 → 进入悬停模式（0 = 禁用）。
+        // @author bomo 启动悬停计时器：超时未选择 → 进入悬停模式（0 = 立即悬停）。
         removeCallbacks(hoverTimeout)
         removeCallbacks(hoverDismissTimeout)
-        if (hoverTimeoutMs > 0) {
-            postDelayed(hoverTimeout, hoverTimeoutMs.toLong())
-        }
+        postDelayed(hoverTimeout, hoverTimeoutMs.toLong())
     }
 
     fun updateGesture(
@@ -421,9 +419,7 @@ internal class CornerRadialOverlayView(
         removeCallbacks(timeout)
         postDelayed(timeout, GESTURE_TIMEOUT_MS)
         removeCallbacks(hoverTimeout)
-        if (hoverTimeoutMs > 0) {
-            postDelayed(hoverTimeout, hoverTimeoutMs.toLong())
-        }
+        postDelayed(hoverTimeout, hoverTimeoutMs.toLong())
         updateGestureFromLatestPoint()
         return selectedIndex
     }

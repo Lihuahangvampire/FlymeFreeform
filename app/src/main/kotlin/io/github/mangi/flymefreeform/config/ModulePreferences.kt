@@ -666,14 +666,14 @@ internal object ModulePreferences {
 
     /**
      * @author bomo 扇形悬停超时（毫秒）：呼出后超过此时长仍未选择，进入「悬停模式」
-     * （外圈静止、内圈可滚动转动）。0 = 禁用自动悬停；有效范围 250~2000ms，步进 250ms，
+     * （外圈静止、内圈可滚动转动）。0 = 立即悬停；有效范围 100~2000ms，步进 100ms（0.1 秒），
      * 默认 2000ms。写入方是模块 App（设置界面滑条），system_server 每次呼出扇形时按只读取值。
      */
     const val KEY_HOVER_TIMEOUT_MS = "hover_timeout_ms_v1"
     const val DEFAULT_HOVER_TIMEOUT_MS = 2000
-    const val MIN_HOVER_TIMEOUT_MS = 250
+    const val MIN_HOVER_TIMEOUT_MS = 100
     const val MAX_HOVER_TIMEOUT_MS = 2000
-    const val HOVER_TIMEOUT_STEP_MS = 250
+    const val HOVER_TIMEOUT_STEP_MS = 100
 
     /**
      * @author bomo 内圈惯性转动阻尼系数（百分比，95 = 0.95/帧）：值越小停得越快。

@@ -76,8 +76,8 @@
     <string name="fill_outer_with_recent_title">Fill the outer ring with recent apps</string>
     <string name="fill_outer_with_recent_summary">When fewer than 6 apps are pinned to the outer ring, fill the gaps with recent apps; pinned apps are never replaced</string>
     <string name="hover_timeout_title">Hover timeout</string>
-    <string name="hover_timeout_summary">If nothing is picked within this time, the outer ring stops and the inner ring becomes scrollable; 0 disables it</string>
-    <string name="hover_timeout_disabled">Disabled</string>
+    <string name="hover_timeout_summary">If nothing is picked within this time, the outer ring stops and the inner ring becomes scrollable; 0 means hover immediately</string>
+    <string name="hover_timeout_immediate">Instant</string>
     <string name="hover_timeout_seconds">%1$s s</string>
     <string name="hover_dismiss_timeout_title">Hover dismiss timeout</string>
     <string name="hover_dismiss_timeout_summary">Closes the fan when the hover state stays still for longer than this; 0 never closes it automatically</string>
