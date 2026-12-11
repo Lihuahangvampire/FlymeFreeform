@@ -22,6 +22,16 @@ internal data class ModuleSettingsSnapshot(
     val selectionRingWidthPercent: Int = ModulePreferences.DEFAULT_SELECTION_RING_WIDTH_PERCENT,
     /** @author bomo 扇形选中圈颜色 ARGB（[ModulePreferences.SELECTION_RING_COLOR_SYSTEM] = 跟随系统）。 */
     val selectionRingColorArgb: Int = ModulePreferences.SELECTION_RING_COLOR_SYSTEM,
+    /** @author bomo 「更多」槽呈现方式（见 [MoreButtonStyle]）；默认「只换图标」。 */
+    val moreButtonStyle: MoreButtonStyle = MoreButtonStyle.DEFAULT,
+    /** @author bomo 自定义「更多」素材（Base64 PNG；空串 = 未导入）。 */
+    val moreCustomImage: String = "",
+    /** @author bomo 自定义素材边长缩放百分比。 */
+    val moreCustomScalePercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_SCALE_PERCENT,
+    /** @author bomo 自定义素材圆角百分比（100 = squircle 满圆角）。 */
+    val moreCustomCornerPercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_CORNER_PERCENT,
+    /** @author bomo 自定义素材不透明度百分比。 */
+    val moreCustomAlphaPercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_ALPHA_PERCENT,
     /** @author bomo 自绘「更多」面板宽度百分比（100 = 自适应）。 */
     val morePanelWidthPercent: Int = ModulePreferences.DEFAULT_MORE_PANEL_WIDTH_PERCENT,
     /** @author bomo 自绘「更多」面板高度百分比（100 = 自适应）。 */
@@ -505,6 +515,21 @@ internal data class ModuleSettingsSnapshot(
             .putInt(
                 ModulePreferences.KEY_SELECTION_RING_COLOR,
                 selectionRingColorArgb,
+            ).putInt(
+                ModulePreferences.KEY_MORE_BUTTON_STYLE,
+                moreButtonStyle.storedValue,
+            ).putString(
+                ModulePreferences.KEY_MORE_CUSTOM_IMAGE,
+                moreCustomImage,
+            ).putInt(
+                ModulePreferences.KEY_MORE_CUSTOM_SCALE_PERCENT,
+                ModulePreferences.coerceMoreCustomScalePercent(moreCustomScalePercent),
+            ).putInt(
+                ModulePreferences.KEY_MORE_CUSTOM_CORNER_PERCENT,
+                ModulePreferences.coerceMoreCustomCornerPercent(moreCustomCornerPercent),
+            ).putInt(
+                ModulePreferences.KEY_MORE_CUSTOM_ALPHA_PERCENT,
+                ModulePreferences.coerceMoreCustomAlphaPercent(moreCustomAlphaPercent),
             )
             .putInt(
                 ModulePreferences.KEY_MORE_PANEL_WIDTH_PERCENT,
@@ -646,6 +671,35 @@ internal data class ModuleSettingsSnapshot(
                 preferences.getInt(
                     ModulePreferences.KEY_SELECTION_RING_COLOR,
                     ModulePreferences.SELECTION_RING_COLOR_SYSTEM,
+                )
+            val moreButtonStyle =
+                MoreButtonStyle.fromStored(
+                    preferences.getInt(
+                        ModulePreferences.KEY_MORE_BUTTON_STYLE,
+                        MoreButtonStyle.DEFAULT.storedValue,
+                    ),
+                )
+            val moreCustomImage = preferences.getString(ModulePreferences.KEY_MORE_CUSTOM_IMAGE, "") ?: ""
+            val moreCustomScalePercent =
+                ModulePreferences.coerceMoreCustomScalePercent(
+                    preferences.getInt(
+                        ModulePreferences.KEY_MORE_CUSTOM_SCALE_PERCENT,
+                        ModulePreferences.DEFAULT_MORE_CUSTOM_SCALE_PERCENT,
+                    ),
+                )
+            val moreCustomCornerPercent =
+                ModulePreferences.coerceMoreCustomCornerPercent(
+                    preferences.getInt(
+                        ModulePreferences.KEY_MORE_CUSTOM_CORNER_PERCENT,
+                        ModulePreferences.DEFAULT_MORE_CUSTOM_CORNER_PERCENT,
+                    ),
+                )
+            val moreCustomAlphaPercent =
+                ModulePreferences.coerceMoreCustomAlphaPercent(
+                    preferences.getInt(
+                        ModulePreferences.KEY_MORE_CUSTOM_ALPHA_PERCENT,
+                        ModulePreferences.DEFAULT_MORE_CUSTOM_ALPHA_PERCENT,
+                    ),
                 )
             val morePanelWidthPercent =
                 ModulePreferences.coerceMorePanelWidthPercent(
@@ -817,6 +871,11 @@ internal data class ModuleSettingsSnapshot(
                 radialRadiusPercent = radialRadiusPercent,
                 selectionRingWidthPercent = selectionRingWidthPercent,
                 selectionRingColorArgb = selectionRingColorArgb,
+                moreButtonStyle = moreButtonStyle,
+                moreCustomImage = moreCustomImage,
+                moreCustomScalePercent = moreCustomScalePercent,
+                moreCustomCornerPercent = moreCustomCornerPercent,
+                moreCustomAlphaPercent = moreCustomAlphaPercent,
                 morePanelWidthPercent = morePanelWidthPercent,
                 morePanelHeightPercent = morePanelHeightPercent,
                 morePanelCornerRadiusDp = morePanelCornerRadiusDp,

@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,10 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -48,12 +48,17 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -63,6 +68,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.mangi.flymefreeform.config.ModulePreferences
+import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.gesture.CornerSide
 import io.github.mangi.flymefreeform.gesture.GesturePoint
 import io.github.mangi.flymefreeform.gesture.RadialGeometry
@@ -73,6 +79,8 @@ import io.github.mangi.flymefreeform.ui.theme.CornerOverlayTheme
 import io.github.mangi.flymefreeform.window.radial.InnerSpinMath
 import io.github.suqi8.coui.kmp.anim.folmeSpring
 import io.github.suqi8.coui.kmp.squircle.addSquircleRect
+import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -141,6 +149,7 @@ internal class CornerRadialOverlayView(
      */
     internal var payActions: List<String> = emptyList()
     private val radialClipPath = Path()
+    private val morePlatePath = Path()
     private val radialImages = mutableStateOf<List<ImageBitmap>>(emptyList())
     internal var panelImages: Map<android.content.ComponentName, ImageBitmap> = emptyMap()
     internal var side = CornerSide.Right
@@ -165,6 +174,15 @@ internal class CornerRadialOverlayView(
 
     /** @author bomo 选中圈颜色 ARGB；[ModulePreferences.SELECTION_RING_COLOR_SYSTEM] = 跟随系统。 */
     private var selectionRingColorArgb = ModulePreferences.SELECTION_RING_COLOR_SYSTEM
+
+    /* @author bomo 「更多」槽的四档呈现（2026-12-11 用户定稿）：默认只换图标，
+       其余从设置页下拉里选；「自定义」保留原来的白圆 + 四宫格手绘，导入素材后才换成图片。 */
+    private var moreButtonStyle = MoreButtonStyle.DEFAULT
+    private var moreCustomSource = ""
+    private var moreCustomState = mutableStateOf<ImageBitmap?>(null)
+    private var moreCustomScalePercent = ModulePreferences.DEFAULT_MORE_CUSTOM_SCALE_PERCENT
+    private var moreCustomCornerPercent = ModulePreferences.DEFAULT_MORE_CUSTOM_CORNER_PERCENT
+    private var moreCustomAlphaPercent = ModulePreferences.DEFAULT_MORE_CUSTOM_ALPHA_PERCENT
 
     /** @author bomo 自绘「更多」面板自定义几何（默认值 = 自适应几何计算）。 */
     internal var morePanelWidthPercent = ModulePreferences.DEFAULT_MORE_PANEL_WIDTH_PERCENT
@@ -274,6 +292,14 @@ internal class CornerRadialOverlayView(
         selectionRingWidthScale: Float = 1f,
         /** @author bomo 选中圈颜色 ARGB；[ModulePreferences.SELECTION_RING_COLOR_SYSTEM] = 跟随系统。 */
         selectionRingColorArgb: Int = ModulePreferences.SELECTION_RING_COLOR_SYSTEM,
+        /** @author bomo 「更多」槽呈现方式（默认只换图标）。 */
+        moreButtonStyle: MoreButtonStyle = MoreButtonStyle.DEFAULT,
+        /** @author bomo 自定义「更多」素材（Base64 PNG；空串 = 未导入）。 */
+        moreCustomImage: String = "",
+        /** @author bomo 自定义素材缩放 / 圆角 / 不透明度（百分比）。 */
+        moreCustomScalePercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_SCALE_PERCENT,
+        moreCustomCornerPercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_CORNER_PERCENT,
+        moreCustomAlphaPercent: Int = ModulePreferences.DEFAULT_MORE_CUSTOM_ALPHA_PERCENT,
         /** @author bomo 自绘「更多」面板自定义几何（宽/高百分比 + 圆角 dp + 偏移 dp；默认自适应）。 */
         morePanelWidthPercent: Int = ModulePreferences.DEFAULT_MORE_PANEL_WIDTH_PERCENT,
         morePanelHeightPercent: Int = ModulePreferences.DEFAULT_MORE_PANEL_HEIGHT_PERCENT,
@@ -296,6 +322,15 @@ internal class CornerRadialOverlayView(
         this.selectionRingWidthScale =
             selectionRingWidthScale.coerceIn(SELECTION_RING_WIDTH_SCALE_MIN, SELECTION_RING_WIDTH_SCALE_MAX)
         this.selectionRingColorArgb = selectionRingColorArgb
+        this.moreButtonStyle = moreButtonStyle
+        this.moreCustomSource = moreCustomImage
+        moreCustomState.value = decodeMoreCustomImage(moreCustomImage)
+        this.moreCustomScalePercent =
+            ModulePreferences.coerceMoreCustomScalePercent(moreCustomScalePercent)
+        this.moreCustomCornerPercent =
+            ModulePreferences.coerceMoreCustomCornerPercent(moreCustomCornerPercent)
+        this.moreCustomAlphaPercent =
+            ModulePreferences.coerceMoreCustomAlphaPercent(moreCustomAlphaPercent)
         this.morePanelWidthPercent =
             morePanelWidthPercent.coerceIn(
                 ModulePreferences.MIN_MORE_PANEL_WIDTH_PERCENT,
@@ -646,6 +681,32 @@ internal class CornerRadialOverlayView(
     ) {
         // @author bomo 选中圈颜色：设置「选中圈颜色」（跟随系统 = 动态取系统强调蓝，失败回退默认蓝）。
         val selectionRingColor = remember(selectionRingColorArgb) { resolveSelectionRingColor() }
+        // @author bomo 「更多」槽的四档视觉：文字只量一次（12sp 基准），绘制时按槽径等比放大，
+        // 避免每帧 measure；颜色全部取 COUITheme，不再写死白/深灰。
+        val moreLabel = remember(context) { moreSlotLabel(context) }
+        val textMeasurer = rememberTextMeasurer()
+        val moreLabelColor = COUITheme.colorScheme.labelPrimary
+        val morePlateColor = COUITheme.colorScheme.backgroundWithCard
+        val moreLabelLayout =
+            remember(textMeasurer, moreLabel, moreLabelColor) {
+                textMeasurer.measure(
+                    text = moreLabel,
+                    style = TextStyle(fontSize = 12.sp, color = moreLabelColor),
+                )
+            }
+        val moreSlot =
+            MoreSlotVisuals(
+                style = moreButtonStyle,
+                labelLayout = moreLabelLayout,
+                iconPainter = rememberVectorPainter(Icons.Rounded.Apps),
+                labelColor = moreLabelColor,
+                plateColor = morePlateColor,
+                custom = moreCustomState.value,
+                customScalePercent = moreCustomScalePercent,
+                customCornerPercent = moreCustomCornerPercent,
+                customAlphaPercent = moreCustomAlphaPercent,
+                squircleEnabled = isSquircleEnabled(),
+            )
         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
             if (backdropOnlyState.value) {
                 drawRect(Color.Black, alpha = OverlayBackdrop.MAX_ALPHA * backdropAlpha.floatValue)
@@ -710,6 +771,7 @@ internal class CornerRadialOverlayView(
                 contentScale = if (panelModeState.value) handoffVisuals.contentScale else 1f,
                 itemRings = itemRings,
                 selectionRingColor = selectionRingColor,
+                moreSlot = moreSlot,
             )
         }
     }
@@ -722,6 +784,7 @@ internal class CornerRadialOverlayView(
         contentScale: Float,
         itemRings: List<Animatable<Float, *>>,
         selectionRingColor: Color,
+        moreSlot: MoreSlotVisuals,
     ) {
         val direction = if (layout.side == CornerSide.Left) 1f else -1f
         val overshoot =
@@ -754,7 +817,7 @@ internal class CornerRadialOverlayView(
                     scale * iconEnlarge * spinScale
             rotate(motion.rotationDegrees, pivot = Offset(centerX, centerY)) {
                 if (target == null) {
-                    drawMoreItem(centerX, centerY, diameter, contentAlpha)
+                    drawMoreSlot(moreSlot, centerX, centerY, diameter, contentAlpha)
                 } else {
                     radialImages.value.getOrNull(target)?.let { image ->
                         drawSystemImage(image, centerX, centerY, diameter, contentAlpha)
@@ -783,86 +846,6 @@ internal class CornerRadialOverlayView(
                 }
             }
         }
-    }
-
-    /**
-     * @author bomo 「更多」图标：2×2 宫格，三格为圆角空心方块、一格为放大镜（参考图样式）。
-     * 格心间距 0.82× 格子（紧凑），方块圆角、描边加粗，替代原「三个点」。
-     */
-    private fun DrawScope.drawMoreItem(
-        centerX: Float,
-        centerY: Float,
-        diameter: Float,
-        alpha: Float,
-    ) {
-        drawCircle(
-            color = Color.White,
-            radius = diameter / 2f,
-            center = Offset(centerX, centerY),
-            alpha = alpha * PLATE_ALPHA,
-        )
-        val lineColor = Color(0xFF37373C)
-        val unit = diameter / 2f // 半格（格心到边缘的距离基准）
-        val compact = MORE_GRID_COMPACT_FRACTION // 格心间距系数：<1 让四格更紧凑
-        for (row in 0..1) {
-            for (col in 0..1) {
-                val cx = centerX + (col - 0.5f) * unit * compact
-                val cy = centerY + (row - 0.5f) * unit * compact
-                if (row == 1 && col == 1) {
-                    drawMagnifierGlyph(cx, cy, unit, lineColor, alpha)
-                } else {
-                    drawSquareGlyph(cx, cy, unit, lineColor, alpha)
-                }
-            }
-        }
-    }
-
-    /** 圆角空心方块（宫格图标）：边长为格子的 46%，圆角为边长的 24%，描边加粗为格子的 11%。 */
-    private fun DrawScope.drawSquareGlyph(
-        cx: Float,
-        cy: Float,
-        unit: Float,
-        color: Color,
-        alpha: Float,
-    ) {
-        val side = unit * 0.46f
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(cx - side / 2f, cy - side / 2f),
-            size = Size(side, side),
-            cornerRadius = CornerRadius(side * 0.24f),
-            alpha = alpha,
-            style = Stroke(width = unit * 0.11f),
-        )
-    }
-
-    /** 放大镜：镜片偏左上、手柄向右下 45°，与参考图一致；描边与方块同粗。 */
-    private fun DrawScope.drawMagnifierGlyph(
-        cx: Float,
-        cy: Float,
-        unit: Float,
-        color: Color,
-        alpha: Float,
-    ) {
-        val lensR = unit * 0.19f
-        val lensCenter = Offset(cx - unit * 0.10f, cy - unit * 0.10f)
-        drawCircle(
-            color = color,
-            radius = lensR,
-            center = lensCenter,
-            alpha = alpha,
-            style = Stroke(width = unit * 0.11f),
-        )
-        val handleStart =
-            Offset(lensCenter.x + lensR * 0.72f, lensCenter.y + lensR * 0.72f)
-        val handleEnd = Offset(cx + unit * 0.20f, cy + unit * 0.20f)
-        drawLine(
-            color = color,
-            start = handleStart,
-            end = handleEnd,
-            strokeWidth = unit * 0.12f,
-            alpha = alpha,
-        )
     }
 
     private fun DrawScope.drawSystemImage(
@@ -1792,6 +1775,15 @@ internal class CornerRadialOverlayView(
 
         /** @author bomo 「更多」宫格格心间距系数（<1 = 四格更紧凑；1 = 铺满圆盘）。 */
         const val MORE_GRID_COMPACT_FRACTION = 0.72f
+
+        /* @author bomo 「更多」四档的内部比例（都相对槽径，保证任何面板缩放下排版一致）。
+           只换图标 52%；图标+文字时图标 44% 上移、文字宽 62%、下移 24.5%；纯文字宽 72%。 */
+        const val ICON_ONLY_FRACTION = 0.52f
+        const val ICON_TEXT_ICON_FRACTION = 0.44f
+        const val ICON_TEXT_ICON_OFFSET = -0.145f
+        const val ICON_TEXT_LABEL_OFFSET = 0.245f
+        const val ICON_TEXT_LABEL_WIDTH = 0.62f
+        const val TEXT_ONLY_LABEL_WIDTH = 0.72f
 
         /** @author bomo 「更多」面板顶栏（关闭 + 搜索框）高度。 */
         val PANEL_TOP_BAR_HEIGHT = 52.dp

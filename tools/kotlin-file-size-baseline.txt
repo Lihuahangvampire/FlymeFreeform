@@ -3,14 +3,14 @@
 
 # 2026-12-11 COUI 化 window/*：CornerRadialOverlayView 只换了 import 与主题取色，
 # 但 ktlint 自动格式化把若干长行折行，行数 1854 → 1879（无新增逻辑），基线同步上调。
-1887 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
-1068 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
+1890 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
+1073 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
 1052 io/github/mangi/flymefreeform/window/MorePanelUi.kt
 938 io/github/mangi/flymefreeform/ui/SettingsCards.kt
 913 io/github/mangi/flymefreeform/hook/notify/StatusTickerOverlay.kt
-1103 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
+1162 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
 875 io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt
-923 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
-773 io/github/mangi/flymefreeform/ui/ControlScreen.kt
+945 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
+777 io/github/mangi/flymefreeform/ui/ControlScreen.kt
 719 io/github/mangi/flymefreeform/platform/coloros/ColorOsSidebarClient.kt
 710 io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt

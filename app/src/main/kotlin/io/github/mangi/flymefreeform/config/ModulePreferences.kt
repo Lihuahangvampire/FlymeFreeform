@@ -97,6 +97,36 @@ internal object ModulePreferences {
             0xFFAF52DE.toInt(), // 紫
         )
 
+    /**
+     * @author bomo 「更多」槽的呈现方式（见 [MoreButtonStyle]）。默认「只换图标」。
+     *
+     * 写入方是模块 App；system_server 每次呼出扇形时只读，改完**下次呼出**即生效。
+     */
+    const val KEY_MORE_BUTTON_STYLE = "more_button_style_v1"
+
+    /**
+     * @author bomo 自定义「更多」素材（Base64 编码的 PNG；空串 = 没导入过）。
+     *
+     * 直接塞进 prefs 是刻意的：配置推送链路（`ConfigSnapshotCodec`）会把 String 原样带进
+     * system_server，素材不必落到任何共享目录。导入端会先压到 ≤256×256 再编码，控制体积。
+     */
+    const val KEY_MORE_CUSTOM_IMAGE = "more_custom_image_v1"
+
+    /** 自定义素材边长缩放百分比（100 = 铺满槽位；过大只裁不撑破槽位）。 */
+    const val KEY_MORE_CUSTOM_SCALE_PERCENT = "more_custom_scale_percent_v1"
+    const val DEFAULT_MORE_CUSTOM_SCALE_PERCENT = 100
+    const val MIN_MORE_CUSTOM_SCALE_PERCENT = 50
+    const val MAX_MORE_CUSTOM_SCALE_PERCENT = 150
+
+    /** 自定义素材圆角百分比（100 = squircle 满圆角，0 = 直角）。 */
+    const val KEY_MORE_CUSTOM_CORNER_PERCENT = "more_custom_corner_percent_v1"
+    const val DEFAULT_MORE_CUSTOM_CORNER_PERCENT = 100
+
+    /** 自定义素材不透明度百分比（10 ~ 100）。 */
+    const val KEY_MORE_CUSTOM_ALPHA_PERCENT = "more_custom_alpha_percent_v1"
+    const val DEFAULT_MORE_CUSTOM_ALPHA_PERCENT = 100
+    const val MIN_MORE_CUSTOM_ALPHA_PERCENT = 10
+
     const val DEFAULT_ENABLED = false
     const val DEFAULT_CORNER_ENABLED = true
 
@@ -578,6 +608,13 @@ internal object ModulePreferences {
     /** @author bomo 选中圈描边厚度缩放百分比钳制；下限保证选中圈可见，上限避免盖满图标。 */
     fun coerceSelectionRingWidthPercent(value: Int): Int =
         value.coerceIn(MIN_SELECTION_RING_WIDTH_PERCENT, MAX_SELECTION_RING_WIDTH_PERCENT)
+
+    fun coerceMoreCustomScalePercent(value: Int): Int =
+        value.coerceIn(MIN_MORE_CUSTOM_SCALE_PERCENT, MAX_MORE_CUSTOM_SCALE_PERCENT)
+
+    fun coerceMoreCustomCornerPercent(value: Int): Int = value.coerceIn(0, 100)
+
+    fun coerceMoreCustomAlphaPercent(value: Int): Int = value.coerceIn(MIN_MORE_CUSTOM_ALPHA_PERCENT, 100)
 
     /**
      * @author bomo 自绘「更多」面板宽度/高度百分比（100 = 自适应几何计算的结果）。

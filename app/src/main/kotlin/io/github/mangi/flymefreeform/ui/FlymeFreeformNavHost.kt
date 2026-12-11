@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.config.TriggerShape
@@ -56,6 +57,12 @@ internal fun FlymeFreeformNavHost(
     onSelectionRingWidthChange: (Int) -> Unit,
     /** @author bomo 扇形选中圈颜色（ARGB）变更。 */
     onSelectionRingColorChange: (Int) -> Unit,
+    /** @author bomo 「更多」槽呈现方式（四档）变更。 */
+    onMoreButtonStyleChange: (MoreButtonStyle) -> Unit,
+    /** @author bomo 自定义「更多」素材（Base64 PNG；空串 = 清除）变更。 */
+    onMoreCustomImageChange: (String) -> Unit,
+    /** @author bomo 自定义素材缩放 / 圆角 / 不透明度（百分比）变更。 */
+    onMoreCustomTuningChange: (Int, Int, Int) -> Unit,
     /** @author bomo 扇形悬停超时（毫秒；0 = 禁用）变更。 */
     onHoverTimeoutChange: (Int) -> Unit,
     /** @author bomo 内圈惯性转动阻尼系数（百分比）变更。 */
@@ -182,6 +189,9 @@ internal fun FlymeFreeformNavHost(
                 onRadialRadiusChange = onRadialRadiusChange,
                 onSelectionRingWidthChange = onSelectionRingWidthChange,
                 onSelectionRingColorChange = onSelectionRingColorChange,
+                onMoreButtonStyleChange = onMoreButtonStyleChange,
+                onMoreCustomImageChange = onMoreCustomImageChange,
+                onMoreCustomTuningChange = onMoreCustomTuningChange,
                 onHoverTimeoutChange = onHoverTimeoutChange,
                 onInnerSpinDampingChange = onInnerSpinDampingChange,
                 onInnerSpinDepthEffectChange = onInnerSpinDepthEffectChange,

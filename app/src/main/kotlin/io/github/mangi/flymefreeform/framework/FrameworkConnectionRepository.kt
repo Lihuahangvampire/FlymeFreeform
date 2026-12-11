@@ -12,6 +12,7 @@ import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
+import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.diagnostics.DiagnosticsLog
 import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.config.ModulePreferences
@@ -143,6 +144,28 @@ internal class FrameworkConnectionRepository(
                 panelScalePercent = ModulePreferences.coercePanelScalePercent(percent),
             )
         }
+
+    /**
+     * @author bomo 设置「更多」槽的呈现方式（四档，见 `MoreButtonStyle`）。
+     * 只写配置；system_server 下次呼出扇形时读取，无需重启。
+     */
+    fun setMoreButtonStyle(style: MoreButtonStyle) = updateSettings { it.copy(moreButtonStyle = style) }
+
+    /** @author bomo 写入自定义「更多」素材（Base64 PNG；空串 = 清除）。 */
+    fun setMoreCustomImage(base64: String) = updateSettings { it.copy(moreCustomImage = base64) }
+
+    /** @author bomo 自定义素材的缩放 / 圆角 / 不透明度（百分比）。 */
+    fun setMoreCustomTuning(
+        scalePercent: Int,
+        cornerPercent: Int,
+        alphaPercent: Int,
+    ) = updateSettings {
+        it.copy(
+            moreCustomScalePercent = ModulePreferences.coerceMoreCustomScalePercent(scalePercent),
+            moreCustomCornerPercent = ModulePreferences.coerceMoreCustomCornerPercent(cornerPercent),
+            moreCustomAlphaPercent = ModulePreferences.coerceMoreCustomAlphaPercent(alphaPercent),
+        )
+    }
 
     /**
      * @author bomo 设置自绘「更多」面板自定义几何（宽度/高度百分比 + 圆角 dp + 水平/垂直偏移 dp）。

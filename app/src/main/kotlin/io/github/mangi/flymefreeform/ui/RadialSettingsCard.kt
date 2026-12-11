@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
+import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.config.TriggerShape
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
@@ -66,6 +67,12 @@ internal fun SettingsCard(
     onSelectionRingWidthChange: (Int) -> Unit,
     /** @author bomo 扇形选中圈颜色（ARGB；跟随系统为 [ModulePreferences.SELECTION_RING_COLOR_SYSTEM]）变更。 */
     onSelectionRingColorChange: (Int) -> Unit,
+    /** @author bomo 「更多」槽呈现方式（四档）变更。 */
+    onMoreButtonStyleChange: (MoreButtonStyle) -> Unit,
+    /** @author bomo 自定义「更多」素材（Base64 PNG；空串 = 清除）变更。 */
+    onMoreCustomImageChange: (String) -> Unit,
+    /** @author bomo 自定义素材缩放 / 圆角 / 不透明度（百分比）变更。 */
+    onMoreCustomTuningChange: (Int, Int, Int) -> Unit,
     onNavigateToPinnedApps: () -> Unit,
 ) {
     val appsSummary =
@@ -269,6 +276,14 @@ internal fun SettingsCard(
             onColorChange = onSelectionRingColorChange,
         )
     }
+    // @author bomo 「更多」槽：四档样式（默认只换图标），自定义档展开素材编辑与预览。
+    MoreButtonCard(
+        settings = state.settings,
+        enabled = state.canChangeSettings,
+        onStyleChange = onMoreButtonStyleChange,
+        onImageChange = onMoreCustomImageChange,
+        onTuningChange = onMoreCustomTuningChange,
+    )
     // @author bomo 扇形应用是二级页入口，单独成卡，不跟上面的滑条混在一起。
     CouiCardGroup(title = stringResource(R.string.category_pinned_apps_title)) {
         item {
