@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
@@ -24,14 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
@@ -73,9 +69,9 @@ internal fun MoreButtonCard(
                 summary = stringResource(R.string.module_io_more_style_summary),
                 entries =
                     listOf(
-                        stringResource(R.string.module_io_more_style_icon),
-                        stringResource(R.string.module_io_more_style_icon_text),
-                        stringResource(R.string.module_io_more_style_text),
+                        stringResource(R.string.module_io_more_style_builtin1),
+                        stringResource(R.string.module_io_more_style_builtin2),
+                        stringResource(R.string.module_io_more_style_builtin3),
                         stringResource(R.string.module_io_more_style_custom),
                     ),
                 selectedIndex = style.ordinal,
@@ -93,6 +89,19 @@ internal fun MoreButtonCard(
             onImageChange = onImageChange,
             onTuningChange = onTuningChange,
         )
+    } else {
+        // @author bomo 内置三档也给一块预览：不点开扇形就能看出选的是哪一档的样子。
+        CouiCardGroup(title = stringResource(R.string.module_io_more_custom_preview)) {
+            item {
+                MoreSlotPreview(
+                    style = style,
+                    customImage = null,
+                    scalePercent = settings.moreCustomScalePercent,
+                    cornerPercent = settings.moreCustomCornerPercent,
+                    alphaPercent = settings.moreCustomAlphaPercent,
+                )
+            }
+        }
     }
 }
 
@@ -119,6 +128,7 @@ private fun MoreButtonCustomCard(
     CouiCardGroup(title = stringResource(R.string.module_io_more_custom_preview)) {
         item {
             MoreSlotPreview(
+                style = MoreButtonStyle.Custom,
                 customImage = customImage,
                 scalePercent = settings.moreCustomScalePercent,
                 cornerPercent = settings.moreCustomCornerPercent,
@@ -213,27 +223,22 @@ private fun MoreButtonCustomCard(
 }
 
 /**
- * @author bomo 扇形槽位预览：按呼出时的真实比例画 3 个示例图标 + 这一格，
+ * @author bomo 扇形槽位预览：按呼出时的真实比例画 3 个示例条目 + 这一格，
  * 尺寸随「面板缩放」走，所以预览里的相对大小就是真机上的相对大小。
+ *
+ * 底色**自动与主题反色**（深色主题给浅底、浅色主题给深底），否则深色下白盘／深盘
+ * 全都糊在一起——用户反馈「啥都看不清，黑的」就是这个问题。
  */
 @Composable
 private fun MoreSlotPreview(
+    style: MoreButtonStyle,
     customImage: ImageBitmap?,
     scalePercent: Int,
     cornerPercent: Int,
     alphaPercent: Int,
 ) {
-    val labelColor = COUITheme.colorScheme.labelPrimary
-    val secondaryColor = COUITheme.colorScheme.labelSecondary
     val plateColor = COUITheme.colorScheme.backgroundWithCard
-    val surfaceColor = COUITheme.colorScheme.background
-    val label = stringResource(R.string.more_slot_label)
-    val textMeasurer = rememberTextMeasurer()
-    val labelLayout =
-        remember(textMeasurer, label, labelColor) {
-            textMeasurer.measure(text = label, style = TextStyle(fontSize = 12.sp, color = labelColor))
-        }
-    val iconPainter = rememberVectorPainter(Icons.Rounded.Apps)
+    val backdropColor = COUITheme.colorScheme.background.inverted()
     val squircle = isSquircleEnabled()
     Box(
         modifier =
@@ -242,16 +247,13 @@ private fun MoreSlotPreview(
                 .height(200.dp),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(color = surfaceColor, alpha = 0.55f)
+            drawRect(color = backdropColor, alpha = 0.55f)
             val diameter = size.height * 0.24f
             val radius = size.height * 0.72f
             val origin = Offset(size.width - diameter * 0.6f, size.height - diameter * 0.2f)
             val visual =
                 MoreSlotVisuals(
-                    style = MoreButtonStyle.Custom,
-                    labelLayout = labelLayout,
-                    iconPainter = iconPainter,
-                    labelColor = labelColor,
+                    style = style,
                     plateColor = plateColor,
                     custom = customImage,
                     customScalePercent = scalePercent,
@@ -291,6 +293,9 @@ private fun MoreSlotPreview(
         }
     }
 }
+
+/** @author bomo 逐通道反相（保留 alpha）：预览底色用它跟主题反着来。 */
+private fun Color.inverted(): Color = Color(1f - red, 1f - green, 1f - blue, alpha)
 
 /**
  * @author bomo 导入素材：解码 → 居中裁方 → 缩到 192px → PNG → Base64。

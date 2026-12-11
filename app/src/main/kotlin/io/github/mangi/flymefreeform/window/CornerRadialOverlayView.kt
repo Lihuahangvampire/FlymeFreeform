@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,15 +48,11 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.AbstractComposeView
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -677,25 +671,12 @@ internal class CornerRadialOverlayView(
     ) {
         // @author bomo 选中圈颜色：设置「选中圈颜色」（跟随系统 = 动态取系统强调蓝，失败回退默认蓝）。
         val selectionRingColor = remember(selectionRingColorArgb) { resolveSelectionRingColor() }
-        // @author bomo 「更多」槽的四档视觉：文字只量一次（12sp 基准），绘制时按槽径等比放大，
-        // 避免每帧 measure；颜色全部取 COUITheme，不再写死白/深灰。
-        val moreLabel = remember(context) { moreSlotLabel(context) }
-        val textMeasurer = rememberTextMeasurer()
-        val moreLabelColor = COUITheme.colorScheme.labelPrimary
+        // @author bomo 「全部」槽的视觉：三档内置的配色贴着参考图（属于素材，不跟主题走），
+        // 只有底板沿用主题的卡片色；每帧只做一次几何计算，不再 measure 文字。
         val morePlateColor = COUITheme.colorScheme.backgroundWithCard
-        val moreLabelLayout =
-            remember(textMeasurer, moreLabel, moreLabelColor) {
-                textMeasurer.measure(
-                    text = moreLabel,
-                    style = TextStyle(fontSize = 12.sp, color = moreLabelColor),
-                )
-            }
         val moreSlot =
             MoreSlotVisuals(
                 style = moreButtonStyle,
-                labelLayout = moreLabelLayout,
-                iconPainter = rememberVectorPainter(Icons.Rounded.Apps),
-                labelColor = moreLabelColor,
                 plateColor = morePlateColor,
                 custom = moreCustomState.value,
                 customScalePercent = moreCustomScalePercent,
