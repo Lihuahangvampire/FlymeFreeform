@@ -77,6 +77,9 @@ internal object SharedStateProtocol {
     /** 侧边栏包名；用于校验目录广播的来源。 */
     const val SIDEBAR_PACKAGE = "com.coloros.smartsidebar"
 
+    /** @author bomo 深链：system_server 侧长按「全部」槽后，App 直接进「扇形应用」编辑页。 */
+    const val EXTRA_OPEN_RADIAL_EDITOR = "open_radial_editor"
+
     /** 模块自身包名：广播必须显式指定，避免 Hook 进程（system_server）的 context 包名不是模块包。 */
     const val MODULE_PACKAGE = "io.github.mangi.flymefreeform"
 

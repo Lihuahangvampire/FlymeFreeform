@@ -97,6 +97,12 @@ internal class CornerRadialOverlayView(
 
         fun onMorePanelRequested()
 
+        /**
+         * @author bomo 长按「全部」槽：收起浮层并拉起模块 App 的「扇形应用」编辑页
+         * （内外圈增减 / 排序都在 App 侧做，配置写权限只在 App 进程）。
+         */
+        fun onRadialAppsEditorRequested()
+
         /** @author bomo 自绘「更多」面板拖拽调整几何（宽/高百分比 + 偏移 dp）松手时回调，用于落盘同步设置页。 */
         fun onMorePanelGeometryChanged(
             widthPercent: Int,
@@ -227,6 +233,20 @@ internal class CornerRadialOverlayView(
 
     /** @author bomo 悬停滚轮模式下，内圈 itemCenters 对应的 radialApps 下标（顺序一致）。 */
     private var innerSpinTargets: List<Int> = emptyList()
+
+    /**
+     * @author bomo 长按「全部」槽直接改内外圈应用：按下点、计时器与「本次抬手算不算编辑请求」。
+     *
+     * 为什么要 release-based：浮层的触点由 `ColorOsFreeformCoordinator` 的指针监听统一喂进来，
+     * 只有 DOWN/MOVE/UP 三态，没有独立的 Cancel 事件，所以「按住多久」只能在 DOWN 起计时、
+     * UP 时结算；中途位移超过 touchSlop 就取消，避免和内圈转动抢手势。
+     */
+    private var morePressTracking = false
+    private var morePressDownX = 0f
+    private var morePressDownY = 0f
+    private var moreLongPressPending = false
+    private var moreLongPressArmed = false
+    private val moreLongPressRunnable = Runnable(::onMoreLongPressElapsed)
 
     /** @author bomo 进入悬停视觉提示的脉动幅度（0~0.12，一次性呼吸脉冲）。 */
     private val hoverHintPulse = mutableFloatStateOf(0f)
@@ -388,6 +408,7 @@ internal class CornerRadialOverlayView(
     ): Int? {
         latestX = x
         latestY = y
+        trackMoreLongPress(x, y)
         if (panelModeState.value || dismissing) return selectedIndex
         // @author bomo 悬停模式下手势语义由内圈转动接管；消失只由「悬停消失超时」控制，
         // 不再沿用固定 5s 的 gesture timeout，否则它与悬停消失超时竞争导致提前关闭。
@@ -410,6 +431,11 @@ internal class CornerRadialOverlayView(
     }
 
     fun finishGesture() {
+        // @author bomo 长按「全部」槽：抬手即进编辑页，不再沿用「短按开更多面板」的语义。
+        if (consumeMoreLongPress()) {
+            listener.onRadialAppsEditorRequested()
+            return
+        }
         if (hoverMode) {
             // @author bomo 第一次松手（呼出→悬停）：只进入稳定悬停态，不判定打开/消失；
             // 稳定悬停后的触摸松手才走 tap 判定（拖动→吸附、点应用→打开、点空白→关闭）。
@@ -431,6 +457,8 @@ internal class CornerRadialOverlayView(
     }
 
     fun cancelGesture() {
+        cancelMoreLongPress()
+        morePressTracking = false
         dismissAnimated()
     }
 
@@ -1402,6 +1430,62 @@ internal class CornerRadialOverlayView(
         commitPanelGeometry()
     }
 
+    /** @author bomo 按下即起计时；一旦判定按在「全部」槽上就开始 450ms 长按计时。 */
+    private fun trackMoreLongPress(x: Float, y: Float) {
+        if (!morePressTracking) {
+            morePressTracking = true
+            morePressDownX = x
+            morePressDownY = y
+            moreLongPressArmed = false
+            moreLongPressPending = isMoreSlotAt(x, y)
+            if (moreLongPressPending) {
+                postDelayed(moreLongPressRunnable, MORE_LONG_PRESS_MS)
+            }
+            return
+        }
+        if (!moreLongPressPending) return
+        val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+        if (hypot(x - morePressDownX, y - morePressDownY) > slop) cancelMoreLongPress()
+    }
+
+    /** 该点是否命中「全部」槽（布局最后一个槽，`itemTarget` 对它返回 null）。 */
+    private fun isMoreSlotAt(x: Float, y: Float): Boolean {
+        val metrics = metricsState.value ?: return false
+        val layout = layoutState.value
+        if (layout.itemCenters.isEmpty()) return false
+        val index =
+            RadialGeometry.selection(
+                layout = layout,
+                x = x,
+                y = y,
+                previous = null,
+                enterRadius = metrics.radial.selectionEnterRadius,
+                keepRadius = metrics.radial.selectionKeepRadius,
+            ) ?: return false
+        return index <= catalog.radialApps.size && itemTarget(index) == null
+    }
+
+    private fun onMoreLongPressElapsed() {
+        if (!moreLongPressPending || dismissing || disposed) return
+        moreLongPressPending = false
+        moreLongPressArmed = true
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    /** 结算一次长按：抬手时返回 true 表示本次是编辑请求（只消费一次）。 */
+    private fun consumeMoreLongPress(): Boolean {
+        val armed = moreLongPressArmed
+        cancelMoreLongPress()
+        morePressTracking = false
+        return armed
+    }
+
+    private fun cancelMoreLongPress() {
+        removeCallbacks(moreLongPressRunnable)
+        moreLongPressPending = false
+        moreLongPressArmed = false
+    }
+
     private fun updateGestureFromLatestPoint() {
         val metrics = metricsState.value ?: return
         val layout = layoutState.value
@@ -1493,6 +1577,8 @@ internal class CornerRadialOverlayView(
     private fun dismissAnimated(pendingCommit: RadialAppEntry?) {
         if (dismissing || disposed) return
         dismissing = true
+        cancelMoreLongPress()
+        morePressTracking = false
         removeCallbacks(timeout)
         removeCallbacks(hoverTimeout)
         removeCallbacks(hoverDismissTimeout)
@@ -1668,6 +1754,9 @@ internal class CornerRadialOverlayView(
         const val PANEL_CONTENT_TRANSLATION_FRACTION = 0.12f
         const val TICK_INTERVAL_MS = 80L
         const val GESTURE_TIMEOUT_MS = 5_000L
+
+        /** @author bomo 长按「全部」槽进入应用编辑的阈值（毫秒）。 */
+        const val MORE_LONG_PRESS_MS = 450L
         const val PANEL_TIMEOUT_MS = 15_000L
         const val DISMISS_FALLBACK_GRACE_MS = 260L
 

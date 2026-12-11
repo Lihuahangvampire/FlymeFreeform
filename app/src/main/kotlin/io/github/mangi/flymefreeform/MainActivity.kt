@@ -1,5 +1,6 @@
 package io.github.mangi.flymefreeform
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,13 +10,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.ui.FlymeFreeformNavHost
+import io.github.mangi.flymefreeform.ui.PendingNavigation
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.theme.ThemeController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleRadialEditorDeepLink(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -151,5 +155,21 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRadialEditorDeepLink(intent)
+    }
+
+    /**
+     * @author bomo 长按浮层「全部」槽拉起的深链：请求导航到「扇形应用」编辑页。
+     * 冷启与已在跑（`onNewIntent`）两条路径都走这里；消费后清掉 extra，避免返回后重进又跳一次。
+     */
+    private fun handleRadialEditorDeepLink(intent: Intent?) {
+        if (intent?.getBooleanExtra(SharedStateProtocol.EXTRA_OPEN_RADIAL_EDITOR, false) != true) return
+        intent.removeExtra(SharedStateProtocol.EXTRA_OPEN_RADIAL_EDITOR)
+        PendingNavigation.requestRadialEditor()
     }
 }

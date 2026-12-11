@@ -2,11 +2,13 @@ package io.github.mangi.flymefreeform.ui
 
 import android.content.ComponentName
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.MoreButtonStyle
@@ -165,6 +167,13 @@ internal fun FlymeFreeformNavHost(
     // 内部 rememberSaveable 会被登记表回收，导致「从名单页返回就跳回菜单页」。
     var settingsTab by rememberSaveable { mutableIntStateOf(0) }
     val backStack = rememberNavBackStack<AppRoute>(AppRoute.Settings)
+    // @author bomo 深链：system_server 长按「全部」槽 → 直接进「扇形应用」编辑页。
+    // 冷启 / 已在跑（onNewIntent）都落到 PendingNavigation 的计数上，这里收到就补一次入栈。
+    val radialEditorRequests by PendingNavigation.radialEditorRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(radialEditorRequests) {
+        if (radialEditorRequests <= 0) return@LaunchedEffect
+        if (backStack.lastOrNull() != AppRoute.PinnedApps) backStack.add(AppRoute.PinnedApps)
+    }
     val navigateToPinnedApps: () -> Unit = { backStack.add(AppRoute.PinnedApps) }
     val navigateToAutoDockApps: () -> Unit = { backStack.add(AppRoute.AutoDockApps) }
     val navigateToHeadsUpApps: () -> Unit = { backStack.add(AppRoute.HeadsUpApps) }

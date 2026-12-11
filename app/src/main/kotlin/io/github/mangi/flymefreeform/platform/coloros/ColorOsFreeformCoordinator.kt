@@ -886,6 +886,22 @@ internal class ColorOsFreeformCoordinator(
     }
 
     /**
+     * @author bomo 长按「全部」槽：收起浮层，直接拉起模块 App 的「扇形应用」编辑页。
+     * 走显式组件 + `NEW_TASK`（system_server 起前台页不受后台启动管控拦）；
+     * 已有实例时 `onNewIntent` 会再补一次导航，编辑页由 App 侧初始栈兜住。
+     */
+    override fun onRadialAppsEditorRequested() {
+        removeOverlay()
+        val intent =
+            Intent()
+                .setClassName(SharedStateProtocol.MODULE_PACKAGE, "io.github.mangi.flymefreeform.MainActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(SharedStateProtocol.EXTRA_OPEN_RADIAL_EDITOR, true)
+        runCatching { context.startActivity(intent) }
+            .onFailure { logger(Log.WARN, "RADIAL_EDITOR_LAUNCH_FAILED", it) }
+    }
+
+    /**
      * @author bomo 自绘「更多」面板拖拽几何（宽/高百分比 + 偏移 dp）松手回调。
      * 写入 Settings.Global（跨进程实时通道），模块 App 侧监听后同步设置页滑条。
      */
