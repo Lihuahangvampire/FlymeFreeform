@@ -185,10 +185,10 @@ internal fun FanSimulatorGroup(
                 }
         }
 
-    // @author bomo 预览不再套一张整行宽的「大白卡」：标题、画布、提示统一按画布宽度（240dp）对齐，
-    // 三者左边缘在同一条线上，不再出现横跨整行的文字和与画布无关的留白。
+    // @author bomo 预览文字与画布左边缘对齐到下方设置卡的同一条 16dp 内缩线，
+    // 但文字本身不拉整行宽（只有画布宽度那么宽），右侧不会出现一条横贯整页的说明文字。
     val canvasWidth = if (compact) SimCanvasWidthCompact else SimCanvasWidthExpanded
-    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(modifier = Modifier.width(canvasWidth).padding(bottom = 12.dp)) {
             Text(
                 text = stringResource(R.string.module_io_fan_sim_title),
