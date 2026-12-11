@@ -24,6 +24,7 @@ import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.config.PinnedComponentCodec
+import io.github.mangi.flymefreeform.config.SidePinnedApps
 import io.github.mangi.flymefreeform.config.TriggerShape
 import java.util.IdentityHashMap
 import java.util.concurrent.Executors
@@ -507,6 +508,62 @@ internal class FrameworkConnectionRepository(
                     components.distinct().take(ModulePreferences.MAX_PINNED_APPS),
             )
         }
+
+    /**
+     * @author bomo 打开「左右分别设置」时把共享列表原样复制成两份，
+     * 保证开关一开两侧不会突然空掉；关闭则只是切回共享列表，四份数据都留着。
+     */
+    fun setPerSidePinsEnabled(enabled: Boolean) =
+        updateSettings { settings ->
+            if (!enabled) {
+                settings.copy(perSidePinsEnabled = false)
+            } else {
+                settings.copy(
+                    perSidePinsEnabled = true,
+                    leftPinned = settings.leftPinned.seededFrom(settings),
+                    rightPinned = settings.rightPinned.seededFrom(settings),
+                )
+            }
+        }
+
+    /** 把一个角的两份列表从共享列表复制过来（已经保存过的不覆盖）。 */
+    private fun SidePinnedApps.seededFrom(settings: ModuleSettingsSnapshot): SidePinnedApps =
+        SidePinnedApps(
+            outerSaved = true,
+            outer = if (outerSaved) outer else settings.pinnedComponents.take(ModulePreferences.MAX_PINNED_APPS),
+            innerSaved = true,
+            inner = if (innerSaved) inner else settings.innerPinnedComponents.take(ModulePreferences.MAX_INNER_APPS),
+        )
+
+    fun setSidePinnedComponents(
+        left: Boolean,
+        components: List<ComponentName>,
+    ) = updateSettings { settings ->
+        val side = settings.sidePins(left)
+        val updated =
+            SidePinnedApps(
+                outerSaved = true,
+                outer = components.distinct().take(ModulePreferences.MAX_PINNED_APPS),
+                innerSaved = side.innerSaved,
+                inner = side.inner,
+            )
+        if (left) settings.copy(leftPinned = updated) else settings.copy(rightPinned = updated)
+    }
+
+    fun setSideInnerPinnedComponents(
+        left: Boolean,
+        components: List<ComponentName>,
+    ) = updateSettings { settings ->
+        val side = settings.sidePins(left)
+        val updated =
+            SidePinnedApps(
+                outerSaved = side.outerSaved,
+                outer = side.outer,
+                innerSaved = true,
+                inner = components.distinct().take(ModulePreferences.MAX_INNER_APPS),
+            )
+        if (left) settings.copy(leftPinned = updated) else settings.copy(rightPinned = updated)
+    }
 
     fun requestMissingScopes() {
         worker.execute {

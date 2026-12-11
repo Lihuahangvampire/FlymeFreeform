@@ -1,14 +1,6 @@
 package io.github.mangi.flymefreeform.ui
 
 import android.content.ComponentName
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,43 +8,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiPage
+import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.ui.coui.isWideWindow
 import io.github.mangi.flymefreeform.ui.coui.panelBlur
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Icon
-import io.github.suqi8.coui.kmp.basic.Text
+import io.github.suqi8.coui.kmp.basic.TabRowWithContour
 import io.github.suqi8.coui.kmp.basic.TextField
 import io.github.suqi8.coui.kmp.blur.MaterialBlurDefaults
 import io.github.suqi8.coui.kmp.layout.BottomSheetDefaults
@@ -77,6 +58,10 @@ internal fun PinnedAppsScreen(
     onBack: () -> Unit,
     onPinnedComponentsChange: (List<ComponentName>) -> Unit,
     onInnerPinnedComponentsChange: (List<ComponentName>) -> Unit,
+    onPerSidePinsEnabledChange: (Boolean) -> Unit,
+    onSidePinnedComponentsChange: (left: Boolean, List<ComponentName>) -> Unit,
+    onSideInnerPinnedComponentsChange: (left: Boolean, List<ComponentName>) -> Unit,
+    initialLeftSide: Boolean = true,
 ) {
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerQuery by remember { mutableStateOf("") }
@@ -95,16 +80,38 @@ internal fun PinnedAppsScreen(
     var draggingInnerComponent by remember { mutableStateOf<ComponentName?>(null) }
     var dragOffsetInnerY by remember { mutableFloatStateOf(0f) }
     var innerRowHeightPx by remember { mutableFloatStateOf(0f) }
-    val pinned = state.settings.pinnedComponents
+    val perSide = state.settings.perSidePinsEnabled
+    // @author bomo 分侧开启时页面只编辑「当前这一角」，分段切换在顶部卡片上。
+    var activeLeft by remember { mutableStateOf(initialLeftSide) }
+    val activeSideLabel =
+        if (activeLeft) stringResource(R.string.radial_side_left) else stringResource(R.string.radial_side_right)
+    val pinned = state.settings.outerPinsFor(activeLeft)
     LaunchedEffect(pinned) {
         if (localOrder != null && pinned == localOrder) localOrder = null
     }
     val displayed = localOrder ?: pinned
-    val pinnedInner = state.settings.innerPinnedComponents
+    val pinnedInner = state.settings.innerPinsFor(activeLeft)
     LaunchedEffect(pinnedInner) {
         if (localInnerOrder != null && pinnedInner == localInnerOrder) localInnerOrder = null
     }
     val displayedInner = localInnerOrder ?: pinnedInner
+    // 切角 / 开关分侧时丢弃本地顺序，避免把上一套的拖拽结果写到另一套里。
+    LaunchedEffect(activeLeft, perSide) {
+        localOrder = null
+        localInnerOrder = null
+    }
+    val updateOuter: (List<ComponentName>) -> Unit =
+        if (perSide) {
+            { list -> onSidePinnedComponentsChange(activeLeft, list) }
+        } else {
+            onPinnedComponentsChange
+        }
+    val updateInner: (List<ComponentName>) -> Unit =
+        if (perSide) {
+            { list -> onSideInnerPinnedComponentsChange(activeLeft, list) }
+        } else {
+            onInnerPinnedComponentsChange
+        }
     val appByComponent = remember(apps) { apps.associateBy(InstalledLauncherApp::component) }
 
     // 勾选状态跟随目标圈：外圈看 displayed，内圈看 displayedInner
@@ -225,12 +232,12 @@ internal fun PinnedAppsScreen(
                                                             it == app.component
                                                         }
                                                     localInnerOrder = updated
-                                                    onInnerPinnedComponentsChange(updated)
+                                                    updateInner(updated)
                                                 } else {
                                                     val updated =
                                                         displayed.filterNot { it == app.component }
                                                     localOrder = updated
-                                                    onPinnedComponentsChange(updated)
+                                                    updateOuter(updated)
                                                 }
                                             } else {
                                                 // 未勾选：检测是否已在另一圈（跨圈重复）
@@ -246,7 +253,7 @@ internal fun PinnedAppsScreen(
                                                                     ModulePreferences.MAX_INNER_APPS,
                                                                 )
                                                         localInnerOrder = updated
-                                                        onInnerPinnedComponentsChange(updated)
+                                                        updateInner(updated)
                                                     } else {
                                                         val updated =
                                                             (displayed + app.component)
@@ -255,7 +262,7 @@ internal fun PinnedAppsScreen(
                                                                         .OUTER_PINNED_APPS,
                                                                 )
                                                         localOrder = updated
-                                                        onPinnedComponentsChange(updated)
+                                                        updateOuter(updated)
                                                     }
                                                 }
                                             }
@@ -319,21 +326,21 @@ internal fun PinnedAppsScreen(
                                 if (addingToInner) {
                                     val outerUpdated = displayed.filterNot { it == app.component }
                                     localOrder = outerUpdated
-                                    onPinnedComponentsChange(outerUpdated)
+                                    updateOuter(outerUpdated)
                                     val innerUpdated =
                                         (displayedInner + app.component)
                                             .take(ModulePreferences.MAX_INNER_APPS)
                                     localInnerOrder = innerUpdated
-                                    onInnerPinnedComponentsChange(innerUpdated)
+                                    updateInner(innerUpdated)
                                 } else {
                                     val innerUpdated = displayedInner.filterNot { it == app.component }
                                     localInnerOrder = innerUpdated
-                                    onInnerPinnedComponentsChange(innerUpdated)
+                                    updateInner(innerUpdated)
                                     val outerUpdated =
                                         (displayed + app.component)
                                             .take(ModulePreferences.OUTER_PINNED_APPS)
                                     localOrder = outerUpdated
-                                    onPinnedComponentsChange(outerUpdated)
+                                    updateOuter(outerUpdated)
                                 }
                                 conflictApp = null
                             },
@@ -342,8 +349,58 @@ internal fun PinnedAppsScreen(
             }
         },
     ) {
+        item(key = "side_mode") {
+            CouiCardGroup {
+                item {
+                    CouiSwitch(
+                        icon = Icons.Rounded.ScreenRotation,
+                        title = stringResource(R.string.radial_side_switch_title),
+                        summary = stringResource(R.string.radial_side_switch_summary),
+                        checked = perSide,
+                        onCheckedChange = onPerSidePinsEnabledChange,
+                        enabled = state.canChangeSettings,
+                    )
+                }
+            }
+        }
+        if (perSide) {
+            // @author bomo 分段控件自带「左角 / 右角」文案，卡片不再重复标题。
+            item(key = "side_tabs") {
+                CouiCardGroup {
+                    item {
+                        TabRowWithContour(
+                            listOf(
+                                stringResource(R.string.radial_side_left),
+                                stringResource(R.string.radial_side_right),
+                            ),
+                            if (activeLeft) 0 else 1,
+                            { index -> activeLeft = index == 0 },
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            item(key = "side_shared_hint") {
+                CouiCardGroup {
+                    item {
+                        BasicComponent(
+                            title = stringResource(R.string.radial_side_shared_hint),
+                            enabled = false,
+                        )
+                    }
+                }
+            }
+        }
         item(key = "outer") {
-            CouiCardGroup(title = stringResource(R.string.outer_apps_section_title)) {
+            CouiCardGroup(
+                title =
+                    if (perSide) {
+                        stringResource(R.string.radial_outer_side_title, activeSideLabel)
+                    } else {
+                        stringResource(R.string.outer_apps_section_title)
+                    },
+            ) {
                 displayed.forEachIndexed { index, component ->
                     item(key = component.flattenToString()) {
                         AddedAppRow(
@@ -361,7 +418,7 @@ internal fun PinnedAppsScreen(
                             onRemove = {
                                 val updated = displayed.filterNot { it == component }
                                 localOrder = updated
-                                onPinnedComponentsChange(updated)
+                                updateOuter(updated)
                             },
                             onDragStart = {
                                 localOrder = displayed
@@ -400,7 +457,7 @@ internal fun PinnedAppsScreen(
                                     if (order == pinned) {
                                         localOrder = null
                                     } else {
-                                        onPinnedComponentsChange(order)
+                                        updateOuter(order)
                                     }
                                 }
                             },
@@ -429,7 +486,14 @@ internal fun PinnedAppsScreen(
             }
         }
         item(key = "inner") {
-            CouiCardGroup(title = stringResource(R.string.inner_apps_section_title)) {
+            CouiCardGroup(
+                title =
+                    if (perSide) {
+                        stringResource(R.string.radial_inner_side_title, activeSideLabel)
+                    } else {
+                        stringResource(R.string.inner_apps_section_title)
+                    },
+            ) {
                 displayedInner.forEachIndexed { index, component ->
                     item(key = component.flattenToString()) {
                         AddedAppRow(
@@ -447,7 +511,7 @@ internal fun PinnedAppsScreen(
                             onRemove = {
                                 val updated = displayedInner.filterNot { it == component }
                                 localInnerOrder = updated
-                                onInnerPinnedComponentsChange(updated)
+                                updateInner(updated)
                             },
                             onDragStart = {
                                 localInnerOrder = displayedInner
@@ -487,7 +551,7 @@ internal fun PinnedAppsScreen(
                                     if (order == pinnedInner) {
                                         localInnerOrder = null
                                     } else {
-                                        onInnerPinnedComponentsChange(order)
+                                        updateInner(order)
                                     }
                                 }
                             },
@@ -516,146 +580,4 @@ internal fun PinnedAppsScreen(
             }
         }
     }
-}
-
-/** @author bomo 「选择应用」行：方形 + 号按钮 + 标题，两圈共用。 */
-@Composable
-private fun AddAppRow(
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    BasicComponent(
-        title = stringResource(R.string.select_apps_action),
-        onClick = onClick,
-        enabled = enabled,
-        startAction = {
-            Box(
-                modifier =
-                    Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(COUITheme.colorScheme.cardPressed),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                    tint = COUITheme.colorScheme.labelSecondary,
-                )
-            }
-        },
-    )
-}
-
-@Composable
-private fun AddedAppRow(
-    component: ComponentName,
-    app: InstalledLauncherApp?,
-    index: Int,
-    enabled: Boolean,
-    draggable: Boolean,
-    dragging: Boolean,
-    dragOffsetY: Float,
-    rowHeightPx: Float,
-    onRowHeight: (Float) -> Unit,
-    onRemove: () -> Unit,
-    onDragStart: () -> Unit,
-    onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
-) {
-    // 被拖行换位时，其余行先从旧视觉位置吸附再弹簧归位，形成实时让位动画
-    val offsetAnim = remember { Animatable(0f) }
-    var restIndex by remember { mutableIntStateOf(index) }
-    LaunchedEffect(index, dragging) {
-        if (dragging || index == restIndex) {
-            restIndex = index
-        } else {
-            offsetAnim.snapTo(offsetAnim.value + (restIndex - index) * rowHeightPx)
-            restIndex = index
-            offsetAnim.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
-        }
-    }
-    val currentOnDragStart by rememberUpdatedState(onDragStart)
-    val currentOnDrag by rememberUpdatedState(onDrag)
-    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
-    val dragModifier =
-        if (draggable) {
-            Modifier.pointerInput(Unit) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { currentOnDragStart() },
-                    onDragCancel = { currentOnDragEnd() },
-                    onDragEnd = { currentOnDragEnd() },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        currentOnDrag(amount.y)
-                    },
-                )
-            }
-        } else {
-            Modifier
-        }
-    BasicComponent(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .onSizeChanged { size -> onRowHeight(size.height.toFloat()) }
-                .graphicsLayer { translationY = if (dragging) dragOffsetY else offsetAnim.value }
-                .zIndex(if (dragging) 1f else 0f)
-                .then(dragModifier),
-        title = app?.label ?: component.packageName,
-        summary = if (app == null) stringResource(R.string.pinned_app_missing) else null,
-        startAction = {
-            if (app != null) {
-                AppIcon(app)
-            } else {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(COUITheme.colorScheme.cardPressed),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "?",
-                        style = COUITheme.textStyles.bodyM,
-                        color = COUITheme.colorScheme.labelSecondary,
-                    )
-                }
-            }
-        },
-        endActions = {
-            Box(
-                modifier =
-                    Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(COUITheme.colorScheme.error)
-                        .clickable(enabled = enabled, onClick = onRemove),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Remove,
-                    contentDescription =
-                        stringResource(
-                            R.string.remove_named_app_action,
-                            app?.label ?: component.packageName,
-                        ),
-                    modifier = Modifier.size(16.dp),
-                    tint = COUITheme.colorScheme.onError,
-                )
-            }
-        },
-        enabled = enabled,
-    )
-}
-
-@Composable
-private fun AppIcon(app: InstalledLauncherApp) {
-    Image(
-        bitmap = app.icon.asImageBitmap(),
-        contentDescription = null,
-        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-    )
 }

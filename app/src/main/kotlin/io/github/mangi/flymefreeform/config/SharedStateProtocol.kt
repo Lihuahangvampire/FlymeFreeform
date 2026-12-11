@@ -80,6 +80,9 @@ internal object SharedStateProtocol {
     /** @author bomo 深链：system_server 侧长按「全部」槽后，App 直接进「扇形应用」编辑页。 */
     const val EXTRA_OPEN_RADIAL_EDITOR = "open_radial_editor"
 
+    /** @author bomo 深链附带侧别（true = 左下角），编辑页据此直接停在对应那一套上。 */
+    const val EXTRA_RADIAL_EDITOR_SIDE = "radial_editor_left"
+
     /** 模块自身包名：广播必须显式指定，避免 Hook 进程（system_server）的 context 包名不是模块包。 */
     const val MODULE_PACKAGE = "io.github.mangi.flymefreeform"
 

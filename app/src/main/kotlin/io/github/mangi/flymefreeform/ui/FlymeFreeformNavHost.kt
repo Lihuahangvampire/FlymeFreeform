@@ -157,6 +157,10 @@ internal fun FlymeFreeformNavHost(
     onRequestScopes: () -> Unit,
     onPinnedComponentsChange: (List<ComponentName>) -> Unit,
     onInnerPinnedComponentsChange: (List<ComponentName>) -> Unit,
+    /** @author bomo 左右扇形分别配置应用（见 [io.github.mangi.flymefreeform.config.ModulePreferences.KEY_PER_SIDE_PINS]）。 */
+    onPerSidePinsEnabledChange: (Boolean) -> Unit,
+    onSidePinnedComponentsChange: (left: Boolean, List<ComponentName>) -> Unit,
+    onSideInnerPinnedComponentsChange: (left: Boolean, List<ComponentName>) -> Unit,
     /** @author bomo 通用页：应用自身外观（深色模式 / 主题色）与语言。 */
     appearance: AppAppearance,
     onThemeModeChange: (AppThemeMode) -> Unit,
@@ -287,6 +291,10 @@ internal fun FlymeFreeformNavHost(
                 onBack = popBackStack,
                 onPinnedComponentsChange = onPinnedComponentsChange,
                 onInnerPinnedComponentsChange = onInnerPinnedComponentsChange,
+                onPerSidePinsEnabledChange = onPerSidePinsEnabledChange,
+                onSidePinnedComponentsChange = onSidePinnedComponentsChange,
+                onSideInnerPinnedComponentsChange = onSideInnerPinnedComponentsChange,
+                initialLeftSide = PendingNavigation.requestedEditorSide ?: true,
             )
         }
         entry<AppRoute.AutoDockApps> {

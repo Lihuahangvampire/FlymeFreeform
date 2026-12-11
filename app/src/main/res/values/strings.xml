@@ -121,6 +121,13 @@
 
     <string name="radial_apps_screen_title">Fan apps</string>
     <string name="radial_apps_screen_subtitle">Shown in this order in the fan; long press and drag to reorder</string>
+    <string name="radial_side_switch_title">Separate left and right</string>
+    <string name="radial_side_switch_summary">On: the bottom-left and bottom-right fans keep their own apps. Off: both sides share one set</string>
+    <string name="radial_side_left">Left</string>
+    <string name="radial_side_right">Right</string>
+    <string name="radial_side_shared_hint">Both corners use the same apps. Turn on Separate left and right to give each side its own set</string>
+    <string name="radial_outer_side_title">%1$s corner · outer ring (up to 6)</string>
+    <string name="radial_inner_side_title">%1$s corner · inner ring</string>
     <string name="added_apps_title">Added</string>
     <string name="added_apps_empty">No apps added</string>
     <string name="added_apps_empty_summary">Add apps in Select apps and they appear in the fan in this order</string>

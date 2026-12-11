@@ -99,7 +99,8 @@ internal class ColorOsFreeformCoordinator(
                 // 后台任务完成时配置可能已再次变化，旧结果不得覆盖新外观。
                 if (snapshot.matches(lastSettings)) {
                     catalogSnapshot = snapshot
-                    overlay?.updateRadialAppearance(snapshot)
+                    // @author bomo 分侧：浮层只认「当前这一次呼出的是哪个角」的那套清单。
+                    overlay?.updateRadialAppearance(snapshot.forSide(overlayLeftSide))
                     // 预览与真机同一份清单：把实际渲染目录下发到 Settings.Global。
                     publishRadialCatalog(context, snapshot, logger)
                 }
@@ -130,6 +131,8 @@ internal class ColorOsFreeformCoordinator(
 
     @Volatile
     private var catalogSnapshot = AppCatalogSnapshot()
+    /** @author bomo 本次呼出的浮层属于哪个角（分侧清单取用 + 长按编辑入口定位）。 */
+    private var overlayLeftSide = true
     private var pointerListener: Any? = null
 
     /** ColorOS 17 起的主链路：本进程 gesture monitor（可按需 pilfer 抢流）。 */
@@ -570,6 +573,7 @@ internal class ColorOsFreeformCoordinator(
     ) {
         removeOverlay()
         morePanelActive = false
+        overlayLeftSide = side == io.github.mangi.flymefreeform.gesture.CornerSide.Left
         // @author bomo 面板窗口可聚焦：搜索框需要连接系统输入法（IME）。
         val params = createOverlayParams(focusable = true)
         var view: CornerRadialOverlayView? = null
@@ -580,7 +584,8 @@ internal class ColorOsFreeformCoordinator(
             val panelGeo = SharedSettings.readMorePanelGeometry(context)
             view.begin(
                 side = side,
-                catalog = catalogSnapshot,
+                // @author bomo 分侧：只把本次这个角的清单交给浮层，浮层内部逻辑完全不用改。
+                catalog = catalogSnapshot.forSide(overlayLeftSide),
                 x = x,
                 y = y,
                 radiusScale = lastSettings.radialRadiusPercent / 100f,
@@ -897,6 +902,8 @@ internal class ColorOsFreeformCoordinator(
                 .setClassName(SharedStateProtocol.MODULE_PACKAGE, "io.github.mangi.flymefreeform.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(SharedStateProtocol.EXTRA_OPEN_RADIAL_EDITOR, true)
+                // @author bomo 从哪个角长按进来的，编辑页就直接停在哪一套上。
+                .putExtra(SharedStateProtocol.EXTRA_RADIAL_EDITOR_SIDE, overlayLeftSide)
         runCatching { context.startActivity(intent) }
             .onFailure { logger(Log.WARN, "RADIAL_EDITOR_LAUNCH_FAILED", it) }
     }

@@ -15,7 +15,14 @@ internal object PendingNavigation {
     /** 请求计数；每次长按 +1，NavHost 以最新值补导航。 */
     val radialEditorRequests = MutableStateFlow(0)
 
-    fun requestRadialEditor() {
+    /**
+     * @author bomo 本次长按来自哪个角（true = 左下角）。null 表示没带侧别（老版本浮层），
+     * 编辑页按默认左侧展示。
+     */
+    var requestedEditorSide: Boolean? = null
+
+    fun requestRadialEditor(left: Boolean? = null) {
+        requestedEditorSide = left
         radialEditorRequests.value += 1
     }
 }

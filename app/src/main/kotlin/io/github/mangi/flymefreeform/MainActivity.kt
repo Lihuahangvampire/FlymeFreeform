@@ -148,6 +148,9 @@ class MainActivity : ComponentActivity() {
                     onRequestScopes = repository::requestMissingScopes,
                     onPinnedComponentsChange = repository::setPinnedComponents,
                     onInnerPinnedComponentsChange = repository::setInnerPinnedComponents,
+                    onPerSidePinsEnabledChange = repository::setPerSidePinsEnabled,
+                    onSidePinnedComponentsChange = repository::setSidePinnedComponents,
+                    onSideInnerPinnedComponentsChange = repository::setSideInnerPinnedComponents,
                     appearance = appearance,
                     onThemeModeChange = appearanceRepository::setThemeMode,
                     onAccentChange = appearanceRepository::setAccent,
@@ -169,7 +172,10 @@ class MainActivity : ComponentActivity() {
      */
     private fun handleRadialEditorDeepLink(intent: Intent?) {
         if (intent?.getBooleanExtra(SharedStateProtocol.EXTRA_OPEN_RADIAL_EDITOR, false) != true) return
+        val left = intent.getBooleanExtra(SharedStateProtocol.EXTRA_RADIAL_EDITOR_SIDE, true)
         intent.removeExtra(SharedStateProtocol.EXTRA_OPEN_RADIAL_EDITOR)
-        PendingNavigation.requestRadialEditor()
+        intent.removeExtra(SharedStateProtocol.EXTRA_RADIAL_EDITOR_SIDE)
+        android.util.Log.w("FlymeFreeform", "RADIAL_EDITOR_DEEP_LINK left=$left")
+        PendingNavigation.requestRadialEditor(left)
     }
 }

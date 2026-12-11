@@ -126,21 +126,26 @@ internal fun FanSimulatorGroup(
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val scope = rememberCoroutineScope()
     val screen = remember(context) { SimScreen.of(context) }
-    val catalog =
+    val catalogSides =
         remember(
             settings.pinsSaved,
             settings.pinnedComponents,
+            settings.innerPinsSaved,
             settings.innerPinnedComponents,
             settings.fillOuterWithRecent,
+            settings.perSidePinsEnabled,
+            settings.leftPinned,
+            settings.rightPinned,
         ) {
-            SimCatalogLoader.load(context, settings)
+            SimCatalogLoader.loadSides(context, settings)
         }
     val state =
-        remember(settings, screen, catalog, touchSlop) {
+        remember(settings, screen, catalogSides, touchSlop) {
             RadialMenuSimulatorState(
                 settings = settings,
                 screen = screen,
-                catalog = catalog,
+                catalogLeft = catalogSides.first,
+                catalogRight = catalogSides.second,
                 touchSlop = touchSlop,
                 scope = scope,
             )
@@ -341,14 +346,14 @@ internal fun FanSimulatorGroup(
                                         selectionRingWidthScale = state.selectionRingWidthScale,
                                         selectionRingColor = ringColor,
                                         moreSlot = moreSlot,
-                                        outerCount = catalog.outer.size,
+                                        outerCount = state.catalog.outer.size,
                                         targetAt = state::targetAt,
                                         spinEnabled = state.spinEnabled,
                                         hoverPulse = state.hoverPulse,
                                         depthScaleAt = state::depthScaleAt,
                                         imageAt = { index ->
-                                            catalog.outer.getOrNull(index)?.icon
-                                                ?: catalog.inner.getOrNull(index - catalog.outer.size)?.icon
+                                            state.catalog.outer.getOrNull(index)?.icon
+                                                ?: state.catalog.inner.getOrNull(index - state.catalog.outer.size)?.icon
                                         },
                                     )
                                 }
@@ -385,7 +390,7 @@ internal fun FanSimulatorGroup(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (!catalog.recentsAvailable && !catalog.fromDevice) {
+                if (!state.catalog.recentsAvailable && !state.catalog.fromDevice) {
                     Text(
                         text = stringResource(R.string.module_io_fan_sim_hint_recents_missing),
                         style = COUITheme.textStyles.bodyS,

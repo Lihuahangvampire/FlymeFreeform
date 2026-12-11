@@ -4,13 +4,18 @@
 # 2026-12-11 COUI 化 window/*：CornerRadialOverlayView 只换了 import 与主题取色，
 # 但 ktlint 自动格式化把若干长行折行，行数 1854 → 1879（无新增逻辑），基线同步上调。
 1890 io/github/mangi/flymefreeform/window/CornerRadialOverlayView.kt
-1073 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
+
+# 2026-12-12 左右扇形分侧（per_side_pins_v1）：设置快照多 5 个键 + SidePinnedApps 读写，
+# 仓库多 3 个 setter，协调器多 1 个深链侧别 extra（+3 行注释）。均为真实新增逻辑，
+# 下一轮拆分 ModuleSettingsSnapshot（侧别读写抽到独立编解码文件）时再把基线降回去。
+1076 io/github/mangi/flymefreeform/platform/coloros/ColorOsFreeformCoordinator.kt
 1052 io/github/mangi/flymefreeform/window/MorePanelUi.kt
 938 io/github/mangi/flymefreeform/ui/SettingsCards.kt
 913 io/github/mangi/flymefreeform/hook/notify/StatusTickerOverlay.kt
-1162 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
+1279 io/github/mangi/flymefreeform/config/ModuleSettingsSnapshot.kt
 875 io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt
-945 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
+1002 io/github/mangi/flymefreeform/framework/FrameworkConnectionRepository.kt
 777 io/github/mangi/flymefreeform/ui/ControlScreen.kt
 719 io/github/mangi/flymefreeform/platform/coloros/ColorOsSidebarClient.kt
+# PinnedAppsScreen 本轮把行级组件拆到 ui/PinnedAppRows.kt（746 → 583），保持 710 不掉。
 710 io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt

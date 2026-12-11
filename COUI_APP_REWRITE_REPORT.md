@@ -1255,3 +1255,101 @@ framework 侧改动同样要重启 zygote 才装载；装完必须先呼出一�
 ```bash
 git revert <this-commit>
 ```
+
+---
+
+## 25.12 扇形应用：内外圈左右分侧 + 编辑页整理
+
+### 需求
+
+`扇形应用` 页原先把「外圈固定」「内圈固定」各当一份全局清单，左下角与右下角共用。
+本轮按方案 A 改成**内外圈都分侧**：每个角各自持有外圈 6 个 + 内圈一整套，
+并顺带把编辑页的入口结构整理清楚（开关 → 分段 → 外圈 → 内圈）。
+
+### 数据模型（三态语义）
+
+新增键（`ModulePreferences`）：
+
+| 键 | 默认 | 含义 |
+| --- | --- | --- |
+| `per_side_pins_v1` | `false` | 左右分别设置总开关 |
+| `corner_pins_left_v1` / `corner_pins_right_v1` | 空 | 左侧/右侧外圈 |
+| `corner_inner_pins_left_v1` / `corner_inner_pins_right_v1` | 空 | 左侧/右侧内圈 |
+
+`ModuleSettingsSnapshot` 里落成 `perSidePinsEnabled` + `leftPinned` / `rightPinned`
+（各自是 `SidePinnedApps(outerSaved, outer, innerSaved, inner)`），对外只暴露四个访问器：
+
+- `outerPinsFor(left)` / `innerPinsFor(left)`：**实际生效**的那一套；
+- `outerPinsSavedFor(left)` / `innerPinsSavedFor(left)`：该侧是否真的存过（UI 与预览的兜底判定）。
+
+语义按三层走，保证打开开关的瞬间不会突然变空：
+
+1. 开关关 → 两侧都读共享清单 `pinnedComponents` / `innerPinnedComponents`（与改造前逐字节等价）；
+2. 开关开且该侧存过 → 读该侧；
+3. 开关开但该侧没存过 → 回落共享清单。
+
+打开开关时 `SidePinnedApps.seededFrom(settings)` 会把共享清单复制进两侧并标记 `saved=true`，
+所以「把某一侧清空」是真的空，不会因为回落而复活共享项。
+
+### 下发协议（老 App 不崩）
+
+`RadialCatalogRelay` 写的文本仍以共享清单开头（首行外圈数 + `组件\t名称`），
+分侧时再追加 `@L` / `@R` 两段，段内格式与首段完全一致；
+`SimCatalogLoader.readDeviceSections` 按段标记切成三个 map，缺段就回落到共享。
+图标仍按 `ToolCatalogCodec` 的组件索引整体下发一份并集（同一应用两侧共用一张图）。
+
+### 浮层侧
+
+`ColorOsFreeformCoordinator` 记录本次呼出是哪个角（`overlayLeftSide`），
+`showOverlay` 用 `catalogSnapshot.forSide(overlayLeftSide)` 取该侧 `SideRadial`，
+快照回调里 `updateRadialAppearance(snapshot.forSide(overlayLeftSide))` 同一口径。
+`CornerRadialOverlayView` 内部仍然只认 `catalog.radialApps` / `outerCount`，一行没改。
+
+### 预览侧
+
+`RadialMenuSimulatorState` 持有 `catalogLeft` / `catalogRight`，`catalog` 与 `metrics` 都改成
+按 `side` 取值的 getter（两侧条目数不同会改变半径/弧长，几何也跟着分侧）。
+按住左下角热区预览左侧那一套，按住右下角预览右侧那一套 —— 与真机同一份数据源。
+
+### 编辑页
+
+- 顶部第一张卡：`左右分别设置`（`CouiSwitch`，说明文字走问号气泡）；
+- 开关打开：一张只有 `TabRowWithContour` 的分段卡（左角 / 右角），不重复写标题；
+  外圈 / 内圈卡标题变成「左角 · 外圈应用（最多 6 个）」这种带侧名的形式；
+- 开关关闭：一张提示卡说明「两个角共用同一套应用」；
+- 切角 / 切开关时丢弃本地拖拽顺序（`LaunchedEffect(activeLeft, perSide)`），
+  避免把一套的拖拽结果写进另一套；
+- 长按浮层「全部」槽拉起的深链会带 `EXTRA_RADIAL_EDITOR_SIDE`，编辑页直接停在长按的那个角。
+
+### 顺带修掉的现实问题：warm 深链被吞
+
+真机复现：App 已在前台时再 `am start` 带 `open_radial_editor`，系统回
+`START_DELIVERED_TO_TOP`，但 `onNewIntent` 根本不被调用（`MainActivity` 里的日志一条都没出），
+表现为「长按全部槽没反应」。给 `MainActivity` 加 `android:launchMode="singleTop"` 后
+`onNewIntent` 稳定收到，深链在冷启 / 前台两条路径都落编辑页。
+
+### 行数
+
+`ui/PinnedAppsScreen.kt` 746 → 583：行级组件（`AddAppRow` / `AddedAppRow` / `AppIcon`）
+拆到新文件 `ui/PinnedAppRows.kt`，行为逐行等价。
+`config/ModuleSettingsSnapshot.kt`（1162 → 1279）、`FrameworkConnectionRepository.kt`（945 → 1002）、
+`ColorOsFreeformCoordinator.kt`（1073 → 1076）是真实新增逻辑（5 个键的读写 + 3 个 setter +
+深链侧别 extra），基线同步上调，并在 `tools/kotlin-file-size-baseline.txt` 里写明原因。
+
+### 验证（真机 OnePlus PHK110 / ColorOS 16 / 1240×2772）
+
+- `r1.png`：开关关闭态 —— 提示卡回归，标题不带侧名，`settings get global flymefreeform_radial_catalog_v1`
+  只有 15 行、无 `@L`/`@R`（与改造前等价）。
+- `j7.png` / `j8.png`：开关打开 —— 分段卡出现、右侧标题带「右角」；第一次打开时右侧内容等于共享清单（回落语义）。
+- `k1.png`：去掉重复标题后的分段卡（只有 `TabRowWithContour` 一张白卡）。
+- 右侧外圈移除 SukiSU 后，下发文本变成三段：首段共享 13 项、`@L` 6 外圈含 SukiSU、`@R` 6 外圈由 123云盘 补齐。
+- `l1.png`：左下角呼出 —— 浮层里能看到 SukiSU（左侧那一套）。
+- `l2.png`：右下角呼出 —— 同一位置是 123云盘，没有 SukiSU（右侧那一套）。
+- `n2.png`：预览按住左下角热区 —— 与 `l1` 同一套图标顺序。
+- `q1.png`：预览按住右下角热区 —— 与 `l2` 同一套（123云盘 在列，SukiSU 不在）。
+
+### 回滚
+
+```bash
+git revert <this-commit>
+```

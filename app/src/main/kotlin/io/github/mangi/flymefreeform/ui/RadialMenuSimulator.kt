@@ -135,23 +135,53 @@ internal object SimCatalogLoader {
     private const val ICON_BITMAP_SIDE = 96
     private const val RECENT_LIMIT = 20
 
-    fun load(
+    /** @author bomo 分侧段标记，与 framework 侧 `RadialCatalogRelay` 一致。 */
+    private const val SECTION_LEFT = "@L"
+    private const val SECTION_RIGHT = "@R"
+
+    /**
+     * @author bomo 一次读出左右两套清单：预览按住哪个角就显示哪一套，
+     * 与真机浮层完全同源（真机清单带 `@L`/`@R` 段，老格式只有共享那一套）。
+     */
+    fun loadSides(
         context: Context,
         settings: ModuleSettingsSnapshot,
+    ): Pair<SimCatalog, SimCatalog> {
+        val sections = readDeviceSections(context)
+        if (sections != null) {
+            val left = sections.toCatalog(context, if (settings.perSidePinsEnabled) SECTION_LEFT else "")
+            val right = sections.toCatalog(context, if (settings.perSidePinsEnabled) SECTION_RIGHT else "")
+            if (left != null || right != null) {
+                val shared = sections.toCatalog(context, "")
+                return (left ?: shared ?: SimCatalog.Empty) to
+                    (right ?: shared ?: SimCatalog.Empty)
+            }
+        }
+        return localCatalog(context, settings, left = true) to
+            localCatalog(context, settings, left = false)
+    }
+
+    /** @author bomo 按设置本地重建（读不到真机清单时的兜底），口径与真机一致。 */
+    private fun localCatalog(
+        context: Context,
+        settings: ModuleSettingsSnapshot,
+        left: Boolean,
     ): SimCatalog {
-        realCatalog(context)?.let { real -> return real }
         val packageManager = context.packageManager
         val recent = recentComponents(context)
-        val all = if (settings.pinsSaved) emptyList() else launchableComponents(context, packageManager)
+        val outerSaved = settings.outerPinsSavedFor(left)
+        val innerSaved = settings.innerPinsSavedFor(left)
+        val all = if (outerSaved) emptyList() else launchableComponents(context, packageManager)
         // 预览只吃设置里的参数：外圈 = 固定项，内圈 = 内圈固定项，
         // 不掺「最近使用 / 全量」补齐 —— 补齐是 system_server 用自己那份最近任务做的，
         // App 进程拿不到同一份数据，掺进来只会让预览和设置页、和真机都对不上。
         val selection =
-            if (settings.pinsSaved) {
-                val outer = settings.pinnedComponents.distinct().take(ModulePreferences.OUTER_PINNED_APPS)
-                val inner = settings.innerPinnedComponents.distinct()
+            if (outerSaved) {
+                val outer =
+                    settings.outerPinsFor(left).distinct().take(ModulePreferences.OUTER_PINNED_APPS)
+                val inner = settings.innerPinsFor(left).distinct()
                 (outer + inner).distinct() to outer.size
-            } else {
+            } else if (!innerSaved) {
                 // 未保存固定项时真机按「最近 + 全量」铺满整圈，内圈为空。
                 val items =
                     AppSelectionPolicy.radialItems(
@@ -163,6 +193,9 @@ internal object SimCatalogLoader {
                         limit = ModulePreferences.MAX_PINNED_APPS,
                     )
                 items to items.size
+            } else {
+                val inner = settings.innerPinsFor(left).distinct()
+                inner to 0
             }
         val (items, outerCount) = selection
         val outer = items.take(outerCount).mapNotNull { app(context, packageManager, it) }
@@ -173,29 +206,64 @@ internal object SimCatalogLoader {
     /**
      * 真机清单：system_server 每次目录刷新都会把**浮层实际渲染的那份**
      * （外圈数 + 组件/名称）写进 `Settings.Global`，预览直接照它铺，不再自己按设置重建。
-     * 首行是外圈数，之后每行 `flatten 组件 \t 名称`；读不到才回落到本地按设置算。
+     * 首段是共享清单；分侧开启时后面还有 `@L` / `@R` 两段。
      */
-    private fun realCatalog(context: Context): SimCatalog? {
+    private fun readDeviceSections(context: Context): DeviceSections? {
         val raw = SharedSettings.readRadialCatalog(context)?.takeIf { it.isNotBlank() } ?: return null
-        val lines = raw.lines().filter { it.isNotBlank() }
-        val outerCount = lines.firstOrNull()?.trim()?.toIntOrNull() ?: return null
+        val builder = LinkedHashMap<String, Pair<Int, List<CatalogLine>>>()
+        var section = ""
+        var pendingOuter: Int? = null
+        var entries = ArrayList<CatalogLine>()
+        fun flush() {
+            val outer = pendingOuter ?: return
+            builder[section] = outer to entries.toList()
+        }
+        raw.lines().forEach { line ->
+            val trimmed = line.trim()
+            if (trimmed.isEmpty()) return@forEach
+            if (trimmed == SECTION_LEFT || trimmed == SECTION_RIGHT) {
+                flush()
+                section = trimmed
+                pendingOuter = null
+                entries = ArrayList()
+                return@forEach
+            }
+            val outer = trimmed.toIntOrNull()
+            if (outer != null && pendingOuter == null && entries.isEmpty()) {
+                pendingOuter = outer
+                return@forEach
+            }
+            val parts = line.split('\t')
+            ComponentName.unflattenFromString(parts[0])?.let { component ->
+                entries += CatalogLine(component, parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() })
+            }
+        }
+        flush()
+        return if (builder.isEmpty()) null else DeviceSections(builder)
+    }
+
+    private fun DeviceSections.toCatalog(
+        context: Context,
+        section: String,
+    ): SimCatalog? {
+        val (outerCount, lines) = map[section] ?: return null
+        if (lines.isEmpty()) return null
         val packageManager = context.packageManager
         val deviceIcons = deviceIcons(context)
         val entries =
-            lines.drop(1).mapNotNull { line ->
-                val parts = line.split('\t')
-                val component = ComponentName.unflattenFromString(parts[0]) ?: return@mapNotNull null
+            lines.mapNotNull { line ->
                 app(
                     context = context,
                     packageManager = packageManager,
-                    component = component,
-                    labelOverride = parts.getOrNull(1),
-                    iconOverride = deviceIcons[parts[0]],
+                    component = line.component,
+                    labelOverride = line.label,
+                    iconOverride = deviceIcons[line.component.flattenToString()],
                 )
             }
         Log.i(
             "RadialSim",
-            "catalog=DEVICE outer=$outerCount entries=${entries.size} icons=${deviceIcons.size}",
+            "catalog=DEVICE section=${section.ifEmpty { "shared" }} outer=$outerCount " +
+                "entries=${entries.size} icons=${deviceIcons.size}",
         )
         if (entries.isEmpty()) return null
         val outer = entries.take(outerCount.coerceIn(0, entries.size))
@@ -206,6 +274,17 @@ internal object SimCatalogLoader {
             fromDevice = true,
         )
     }
+
+    /** @author bomo 真机清单里的一行：组件 + 名称（名称可缺省）。 */
+    private class CatalogLine(
+        val component: ComponentName,
+        val label: String?,
+    )
+
+    /** @author bomo 真机清单文本解析结果：段标记 → (外圈数, 行列表)。 */
+    private class DeviceSections(
+        val map: Map<String, Pair<Int, List<CatalogLine>>>,
+    )
 
     /**
      * 真机图标副本（system_server 广播、App 落盘）：72px WEBP，按 `flatten 组件` 索引。
@@ -336,10 +415,15 @@ internal enum class SimPhase {
 internal class RadialMenuSimulatorState(
     val settings: ModuleSettingsSnapshot,
     val screen: SimScreen,
-    val catalog: SimCatalog,
+    private val catalogLeft: SimCatalog,
+    private val catalogRight: SimCatalog,
     touchSlop: Float,
     private val scope: CoroutineScope,
 ) {
+    /** @author bomo 当前这次呼出用的是哪个角的清单（分侧时两套不同，关闭时两套相同）。 */
+    val catalog: SimCatalog
+        get() = if (side == CornerSide.Left) catalogLeft else catalogRight
+
     val leftEnabled: Boolean = settings.leftCornerEnabled
     val rightEnabled: Boolean = settings.rightCornerEnabled
     val zone: TriggerHitZone = CornerTriggerRegion.of(settings, screen.density)
@@ -367,16 +451,22 @@ internal class RadialMenuSimulatorState(
                 CornerRadialOverlayView.SELECTION_RING_WIDTH_SCALE_MAX,
             )
 
-    val metrics: RadialVisualMetrics =
-        RadialIconGeometry.fit(
-            width = screen.width,
-            height = screen.height,
-            density = screen.density,
-            safeInsets = OverlaySafeInsets(),
-            itemCount = catalog.outer.size + 1,
-            innerCount = catalog.inner.size.coerceAtMost(CornerRadialOverlayView.INNER_SPIN_MAX_SLOTS),
-            radiusScale = radiusScale,
-        )
+    /** @author bomo 几何按角缓存：两套清单条目数可能不同，半径与弧长跟着变。 */
+    private val metricsBySide = HashMap<Boolean, RadialVisualMetrics>()
+
+    val metrics: RadialVisualMetrics
+        get() =
+            metricsBySide.getOrPut(side == CornerSide.Left) {
+                RadialIconGeometry.fit(
+                    width = screen.width,
+                    height = screen.height,
+                    density = screen.density,
+                    safeInsets = OverlaySafeInsets(),
+                    itemCount = catalog.outer.size + 1,
+                    innerCount = catalog.inner.size.coerceAtMost(CornerRadialOverlayView.INNER_SPIN_MAX_SLOTS),
+                    radiusScale = radiusScale,
+                )
+            }
 
     var phase by mutableStateOf(SimPhase.Idle)
         private set

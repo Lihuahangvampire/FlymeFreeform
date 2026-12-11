@@ -3,6 +3,19 @@ package io.github.mangi.flymefreeform.config
 import android.content.ComponentName
 import android.content.SharedPreferences
 
+/**
+ * @author bomo 单个角落的扇形固定项（外圈 + 内圈），配合
+ * [ModulePreferences.KEY_PER_SIDE_PINS] 实现「左手一套、右手一套」。
+ *
+ * `*Saved` 的含义与全局那两个一致：没保存过就读共享列表，保存过（哪怕是空列表）就以自己为准。
+ */
+internal data class SidePinnedApps(
+    val outerSaved: Boolean = false,
+    val outer: List<ComponentName> = emptyList(),
+    val innerSaved: Boolean = false,
+    val inner: List<ComponentName> = emptyList(),
+)
+
 internal data class ModuleSettingsSnapshot(
     val enabled: Boolean = ModulePreferences.DEFAULT_ENABLED,
     val leftCornerEnabled: Boolean = ModulePreferences.DEFAULT_CORNER_ENABLED,
@@ -48,6 +61,12 @@ internal data class ModuleSettingsSnapshot(
     val pinnedComponents: List<ComponentName> = emptyList(),
     val innerPinsSaved: Boolean = false,
     val innerPinnedComponents: List<ComponentName> = emptyList(),
+    /** @author bomo 左右扇形分别配置（见 [ModulePreferences.KEY_PER_SIDE_PINS]）。 */
+    val perSidePinsEnabled: Boolean = ModulePreferences.DEFAULT_PER_SIDE_PINS,
+    /** @author bomo 左下角那一套固定项；[perSidePinsEnabled] 关闭时不参与渲染。 */
+    val leftPinned: SidePinnedApps = SidePinnedApps(),
+    /** @author bomo 右下角那一套固定项；[perSidePinsEnabled] 关闭时不参与渲染。 */
+    val rightPinned: SidePinnedApps = SidePinnedApps(),
     /** @author bomo 外圈固定应用未满时，用最近使用的应用补齐（排除已固定项）。 */
     val fillOuterWithRecent: Boolean = ModulePreferences.DEFAULT_FILL_OUTER_WITH_RECENT,
     val outsideTapCloseMode: OutsideTapCloseMode =
@@ -189,6 +208,38 @@ internal data class ModuleSettingsSnapshot(
 ) {
     fun isPausedByEnvironment(landscape: Boolean, gameMode: Boolean): Boolean =
         (pauseInLandscape && landscape) || (pauseInGameMode && gameMode)
+
+    /** @author bomo 某个角落那一套固定项。 */
+    fun sidePins(left: Boolean): SidePinnedApps = if (left) leftPinned else rightPinned
+
+    /**
+     * @author bomo **生效的**外圈固定项。
+     *
+     * 分侧关闭 → 共享列表（改造前行为）；分侧打开且该侧保存过 → 该侧列表；未保存过 → 回落共享列表，
+     * 保证刚打开开关时两侧不会突然空掉。
+     */
+    fun outerPinsFor(left: Boolean): List<ComponentName> =
+        if (!perSidePinsEnabled) {
+            pinnedComponents
+        } else {
+            sidePins(left).let { if (it.outerSaved) it.outer else pinnedComponents }
+        }
+
+    /** @author bomo **生效的**内圈固定项，规则同 [outerPinsFor]。 */
+    fun innerPinsFor(left: Boolean): List<ComponentName> =
+        if (!perSidePinsEnabled) {
+            innerPinnedComponents
+        } else {
+            sidePins(left).let { if (it.innerSaved) it.inner else innerPinnedComponents }
+        }
+
+    /** @author bomo 外圈是否「保存过」（未保存时真机铺「最近 + 全量」）。 */
+    fun outerPinsSavedFor(left: Boolean): Boolean =
+        if (!perSidePinsEnabled) pinsSaved else sidePins(left).outerSaved
+
+    /** @author bomo 内圈是否「保存过」。 */
+    fun innerPinsSavedFor(left: Boolean): Boolean =
+        if (!perSidePinsEnabled) innerPinsSaved else sidePins(left).innerSaved
 
     /**
      * @author bomo 「点窗外关闭小窗」的**生效**模式。
@@ -600,7 +651,34 @@ internal data class ModuleSettingsSnapshot(
         } else {
             editor.remove(ModulePreferences.KEY_CORNER_INNER_PINS)
         }
+        editor.putBoolean(ModulePreferences.KEY_PER_SIDE_PINS, perSidePinsEnabled)
+        writeSidePins(editor, ModulePreferences.KEY_CORNER_PINS_LEFT, ModulePreferences.KEY_CORNER_INNER_PINS_LEFT, leftPinned)
+        writeSidePins(
+            editor,
+            ModulePreferences.KEY_CORNER_PINS_RIGHT,
+            ModulePreferences.KEY_CORNER_INNER_PINS_RIGHT,
+            rightPinned,
+        )
         return editor
+    }
+
+    /** @author bomo 写一个角落的两份列表；未保存过就删键，语义与全局的 pinsSaved 一致。 */
+    private fun writeSidePins(
+        editor: SharedPreferences.Editor,
+        outerKey: String,
+        innerKey: String,
+        side: SidePinnedApps,
+    ) {
+        if (side.outerSaved) {
+            editor.putString(outerKey, encodePinnedComponents(side.outer))
+        } else {
+            editor.remove(outerKey)
+        }
+        if (side.innerSaved) {
+            editor.putString(innerKey, encodeComponents(side.inner, ModulePreferences.MAX_INNER_APPS))
+        } else {
+            editor.remove(innerKey)
+        }
     }
 
     companion object {
@@ -864,6 +942,23 @@ internal data class ModuleSettingsSnapshot(
                 } else {
                     emptyList()
                 }
+            val perSidePinsEnabled =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_PER_SIDE_PINS,
+                    ModulePreferences.DEFAULT_PER_SIDE_PINS,
+                )
+            val leftPinned =
+                readSidePins(
+                    preferences,
+                    ModulePreferences.KEY_CORNER_PINS_LEFT,
+                    ModulePreferences.KEY_CORNER_INNER_PINS_LEFT,
+                )
+            val rightPinned =
+                readSidePins(
+                    preferences,
+                    ModulePreferences.KEY_CORNER_PINS_RIGHT,
+                    ModulePreferences.KEY_CORNER_INNER_PINS_RIGHT,
+                )
             return ModuleSettingsSnapshot(
                 enabled = enabled,
                 innerPinsSaved = innerPinsSaved,
@@ -875,6 +970,9 @@ internal data class ModuleSettingsSnapshot(
                     } else {
                         emptyList()
                     },
+                perSidePinsEnabled = perSidePinsEnabled,
+                leftPinned = leftPinned,
+                rightPinned = rightPinned,
                 leftCornerEnabled = leftEnabled,
                 rightCornerEnabled = rightEnabled,
                 cornerTriggerRangeDp = cornerTriggerRangeDp,
@@ -1151,5 +1249,31 @@ internal data class ModuleSettingsSnapshot(
                 .asSequence()
                 .mapNotNull(ComponentName::unflattenFromString)
                 .toList()
+
+        /** @author bomo 读一个角落的两份列表；「键存在即已保存」，与全局 pinsSaved 语义一致。 */
+        private fun readSidePins(
+            preferences: SharedPreferences,
+            outerKey: String,
+            innerKey: String,
+        ): SidePinnedApps {
+            val outerSaved = preferences.contains(outerKey)
+            val innerSaved = preferences.contains(innerKey)
+            return SidePinnedApps(
+                outerSaved = outerSaved,
+                outer =
+                    if (outerSaved) {
+                        decodePinnedComponents(preferences.getString(outerKey, "") ?: "")
+                    } else {
+                        emptyList()
+                    },
+                innerSaved = innerSaved,
+                inner =
+                    if (innerSaved) {
+                        decodeComponents(preferences.getString(innerKey, "") ?: "")
+                    } else {
+                        emptyList()
+                    },
+            )
+        }
     }
 }

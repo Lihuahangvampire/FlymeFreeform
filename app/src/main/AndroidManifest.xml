@@ -21,10 +21,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.FlymeFreeform">
 
+        <!--
+          @author bomo singleTop：浮层长按「全部」槽用 NEW_TASK 深链拉起本页，
+          App 已在前台时由系统把新 Intent 交给现有实例的 onNewIntent
+          （standard 模式下这条会被吞掉，实测 warm 路径收不到）。
+        -->
         <activity
             android:name=".MainActivity"
             android:enableOnBackInvokedCallback="true"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

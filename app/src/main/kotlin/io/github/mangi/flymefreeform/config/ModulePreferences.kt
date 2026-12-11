@@ -31,6 +31,23 @@ internal object ModulePreferences {
     const val KEY_CORNER_INNER_PINS = "corner_inner_pins_v1"
 
     /**
+     * @author bomo 左右扇形分别使用**不同的**内外圈应用。
+     *
+     * 关闭（默认）时两侧都读 [KEY_CORNER_PINS] / [KEY_CORNER_INNER_PINS]，行为与改造前完全一致；
+     * 开启后各读自己的四份列表，某一侧未保存过就回落共享列表（打开开关的瞬间不会突然变空）。
+     */
+    const val KEY_PER_SIDE_PINS = "per_side_pins_v1"
+    const val DEFAULT_PER_SIDE_PINS = false
+
+    /** @author bomo 分侧外圈固定应用（左 / 右）。 */
+    const val KEY_CORNER_PINS_LEFT = "corner_pins_left_v1"
+    const val KEY_CORNER_PINS_RIGHT = "corner_pins_right_v1"
+
+    /** @author bomo 分侧内圈固定应用（左 / 右）。 */
+    const val KEY_CORNER_INNER_PINS_LEFT = "corner_inner_pins_left_v1"
+    const val KEY_CORNER_INNER_PINS_RIGHT = "corner_inner_pins_right_v1"
+
+    /**
      * @author bomo 外圈固定应用未满（少于 [OUTER_PINNED_APPS]）时，用最近使用的应用补齐
      * （排除已固定的外圈 / 内圈应用）。默认关闭，保持「固定几个就显示几个」的既有行为。
      */

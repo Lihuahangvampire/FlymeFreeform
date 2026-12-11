@@ -23,7 +23,9 @@ private const val RELAY_ICON_PX = 72
  * 目的只有一个：模拟器预览与真机同一份清单、同一套图标，不依赖本机 `PackageManager`
  * 也能画出来（换机器 / 换系统版本时不会变灰圆）。App 侧取不到才回落到本地图标。
  *
- * 文本格式：首行 = 外圈数，之后每行 `flatten 组件 \t 名称`。
+ * 文本格式：首段 = 默认清单（首行外圈数，之后每行 `flatten 组件 \t 名称`）；
+ * 分侧开启时追加 `@L` / `@R` 两段，段内格式完全相同（首行同样是外圈数）。
+ * 老版本 App 只读首段，不会因为多了两段而崩。
  *
  * @author bomo
  */
@@ -34,12 +36,12 @@ internal fun publishRadialCatalog(
 ) {
     val text =
         buildString {
-            append(snapshot.outerCount).append('\n')
-            snapshot.radialApps.forEach { entry ->
-                append(entry.component.flattenToString())
-                append('\t')
-                append(entry.label)
-                append('\n')
+            appendSection(snapshot.outerCount, snapshot.radialApps)
+            if (snapshot.settings.perSidePinsEnabled) {
+                append(SECTION_LEFT).append('\n')
+                appendSection(snapshot.leftRadial.outerCount, snapshot.leftRadial.apps)
+                append(SECTION_RIGHT).append('\n')
+                appendSection(snapshot.rightRadial.outerCount, snapshot.rightRadial.apps)
             }
         }
     SharedSettings.writeRadialCatalog(context, text)
@@ -51,15 +53,37 @@ internal fun publishRadialCatalog(
     logger(
         Log.INFO,
         "RADIAL_CATALOG_RELAYED outer=${snapshot.outerCount} " +
-            "total=${snapshot.radialApps.size} bytes=${encoded.length}",
+            "total=${snapshot.radialApps.size} bytes=${encoded.length} " +
+            "perSide=${snapshot.settings.perSidePinsEnabled}",
         null,
     )
 }
 
-/** 带图标的清单文本（`ToolCatalogCodec` 协议，每项 72px WEBP）。 */
+/** @author bomo 分侧段标记（行首即为标记，组件行不会以 `@` 开头）。 */
+internal const val SECTION_LEFT = "@L"
+internal const val SECTION_RIGHT = "@R"
+
+private fun StringBuilder.appendSection(
+    outerCount: Int,
+    apps: List<RadialAppEntry>,
+) {
+    append(outerCount).append('\n')
+    apps.forEach { entry ->
+        append(entry.component.flattenToString())
+        append('\t')
+        append(entry.label)
+        append('\n')
+    }
+}
+
+/**
+ * 带图标的清单文本（`ToolCatalogCodec` 协议，每项 72px WEBP）。
+ *
+ * 取两套清单的并集：图标按组件索引，同一个应用出现在两侧也只需要一张图。
+ */
 private fun encodeCatalog(snapshot: AppCatalogSnapshot): String =
     ToolCatalogCodec.encode(
-        snapshot.radialApps.map { entry ->
+        snapshot.allRadialEntries().map { entry ->
             ToolCatalogCodec.Record(
                 alias = entry.component.flattenToString(),
                 label = entry.label,

@@ -28,6 +28,12 @@ internal data class RadialAppEntry(
     val icon: Bitmap,
 )
 
+/** @author bomo 单个角落的扇形清单（应用顺序 + 外圈数）。 */
+internal data class SideRadial(
+    val apps: List<RadialAppEntry> = emptyList(),
+    val outerCount: Int = 0,
+)
+
 internal data class AppCatalogSnapshot(
     val radialApps: List<RadialAppEntry> = emptyList(),
     val panelApps: List<RadialAppEntry> = emptyList(),
@@ -36,13 +42,33 @@ internal data class AppCatalogSnapshot(
     val settings: ModuleSettingsSnapshot = ModuleSettingsSnapshot(),
     /** 外圈应用数；双圈布局以此划分外/内（内圈 = radialApps.drop(outerCount)）。 */
     val outerCount: Int = 0,
+    /**
+     * @author bomo 左右分侧的两份清单。分侧关闭时为空，浮层直接用 [radialApps] / [outerCount]；
+     * 分侧打开时由 [forSide] 换成对应那份，浮层侧不需要知道分侧这件事。
+     */
+    val leftRadial: SideRadial = SideRadial(),
+    val rightRadial: SideRadial = SideRadial(),
 ) {
+    /** @author bomo 取某个角落真正要渲染的清单（分侧关闭时原样返回）。 */
+    fun forSide(left: Boolean): AppCatalogSnapshot {
+        if (!settings.perSidePinsEnabled) return this
+        val side = if (left) leftRadial else rightRadial
+        return copy(radialApps = side.apps, outerCount = side.outerCount)
+    }
+
+    /** @author bomo 两套清单的并集（图标下发用；同一组件两侧只会出现一次）。 */
+    fun allRadialEntries(): List<RadialAppEntry> =
+        (radialApps + leftRadial.apps + rightRadial.apps).distinctBy(RadialAppEntry::component)
+
     fun matches(settings: ModuleSettingsSnapshot): Boolean =
         this.settings.pinsSaved == settings.pinsSaved &&
             this.settings.pinnedComponents == settings.pinnedComponents &&
             this.settings.innerPinsSaved == settings.innerPinsSaved &&
             this.settings.innerPinnedComponents == settings.innerPinnedComponents &&
-            this.settings.fillOuterWithRecent == settings.fillOuterWithRecent
+            this.settings.fillOuterWithRecent == settings.fillOuterWithRecent &&
+            this.settings.perSidePinsEnabled == settings.perSidePinsEnabled &&
+            this.settings.leftPinned == settings.leftPinned &&
+            this.settings.rightPinned == settings.rightPinned
 }
 
 /** 目录查询只在后台执行；发布后的 Bitmap 与列表供手势热路径只读。 */
@@ -69,32 +95,16 @@ internal class ColorOsAppCatalog(
             val cached = cachedContent
             val content =
                 if (cached != null && cached.revision == revision &&
-                    cached.settings.pinsSaved == settings.pinsSaved &&
-                    cached.settings.pinnedComponents == settings.pinnedComponents &&
-                    cached.settings.innerPinsSaved == settings.innerPinsSaved &&
-                    cached.settings.innerPinnedComponents == settings.innerPinnedComponents &&
-                    cached.settings.fillOuterWithRecent == settings.fillOuterWithRecent
+                    pinsEqual(cached.settings, settings)
                 ) {
                     cached
                 } else {
                     loadContent(settings, revision) ?: return@execute
                 }
             cachedContent = content
-            val shapedRadial = content.radialApps.map { entry ->
-                val drawable = content.radialSources[entry.component]
-                if (drawable == null) entry else {
-                    try {
-                        entry.copy(
-                            icon = iconRenderer
-                                .shapedIcon(drawable)
-                                .toBitmap(),
-                        )
-                    } catch (_: RuntimeException) {
-                        entry
-                    }
-                }
-            }
-            shapedRadial.forEach { it.icon.prepareToDraw() }
+            val shapedRadial = shape(content.radialApps, content.radialSources)
+            val shapedLeft = shape(content.leftRadial.apps, content.radialSources)
+            val shapedRight = shape(content.rightRadial.apps, content.radialSources)
             publish(
                 AppCatalogSnapshot(
                     shapedRadial,
@@ -102,9 +112,45 @@ internal class ColorOsAppCatalog(
                     content.recentApps,
                     settings,
                     outerCount = content.radialOuterCount,
+                    leftRadial = SideRadial(shapedLeft, content.leftRadial.outerCount),
+                    rightRadial = SideRadial(shapedRight, content.rightRadial.outerCount),
                 ),
             )
         }
+    }
+
+    /** @author bomo 只比较「影响清单」的那几个字段：外观类参数变化不该触发整目录重载。 */
+    private fun pinsEqual(
+        first: ModuleSettingsSnapshot,
+        second: ModuleSettingsSnapshot,
+    ): Boolean =
+        first.pinsSaved == second.pinsSaved &&
+            first.pinnedComponents == second.pinnedComponents &&
+            first.innerPinsSaved == second.innerPinsSaved &&
+            first.innerPinnedComponents == second.innerPinnedComponents &&
+            first.fillOuterWithRecent == second.fillOuterWithRecent &&
+            first.perSidePinsEnabled == second.perSidePinsEnabled &&
+            first.leftPinned == second.leftPinned &&
+            first.rightPinned == second.rightPinned
+
+    /** @author bomo 统一把 Drawable 渲染成与真机同一套形状（取不到就保留原图标）。 */
+    private fun shape(
+        apps: List<RadialAppEntry>,
+        sources: Map<ComponentName, Drawable>,
+    ): List<RadialAppEntry> {
+        val shaped =
+            apps.map { entry ->
+                val drawable = sources[entry.component]
+                if (drawable == null) entry else {
+                    try {
+                        entry.copy(icon = iconRenderer.shapedIcon(drawable).toBitmap())
+                    } catch (_: RuntimeException) {
+                        entry
+                    }
+                }
+            }
+        shaped.forEach { it.icon.prepareToDraw() }
+        return shaped
     }
 
     private fun loadContent(settings: ModuleSettingsSnapshot, revision: Long): CatalogContent? {
@@ -127,39 +173,17 @@ internal class ColorOsAppCatalog(
             }
         val byPackage = entries.groupBy { entry -> entry.component.packageName }
         val tools = ToolCatalogCodec.decode(toolCatalog()).associateBy(ToolCatalogCodec.Record::alias)
-        val radial: List<RadialAppEntry>
-        val radialOuterCount: Int
-        if (settings.pinsSaved || settings.innerPinsSaved) {
-            // 双圈：外圈在前、内圈在后，两个圈的固定顺序各自保留；
-            // @author bomo 开关开启且外圈固定项不足 6 个时，用最近使用补齐外圈空缺
-            // （补齐项排除已固定的外圈 / 内圈应用），见 AppSelectionPolicy.pinnedRadialItems。
-            val outerPins = resolvePins(settings.pinnedComponents, byComponent, byPackage, tools)
-            val innerPins = resolvePins(settings.innerPinnedComponents, byComponent, byPackage, tools)
-            AppSelectionPolicy.pinnedRadialItems(
-                outerPins = outerPins,
-                innerPins = innerPins,
-                recent = recents,
-                all = alphabetical,
-                identity = RadialAppEntry::component,
-                outerLimit = io.github.mangi.flymefreeform.config.ModulePreferences.OUTER_PINNED_APPS,
-                fillOuterWithRecent = settings.fillOuterWithRecent,
-            ).also { (list, outerCount) ->
-                radial = list
-                radialOuterCount = outerCount
+        // 分侧关闭时左侧这套就是共享清单（outerPinsFor 会返回共享列表），不必再写一份分支。
+        val baseRadial = radialOf(settings, left = true, recents, alphabetical, byComponent, byPackage, tools)
+        val radial = baseRadial.apps
+        val radialOuterCount = baseRadial.outerCount
+        val leftRadial = if (settings.perSidePinsEnabled) baseRadial else SideRadial()
+        val rightRadial =
+            if (settings.perSidePinsEnabled) {
+                radialOf(settings, left = false, recents, alphabetical, byComponent, byPackage, tools)
+            } else {
+                SideRadial()
             }
-        } else {
-            val fallback =
-                AppSelectionPolicy.radialItems(
-                    pinsSaved = false,
-                    availablePins = emptyList(),
-                    recent = recents,
-                    all = alphabetical,
-                    identity = RadialAppEntry::component,
-                    limit = io.github.mangi.flymefreeform.config.ModulePreferences.MAX_PINNED_APPS,
-                )
-            radial = fallback
-            radialOuterCount = fallback.size
-        }
         val excluded = radial.mapTo(HashSet(), RadialAppEntry::component)
         val panel =
             AppSelectionPolicy.panelItems(
@@ -169,14 +193,17 @@ internal class ColorOsAppCatalog(
                 identity = RadialAppEntry::component,
             )
         val activityByComponent = activities.associateBy(LauncherActivityInfo::getComponentName)
-        val sources = radial.mapNotNull { entry ->
-            val info = activityByComponent[entry.component] ?: return@mapNotNull null
-            try {
-                entry.component to info.getIcon(context.resources.displayMetrics.densityDpi)
-            } catch (_: RuntimeException) {
-                null
-            }
-        }.toMap()
+        val sources =
+            (radial + leftRadial.apps + rightRadial.apps)
+                .distinctBy(RadialAppEntry::component)
+                .mapNotNull { entry ->
+                    val info = activityByComponent[entry.component] ?: return@mapNotNull null
+                    try {
+                        entry.component to info.getIcon(context.resources.displayMetrics.densityDpi)
+                    } catch (_: RuntimeException) {
+                        null
+                    }
+                }.toMap()
         panel.forEach { it.icon.prepareToDraw() }
         recents.take(RECENT_APP_ENTRIES).forEach { it.icon.prepareToDraw() }
         return CatalogContent(
@@ -187,7 +214,53 @@ internal class ColorOsAppCatalog(
             panel,
             recentApps = recents.take(RECENT_APP_ENTRIES),
             sources,
+            leftRadial = leftRadial,
+            rightRadial = rightRadial,
         )
+    }
+
+    /**
+     * @author bomo 按某个角落的固定项算出清单。
+     *
+     * 「保存过」才按固定项铺；两个圈都没保存过就沿用真机的「最近 + 全量」铺满整圈（内圈为空）。
+     * 外圈固定项不足 6 个且开关打开时用最近使用补齐，补齐项排除已固定的外 / 内圈应用。
+     */
+    private fun radialOf(
+        settings: ModuleSettingsSnapshot,
+        left: Boolean,
+        recents: List<RadialAppEntry>,
+        alphabetical: List<RadialAppEntry>,
+        byComponent: Map<ComponentName, RadialAppEntry>,
+        byPackage: Map<String, List<RadialAppEntry>>,
+        tools: Map<String, ToolCatalogCodec.Record>,
+    ): SideRadial {
+        val outerSaved = settings.outerPinsSavedFor(left)
+        val innerSaved = settings.innerPinsSavedFor(left)
+        if (!outerSaved && !innerSaved) {
+            val fallback =
+                AppSelectionPolicy.radialItems(
+                    pinsSaved = false,
+                    availablePins = emptyList(),
+                    recent = recents,
+                    all = alphabetical,
+                    identity = RadialAppEntry::component,
+                    limit = ModulePreferences.MAX_PINNED_APPS,
+                )
+            return SideRadial(fallback, fallback.size)
+        }
+        val outerPins = resolvePins(settings.outerPinsFor(left), byComponent, byPackage, tools)
+        val innerPins = resolvePins(settings.innerPinsFor(left), byComponent, byPackage, tools)
+        val (list, outerCount) =
+            AppSelectionPolicy.pinnedRadialItems(
+                outerPins = outerPins,
+                innerPins = innerPins,
+                recent = recents,
+                all = alphabetical,
+                identity = RadialAppEntry::component,
+                outerLimit = ModulePreferences.OUTER_PINNED_APPS,
+                fillOuterWithRecent = settings.fillOuterWithRecent,
+            )
+        return SideRadial(list, outerCount)
     }
 
     private data class CatalogContent(
@@ -199,6 +272,9 @@ internal class ColorOsAppCatalog(
         /** @author bomo 最近使用应用（按最近打开排序）。 */
         val recentApps: List<RadialAppEntry>,
         val radialSources: Map<ComponentName, Drawable>,
+        /** @author bomo 分侧清单（分侧关闭时为空）。 */
+        val leftRadial: SideRadial = SideRadial(),
+        val rightRadial: SideRadial = SideRadial(),
     )
 
     /**

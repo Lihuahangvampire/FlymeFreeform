@@ -121,6 +121,13 @@
 
     <string name="radial_apps_screen_title">扇形应用</string>
     <string name="radial_apps_screen_subtitle">按此顺序显示在扇形中，长按拖动调整顺序</string>
+    <string name="radial_side_switch_title">左右分别设置</string>
+    <string name="radial_side_switch_summary">开启后左下角与右下角各用一套应用；关闭时两侧共用同一套</string>
+    <string name="radial_side_left">左角</string>
+    <string name="radial_side_right">右角</string>
+    <string name="radial_side_shared_hint">当前两个角共用同一套应用。打开「左右分别设置」后可以给两侧各配一套</string>
+    <string name="radial_outer_side_title">%1$s · 外圈应用（最多 6 个）</string>
+    <string name="radial_inner_side_title">%1$s · 内圈应用</string>
     <string name="added_apps_title">已添加</string>
     <string name="added_apps_empty">未添加应用</string>
     <string name="added_apps_empty_summary">在「选择应用」中添加后，按此顺序显示在扇形中</string>
