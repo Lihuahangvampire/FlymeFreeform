@@ -592,3 +592,68 @@ D/SmartSidebar.RecentFilePanel: (main)subscribeAllLabelData update
 仍待现场一条日志才能定性：从侧边栏点应用开小窗后
 `adb logcat -d | grep ZOOM_CENTER`，出现 APPLIED 即修好；只有 SKIP 则说明这条启动链路带的
 flag 被判定为「明确靠边」，下一步要把 portrait 下的 side_flag 豁免掉（V-10）。
+
+## §20 本轮增量：小窗多开（C16 单窗裁决点已定位并掐掉）
+
+### 20.1 结论先行
+
+「同时只能一个（再开一个上一个就关）」不是数量 getter 卡的，是 ColorOS 16
+`OplusZoomWindowManagerService#enterZoomWindow` 里的**逐窗退场**：
+
+```
+task.reparent(rootTask, Integer.MAX_VALUE);
+moveAllZoomTaskToBack(rootTask);   // 除新窗以外，同 rootTask 的其它小窗全部 exitZoomWindow(reason=6)
+```
+
+柔性任务（`windowingMode=100`，例如 Via 浏览器）不走这条，所以只有它能和别的小窗并存——
+这正是用户此前的实测观感。
+
+### 20.2 取证过程（可复现）
+
+1. `services.jar` 不含该类（`jadx --single-class` 报 Input class not found）；
+2. 目标类在 `/system/framework/oplus-services.jar`（24924396 B）：
+   `adb shell "su -c 'cp /system/framework/oplus-services.jar /sdcard/'"` → `adb pull`；
+3. `jadx --no-res --single-class com.android.server.wm.OplusZoomWindowManagerService oplus-services.jar`
+   成功导出 2035 行 Java；
+4. 两个调用点：
+   - `enterZoomWindow` 第 818 行 `moveAllZoomTaskToBack(rootTask)` → 新窗入栈即清场；
+   - `hideZoomWindow` 第 275 行 `moveAllZoomTaskToBack(null)` → 退桌面/锁屏收全部小窗。
+
+### 20.3 实现（commit `43b4880`）
+
+- 新增 `hook/zoom/ZoomMultiWindowHook.kt`，钩 `moveAllZoomTaskToBack(Task)`：
+  - 参数为 `null`（hideZoomWindow 路径）→ 原样放行，退桌面照旧收窗；
+  - 参数非空（新窗入栈）且 `categoryZoomEnabled && zoomMaxWindows >= 2` → 直接返回，不执行清场；
+- `SystemServerHookInstaller` 增加 `step("ZOOM_MULTI")`，位置在 `ZOOM_CENTER` 之后；
+- 日志：`ZOOM_MULTI_INSTALLED_1`（装上了）、`ZOOM_MULTI_SUPPRESSED_MOVE_ALL_BACK`（第一次真的拦下）。
+
+### 20.4 已自动验证
+
+| 项 | 命令 | 关键输出 |
+| --- | --- | --- |
+| 编译 | `gradlew :app:assembleDebug` | `build=0` |
+| 单测 | `gradlew :app:testDebugUnitTest` | `alltest=0` |
+| 行数门禁 | `tools\check-kotlin-file-size.ps1` | `gate=0`（PinnedAppsScreen 790*、ModulePreferences 758、ColorOsSidebarClient 719*） |
+| 钩子注册 | `adb logcat -d \| grep ZOOM_MULTI` | `21:17:22 I LSPosedFramework: ... ZOOM_MULTI_INSTALLED_1`（zygote 重启后新 pid 7636） |
+| 冻结区 | `git diff --name-only 80daefc..HEAD \| Select-String ...` | `freeze_hits=0` |
+
+### 20.5 无法自动验证（一条，需一次手指动作）
+
+编号 V-11 / 涉及项：小窗多开 / 为什么验不了：C16 上 shell 侧没有任何能造出 zoom 小窗的入口——
+`am start --windowingMode 100` 落全屏、`cmd window` 无 zoom 子命令、通知接管通道需要模块内
+「点通知开小窗」开关为 ON（远程偏好，adb 改不了），侧边栏/扇形只能手指触发。
+前置：OnePlus PHK110 + ColorOS 16（SDK 36）+ 小窗 tab「同时最多小窗数」= 4。
+步骤：① 扇形菜单开应用 A 的小窗 ② 再开应用 B 的小窗 ③ `adb logcat -d | grep ZOOM_MULTI`
+预期：两个小窗同时存在；日志出现 `ZOOM_MULTI_SUPPRESSED_MOVE_ALL_BACK`（每个 zygote 周期只打第一条）。
+失败判定：B 开出后 A 消失，或日志无 SUPPRESSED。关联 commit `43b4880`。预计 2 分钟。
+
+### 20.6 回归提醒
+
+`hideZoomWindow` 路径特意放行：若发现「按 Home 后小窗不收」，说明口径写反了，把
+`chain.args.firstOrNull() == null` 分支改回 `proceed()` 之外的逻辑即可定位。
+
+### 20.7 下一轮入口
+
+1. 用 V-11 的结论决定是否要「每个应用可多开」的第二层开关；
+2. 报告 §18.1 的居中结论仍只在 C16 竖屏成立，V-08 待 C17 机型；
+3. 表 2 缺口 18 项按 AUDIT_0_3_1_TABLE2.md 的 P0→P3 顺序继续。
