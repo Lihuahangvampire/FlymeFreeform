@@ -6,6 +6,7 @@ import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.diagnostics.DiagnosticsLog
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionRepository
 import io.github.mangi.flymefreeform.ui.appearance.AppAppearanceRepository
+import io.github.mangi.flymefreeform.update.UpdateLaunchCheck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,5 +42,11 @@ class FlymeFreeformApplication : Application() {
         scope.launch {
             frameworkConnectionRepository.state.collect { launcherAppRepository.refreshTools() }
         }
+        // @author bomo 启动检查更新（上游 Free 4f11d2d 的 checkOnLaunch）：开关默认关，
+        // 开了之后 6 小时内最多打一次 releases，结果只进日志中心，不弹窗。
+        val versionName =
+            runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull()
+                ?: "unknown"
+        UpdateLaunchCheck.maybeCheck(this, versionName)
     }
 }

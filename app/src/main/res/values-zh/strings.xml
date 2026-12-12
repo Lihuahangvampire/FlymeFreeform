@@ -300,6 +300,8 @@
     <string name="version_title">当前版本</string>
     <string name="version_summary">%1$s（Debug 构建，与 GitHub 仓库 main 分支同步）</string>
     <string name="update_check_title">检查更新</string>
+    <string name="update_launch_check_title">启动时检查更新</string>
+    <string name="update_launch_check_summary">打开后冷启时每 6 小时查一次发布页；结果只进日志中心，不弹窗</string>
     <string name="update_check_summary">读取 GitHub 最新 Release 与本地版本比对</string>
     <string name="update_checking">正在检查…</string>
     <string name="update_check_failed">检查失败：网络不可用或仓库暂无 Release</string>

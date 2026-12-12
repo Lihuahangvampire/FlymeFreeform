@@ -24,8 +24,10 @@ import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiInfo
+import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.update.ReleaseInfo
 import io.github.mangi.flymefreeform.update.UpdateCheck
+import io.github.mangi.flymefreeform.update.UpdateLaunchCheck
 
 /**
  * @author bomo 检查更新。
@@ -49,8 +51,22 @@ internal fun UpdateCard() {
             }.getOrNull() ?: "unknown"
         }
     val hasUpdate = latest?.let { UpdateCheck.compare(it.tag, localVersion) > 0 } == true
+    // @author bomo 启动检查更新开关：写 App 本地偏好，冷启时由 Application 读。
+    var launchCheck by remember { mutableStateOf(UpdateLaunchCheck.isEnabled(context)) }
 
     CouiCardGroup(title = stringResource(R.string.category_update_title)) {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.SystemUpdate,
+                title = stringResource(R.string.update_launch_check_title),
+                summary = stringResource(R.string.update_launch_check_summary),
+                checked = launchCheck,
+                onCheckedChange = {
+                    launchCheck = it
+                    UpdateLaunchCheck.setEnabled(context, it)
+                },
+            )
+        }
         item {
             CouiInfo(
                 icon = Icons.Rounded.SystemUpdate,

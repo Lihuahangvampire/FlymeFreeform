@@ -301,6 +301,8 @@
     <string name="version_summary">%1$s (debug build, in sync with the main branch on GitHub)</string>
     <string name="update_check_title">Check for updates</string>
     <string name="update_check_summary">Reads the latest GitHub release and compares it with the local version</string>
+    <string name="update_launch_check_title">Check on launch</string>
+    <string name="update_launch_check_summary">When on, opens the release check once per 6 hours at cold start; result goes to the log centre only (no popup)</string>
     <string name="update_checking">Checking…</string>
     <string name="update_check_failed">Check failed: no network or no release in the repository yet</string>
     <string name="update_available">Version %1$s is available; tap to open the download page</string>
