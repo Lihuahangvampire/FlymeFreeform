@@ -162,6 +162,26 @@ internal class ColorOsToolCatalog(
      * @return 是否成功把调用交给原厂；拿不到面板实例时返回 false，由调用方回退
      */
     internal fun openRecentPanel(): Boolean {
+        // 侧边栏面板是 View 层级：原厂两个调用点（UserPanelView.onItemClick、
+        // AllAppPanelView）都在主线程。而本仓两条入口都可能不在主线程 ——
+        // 面板点击经 PageRoutUtils.startSysTool 的异步路由（实测 pool-3-thread-6），
+        // 直接反射过去会撞 `CalledFromWrongThreadException: Only the original
+        // thread that created a view hierarchy can touch its views`，表现为面板
+        // 被顶到「最近文件」但内容区空白。这里统一改投主线程，立即返回 true。
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post {
+                runCatching { openRecentPanelOnMain() }
+                    .onFailure { log(Log.WARN, "RECENT_FILES_PANEL_FAILED", unwrap(it)) }
+            }
+            return true
+        }
+        return runCatching { openRecentPanelOnMain() }
+            .onFailure { log(Log.WARN, "RECENT_FILES_PANEL_FAILED", unwrap(it)) }
+            .getOrDefault(false)
+    }
+
+    /** [openRecentPanel] 的主线程主体；所有 View 调用都必须在主线程执行。 */
+    private fun openRecentPanelOnMain(): Boolean {
         val handlerClass = loader.loadClass(VIEW_DATA_HANDLER_CLASS)
         // Kotlin object 的单例字段，侧边栏进程内常驻。
         val handler = handlerClass.getField(VIEW_DATA_HANDLER_INSTANCE).get(null) ?: return false
