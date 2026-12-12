@@ -1,0 +1,2625 @@
+{
+  "version": "0.3.1",
+  "generatedFrom": "flymefreeform_0_3_0.html (149 nodes)",
+  "nodeCount": 149,
+  "frozenScope": "m-*（呼出菜单整域）",
+  "nodes": [
+    {
+      "id": "p-menu",
+      "page": "p-menu",
+      "group": null,
+      "title": "呼出菜单",
+      "source": [
+        "ours"
+      ],
+      "type": "底栏页",
+      "params": "大类总闸 · 含呼出方式、外观动效、选中反馈、内外圈、悬停、更多面板、四象限档案与聚合支付",
+      "note": "统一承载所有底角轮盘与面板呼出能力。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P0",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-trig",
+      "page": "p-menu",
+      "group": null,
+      "title": "呼出方式",
+      "source": [
+        "ours"
+      ],
+      "type": "分组",
+      "params": "触发位置、弧长/弧宽、热区形状、命中范围、导航模式",
+      "note": "整合 Flyna 弧宽/圆内命中与 Free 实时示意图。",
+      "status": "分组头",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-t1",
+      "page": "p-menu",
+      "group": "m-trig",
+      "title": "左 / 右角独立开关（含独立两侧模式）",
+      "source": [
+        "ours"
+      ],
+      "type": "单选",
+      "params": "右侧 | 左侧 | 双侧 | 独立两侧（左右配不同应用）",
+      "note": "三仓合并，独立两侧模式让左右手场景分离。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-t2",
+      "page": "p-menu",
+      "group": "m-trig",
+      "title": "触发弧长 24–160dp（拖动实时示意）",
+      "source": [
+        "ours"
+      ],
+      "type": "滑块",
+      "params": "corner_trigger_range_dp · 24–160dp（默认 84dp）",
+      "note": "融合 Free 实时热区示意图降低调参门槛。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/config/ModulePreferences.kt:11"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-t3",
+      "page": "p-menu",
+      "group": "m-trig",
+      "title": "触发弧宽 4–24dp",
+      "source": [
+        "flyna"
+      ],
+      "type": "滑块",
+      "params": "corner_arc_width_dp · 4–24dp（默认 12dp）",
+      "note": "Flyna 独有，精确控制贴边触发带厚度防误触。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-t4",
+      "page": "p-menu",
+      "group": "m-trig",
+      "title": "热区形状：扇形 / 三角形",
+      "source": [
+        "ours"
+      ],
+      "type": "单选",
+      "params": "扇形（四分之一圆）| 三角形",
+      "note": "保留我们已有的双热区形态。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-t5",
+      "page": "p-menu",
+      "group": "m-trig",
+      "title": "命中范围 40–220dp + 圆内精准命中",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "radialHitRangeDp (40–220dp) + Flyme 262dp/50dp 圆内命中",
+      "note": "去除旋转回弹抖动，手指落入图标圆内即命中。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/RadialGateCard.kt:32"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-t6",
+      "page": "p-menu",
+      "group": "m-trig",
+      "title": "仅手势导航生效",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "三键导航下自动避让，防止与底栏冲突",
+      "note": "避免传统导航键误触发。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-look",
+      "page": "p-menu",
+      "group": null,
+      "title": "扇形外观",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "图标/扇形尺寸、张角/朝向、双动画时长、系统实时模糊、165Hz",
+      "note": "择优采纳 Free 系统合成实时模糊与双时长动效。",
+      "status": "分组头",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-l1",
+      "page": "p-menu",
+      "group": "m-look",
+      "title": "图标大小 32–56dp",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "radialIconSize · 32–56dp（拖动实时预览）",
+      "note": "跨分辨率稳定。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/RadialGateCard.kt:32"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-l2",
+      "page": "p-menu",
+      "group": "m-look",
+      "title": "扇形大小 70–140%",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "radialRadiusPercent · 70–140%",
+      "note": "比 80–120% 覆盖更多小屏与折叠屏。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/RadialGateCard.kt:32"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-l3",
+      "page": "p-menu",
+      "group": "m-look",
+      "title": "扇形张角 48°–84° / 朝向 -5°~+5°",
+      "source": [
+        "oupao"
+      ],
+      "type": "滑块",
+      "params": "K_FLY_ANGLE (默认 74°) · K_FLY_DIR (默认 0°)",
+      "note": "适配不同单手握持拇指弧线。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-l4",
+      "page": "p-menu",
+      "group": "m-look",
+      "title": "展开 100–1000ms / 收回 100–1000ms",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "默认 380 / 500ms · 跟随系统动画时长缩放",
+      "note": "展开快收回柔，系统关动画直跳终态。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-l5",
+      "page": "p-menu",
+      "group": "m-look",
+      "title": "背景：左压暗 ↔ 右系统实时模糊（最高 100dp）",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "backdropLevel · 居中无处理，选中应用瞬间让开",
+      "note": "系统原生合成实时模糊，不糊住新开小窗。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/coui/CouiPage.kt:81"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-l6",
+      "page": "p-menu",
+      "group": "m-look",
+      "title": "165Hz 逐帧动画",
+      "source": [
+        "free"
+      ],
+      "type": "内置引擎",
+      "params": "匹配高刷屏逐帧插值",
+      "note": "流畅跟手无掉帧。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-fb",
+      "page": "p-menu",
+      "group": null,
+      "title": "选中反馈",
+      "source": [
+        "ours"
+      ],
+      "type": "分组",
+      "params": "滑选放大、选中圈配色、滑选震动、流光/呼吸/外顶",
+      "note": "整合 Flyna 触觉震动与 Free 四类选中特效。",
+      "status": "分组头",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-f1",
+      "page": "p-menu",
+      "group": "m-fb",
+      "title": "跟手滑选 + 选中放大（9% / 12%）",
+      "source": [
+        "ours"
+      ],
+      "type": "开关",
+      "params": "图标跟手平滑放大",
+      "note": "视觉焦点明确。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-f2",
+      "page": "p-menu",
+      "group": "m-fb",
+      "title": "选中圈厚度 / HSV 自由配色",
+      "source": [
+        "ours"
+      ],
+      "type": "滑块",
+      "params": "自定义选中环粗细与 HSV 色彩",
+      "note": "保留我们已有的高自由度配色。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-f3",
+      "page": "p-menu",
+      "group": "m-fb",
+      "title": "轮盘滑选触觉震动（开关 + 强度 10–100）",
+      "source": [
+        "flyna"
+      ],
+      "type": "滑块",
+      "params": "radial_vibrate_enabled_v1 + 强度 10–100（默认 60）",
+      "note": "盲滑切换内外圈提供清晰物理反馈。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-f4",
+      "page": "p-menu",
+      "group": "m-fb",
+      "title": "流光 · 呼吸 · 选中外顶特效",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "各自独立开关与幅度调节（流光独立子页）",
+      "note": "满足极简与炫酷两类偏好。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-ring",
+      "page": "p-menu",
+      "group": null,
+      "title": "内外圈与聚合支付",
+      "source": [
+        "ours"
+      ],
+      "type": "分组",
+      "params": "外6内5/无限滚动、独立数据源与间距、分身混排、状态分流、聚合支付",
+      "note": "融合三仓双圈排布与状态分流。",
+      "status": "分组头",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-r1",
+      "page": "p-menu",
+      "group": "m-ring",
+      "title": "外圈 6 格 + 长按拖动排序 + 去重",
+      "source": [
+        "ours"
+      ],
+      "type": "多选名单",
+      "params": "外圈 6 格固定，未满自动补齐最近使用，与内圈去重",
+      "note": "保留我们已有逻辑并支持一键清空。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt:226"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-r2",
+      "page": "p-menu",
+      "group": "m-ring",
+      "title": "内圈滚动循环（不限数量 / 外6内5互锁）",
+      "source": [
+        "ours"
+      ],
+      "type": "多选名单",
+      "params": "支持经典外6内5互锁或内圈无限滚动循环",
+      "note": "兼顾容量与防误触。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt:523"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-r3",
+      "page": "p-menu",
+      "group": "m-ring",
+      "title": "内外环独立数据源与间距（0–60%）",
+      "source": [
+        "oupao"
+      ],
+      "type": "滑块",
+      "params": "内外环各自选「固定/最近」· 间距 0–60%（默认 24%）",
+      "note": "防内环图标拥挤重叠。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-r4",
+      "page": "p-menu",
+      "group": "m-ring",
+      "title": "分身角标 · 侧边栏工具混排",
+      "source": [
+        "free"
+      ],
+      "type": "内置引擎",
+      "params": "支持分身直达实例与侧边栏工具混排",
+      "note": "统一 PinnedTarget 抽象。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/notify/contacts/ContactBarController.kt:1108"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-r5",
+      "page": "p-menu",
+      "group": "m-ring",
+      "title": "聚合支付二级扇形页（≤4 项动作）",
+      "source": [
+        "oupao"
+      ],
+      "type": "多选名单",
+      "params": "oupao_pay_on · 点击进入二级扇形页选最多 4 个扫码/付款动作",
+      "note": "高频支付一步直达不占主轮盘。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/window/PayPanelPage.kt:68"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-hov",
+      "page": "p-menu",
+      "group": null,
+      "title": "悬停与惯性",
+      "source": [
+        "ours"
+      ],
+      "type": "分组",
+      "params": "悬停超时、消失超时、内圈阻尼与立体感",
+      "note": "保留我们已有的精细手感参数。",
+      "status": "分组头",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-h1",
+      "page": "p-menu",
+      "group": "m-hov",
+      "title": "悬停超时 0–2s（0.25 步进）与松手挂起",
+      "source": [
+        "ours"
+      ],
+      "type": "滑块",
+      "params": "松手不收起可继续滑动点选；切多任务/通知/桌面自动收起",
+      "note": "兼顾单手二次点选与防残留。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/ControlScreen.kt:307"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-h2",
+      "page": "p-menu",
+      "group": "m-hov",
+      "title": "悬停消失超时",
+      "source": [
+        "ours"
+      ],
+      "type": "滑块",
+      "params": "无操作自动收回时长",
+      "note": "避免长时间遮挡屏幕。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/ControlScreen.kt:100"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-h3",
+      "page": "p-menu",
+      "group": "m-hov",
+      "title": "内圈惯性阻尼 + 立体感",
+      "source": [
+        "ours"
+      ],
+      "type": "滑块",
+      "params": "阻尼百分比调节 + 立体视觉开关",
+      "note": "滚动顺滑跟手。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/SettingsCards.kt:281"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-more",
+      "page": "p-menu",
+      "group": null,
+      "title": "更多面板",
+      "source": [
+        "new"
+      ],
+      "type": "分组",
+      "params": "自绘/原生双模式、缩放贴边、A–Z拼音、前四工具固定、防键盘顶起",
+      "note": "三仓融合最完整更多面板方案。",
+      "status": "分组头",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-m1",
+      "page": "p-menu",
+      "group": "m-more",
+      "title": "自绘 / 原生 双模式",
+      "source": [
+        "new"
+      ],
+      "type": "单选",
+      "params": "自绘高自由度面板 | 复用智能侧边栏「全部」",
+      "note": "按需切换性能与原生观感。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-m2",
+      "page": "p-menu",
+      "group": "m-more",
+      "title": "缩放 50–100% 自动贴边 / 宽高圆角偏移",
+      "source": [
+        "flyna"
+      ],
+      "type": "滑块",
+      "params": "flyna_panel_scale (默认 85%) 贴呼出侧 + 自绘宽高/圆角/偏移",
+      "note": "大屏单手拇指覆盖轻松。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-m3",
+      "page": "p-menu",
+      "group": "m-more",
+      "title": "A–Z 索引 + GB2312 拼音全库 + 名称搜索",
+      "source": [
+        "ours"
+      ],
+      "type": "内置引擎",
+      "params": "完整中文拼音首字母检索",
+      "note": "找冷门应用极快。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-m4",
+      "page": "p-menu",
+      "group": "m-more",
+      "title": "前四工具固定 · 最近扩至 12 项 · 分身去重",
+      "source": [
+        "free"
+      ],
+      "type": "内置引擎",
+      "params": "SidebarToolOrder 固定前 4 工具，分身带角标不与收藏重复",
+      "note": "高频工具位置恒定。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/SidebarProtocol.kt:9"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-m5",
+      "page": "p-menu",
+      "group": "m-more",
+      "title": "防键盘顶起 · 滑停三个点 0.7s 呼出",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "弹出输入法不顶起面板；回桌面/上滑自动收起；停靠三点 0.7s 呼出",
+      "note": "搜索打字不跳动。",
+      "status": "缺失",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-prof",
+      "page": "p-menu",
+      "group": null,
+      "title": "四象限配置档案",
+      "source": [
+        "new"
+      ],
+      "type": "分组",
+      "params": "左外 / 左内 / 右外 / 右内四象限独立应用表",
+      "note": "本次新增架构级能力。",
+      "status": "分组头",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "m-p1",
+      "page": "p-menu",
+      "group": "m-prof",
+      "title": "左外 / 左内 / 右外 / 右内 独立应用表",
+      "source": [
+        "new"
+      ],
+      "type": "多选名单",
+      "params": "四个象限各自维护独立快捷列表，一键切换档案",
+      "note": "左右手与高频/次高频彻底解耦。",
+      "status": "已有实现（待核）",
+      "frozen": true,
+      "batch": "P1",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/window/PayPanelPage.kt:68"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "p-win",
+      "page": "p-menu",
+      "group": null,
+      "title": "小窗",
+      "source": [
+        "free"
+      ],
+      "type": "底栏页",
+      "params": "大类总闸 · 本轮 P3-A 优先落地，四批次推进",
+      "note": "完整自由浮窗状态机：开窗策略 → 手势 → 贴边 → 轻量打开 → 进阶形态。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P0",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-pol",
+      "page": "p-win",
+      "group": null,
+      "title": "开窗策略",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "突破任意应用、数量上限 1–12、迷你窗豁免、自动收窗、四态分流",
+      "note": "Batch 1 核心交付。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-p1",
+      "page": "p-win",
+      "group": "w-pol",
+      "title": "突破任意应用小窗限制",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "zoomAllowAnyApp · 允许任意 App 以自由浮窗启动",
+      "note": "解除官方白名单限制。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-p2",
+      "page": "p-win",
+      "group": "w-pol",
+      "title": "小窗数量上限 1–12（上限=1 串行模式）",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "zoomMaxWindowCount · 1=Flyme串行不贴边直接关最旧；≥2解除原生上限",
+      "note": "兼顾单窗极简与重度多窗。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/WindowMuteEvents.kt:9"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-p3",
+      "page": "p-win",
+      "group": "w-pol",
+      "title": "迷你窗不占额度 + 超额只关最旧普通窗",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "autoCloseWindow · 迷你窗始终保留不参与裁决",
+      "note": "视频迷你窗不被聊天小窗顶掉。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/WindowMuteEvents.kt:9"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-p4",
+      "page": "p-win",
+      "group": "w-pol",
+      "title": "四态智能分流（全屏→小窗→迷你→贴边）",
+      "source": [
+        "free"
+      ],
+      "type": "内置引擎",
+      "params": "全屏变小窗、小窗收迷你、迷你复小窗、贴边保持原样",
+      "note": "零重复开窗闪烁。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-p5",
+      "page": "p-win",
+      "group": "w-pol",
+      "title": "禁用浮窗名单（ZoomExcluded）",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "名单内应用不应用小窗增强逻辑",
+      "note": "精准规避特殊应用。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-ges",
+      "page": "p-win",
+      "group": null,
+      "title": "窗口手势与小白条",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "关闭方式、独立小白条、上滑迷你、长按静音、边缘全屏、横条沉浸、元素屏蔽",
+      "note": "Batch 2 核心交付。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g1",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "关闭方式（关 / 单击窗外 / 双击窗外 / 轻击横条）",
+      "source": [
+        "flyna"
+      ],
+      "type": "单选",
+      "params": "轻击横条不扩展触摸区、不拦窗外点击透传",
+      "note": "轻击横条最安全不误伤下层应用。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g2",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "独立每帧跟手小白条 + 双击逻辑",
+      "source": [
+        "oupao"
+      ],
+      "type": "单选",
+      "params": "隐藏原生条换独立手柄（横屏贴左右）；双击可选关闭/横屏全屏/全开",
+      "note": "解决原生条横屏别扭与延迟。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g3",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "上滑横条转迷你（快速上滑 / 轻滑两档）",
+      "source": [
+        "ours"
+      ],
+      "type": "单选",
+      "params": "三选一：关闭 | 快速上滑 | 轻微上滑",
+      "note": "平衡防误触与单手效率。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g4",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "长按静音（0.5s & ≤40px 位移容差）",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "可见区长按 0.5s 仅静音当前窗口所属应用，再长按恢复",
+      "note": "40px 位移阈值彻底防拖动误触。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g5",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "迷你窗长按放大 135% / 记位置 / 停靠角",
+      "source": [
+        "oupao"
+      ],
+      "type": "单选",
+      "params": "放大 135% + 记住拖放坐标 + 默认落点(系统/左上/左下/右下)",
+      "note": "看验证码不放大窗、不挡挖孔。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g6",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "左右边缘外拉松手变全屏",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "默认仅下拉底部全屏，开启后左右边外拉松手变全屏",
+      "note": "大屏切全屏更顺手。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g7",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "横条沉浸（不占位、应用不下沉）",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "externalHandleEnabled · 隐藏全面屏条、底条与顶三点，触摸浮现",
+      "note": "不改变应用布局高度。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ColorOsWindowFormSwitch.kt:4"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g8",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "冗余元素清理与屏蔽 C17 两侧边缘拖动",
+      "source": [
+        "oupao"
+      ],
+      "type": "多选名单",
+      "params": "含 3 开关：隐藏顶三点 / 隐藏底角缩放 / 屏蔽 C17 左右边误触缩放",
+      "note": "精准修复 C17 边缘缩放误触。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g8-1",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "隐藏小窗顶部三个点",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_cap_clean · 禁用菜单弹窗",
+      "note": "配合满铺布局顶部零留白。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g8-2",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "隐藏左右下角缩放手柄",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_corner_off · 禁用底角拖拽",
+      "note": "防打字误触缩放。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g8-3",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "屏蔽 C17 小窗两侧边缘拖动",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_no_side_drag · 保留顶/底/角手柄",
+      "note": "防左右滑返回误触缩放。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-g9",
+      "page": "p-win",
+      "group": "w-ges",
+      "title": "横屏关闭后恢复默认大小",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_zoom_forget_size · 下次打开恢复默认尺寸",
+      "note": "避免沿用上次缩小的窗口尺寸。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-dock",
+      "page": "p-win",
+      "group": null,
+      "title": "贴边与浮标",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "自动贴边、贴边挂机、浮标上限 12、4dp 贴边白条、横屏位置、媒体分档",
+      "note": "Batch 3 核心交付。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-d1",
+      "page": "p-win",
+      "group": "w-dock",
+      "title": "贴边挂机保活（含锁屏后台网络豁免）",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "floatKeepAlive · 收成浮标保持前台运行不暂停、锁屏不断网（耗电上升）",
+      "note": "游戏挂机与大文件下载不断流。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt:98"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-d2",
+      "page": "p-win",
+      "group": "w-dock",
+      "title": "浮标数量上限 1–12 个",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "floatHandleMaxCount · 最多 12 个同时挂机浮标",
+      "note": "防止内存与电量失控。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt:98"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-d3",
+      "page": "p-win",
+      "group": "w-dock",
+      "title": "4dp 贴边极简白条（长按恢复图标）",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "floatHandleWhiteBar · 4dp 宽距边 8dp，2s 变淡，长按拖动恢复图标",
+      "note": "辨识度与操控性优于纯竖线。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt:98"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-d4",
+      "page": "p-win",
+      "group": "w-dock",
+      "title": "自动贴边名单（AutoDock）",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "名单应用全屏上滑回桌面自动收成贴边浮标继续运行",
+      "note": "游戏一键上滑无缝挂机。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-d5",
+      "page": "p-win",
+      "group": "w-dock",
+      "title": "横屏默认停靠位置（跟随 / 左 / 右）",
+      "source": [
+        "free"
+      ],
+      "type": "单选",
+      "params": "zoomLandscapeSide · 横屏开窗停靠侧",
+      "note": "不遮挡横屏主视野。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/coui/CouiPage.kt:92"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-d6",
+      "page": "p-win",
+      "group": "w-dock",
+      "title": "上滑不暂停 + 贴边/息屏播放分档",
+      "source": [
+        "oupao"
+      ],
+      "type": "单选",
+      "params": "上滑不打断播放 + 仅贴边继续 / 仅息屏继续 / 全部开启",
+      "note": "轻度听播更省电。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-lit",
+      "page": "p-win",
+      "group": null,
+      "title": "轻量打开（9 场景）",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "9 大场景独立开关、按应用×场景排除、登录授权回传放行",
+      "note": "Batch 4 核心交付。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1",
+      "page": "p-win",
+      "group": null,
+      "title": "9 大触发场景独立开关",
+      "source": [
+        "oupao"
+      ],
+      "type": "分组",
+      "params": "融合 Oupao 8 场景 + Free 剪贴板场景",
+      "note": "点击展开全部 9 个独立场景开关。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-1",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "竖屏打开通知",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "zoomLaunchNotice / K_LIGHT_NOTIF_PORT",
+      "note": "竖屏点通知小窗回复。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ParallelZoomPlanner.kt:7"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-2",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "横屏打开通知（点横幅自动收起）",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "zoomLaunchHeadsUp / K_LIGHT_NOTIF_LAND",
+      "note": "横屏看剧点通知不切全屏。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ParallelZoomPlanner.kt:7"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-3",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "控制中心（含长按）",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "zoomLaunchControlCenter / K_LIGHT_QS",
+      "note": "控制中心跳转以小窗打开。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ParallelZoomPlanner.kt:7"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-4",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "跳转到系统设置",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "K_LIGHT_JUMP_SETTINGS",
+      "note": "跨应用跳设置页小窗呈现。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-5",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "应用间跳转",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "zoomLaunchInterApp / K_LIGHT_JUMP_THIRD",
+      "note": "普通跨 App 跳转小窗打开。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ParallelZoomPlanner.kt:7"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-6",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "分享至应用",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "K_LIGHT_SHARE（回传类放行原厂）",
+      "note": "分享面板接收端以小窗打开。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-7",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "文本操作（划词翻译/搜索）",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "K_LIGHT_TEXT",
+      "note": "划词查词即看即走。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-8",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "游戏内跳转",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "K_LIGHT_GAME",
+      "note": "防游戏切后台断线重连。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l1-9",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "剪贴板触发跳转",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "zoomLaunchClipboard",
+      "note": "复制链接/口令直达小窗。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ParallelZoomPlanner.kt:7"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l2",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "按「应用 × 场景」精细排除列表",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "ZoomSceneExcludedScreen · 单应用按场景勾选保留全屏",
+      "note": "精细控制无误伤。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/notify/StatusTickerController.kt:72"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-l3",
+      "page": "p-win",
+      "group": "w-l1",
+      "title": "登录 / 授权 / 选图 / 分享回传放行原厂",
+      "source": [
+        "free"
+      ],
+      "type": "内置引擎",
+      "params": "需回传结果的跨应用流程不改写",
+      "note": "保障三方登录回调 100% 稳定。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-adv",
+      "page": "p-win",
+      "group": null,
+      "title": "进阶形态",
+      "source": [
+        "oupao"
+      ],
+      "type": "分组",
+      "params": "便捷/自由双模式、新开最大、满铺布局、平行小窗、叠放错开、联系人栏",
+      "note": "P4 差异化阶段交付。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-a1",
+      "page": "p-win",
+      "group": "w-adv",
+      "title": "便捷 / 自由双模式 + 新开默认最大",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_dual_mode + oupao_open_max · 慢拖小白条切换自由态",
+      "note": "还原 Flyme 轻便阅后即走交互。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-a2",
+      "page": "p-win",
+      "group": "w-adv",
+      "title": "Flyme 满铺小窗布局",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_flyme_win · 内容向上铺到三点下方、向下铺到底边",
+      "note": "最大化小窗可视面积。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-a3",
+      "page": "p-win",
+      "group": "w-adv",
+      "title": "平行小窗（二级页保留）",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_split_win · 全屏朋友圈/公众号时另开主页小窗，返回不掉桌面",
+      "note": "看文章回消息两不误。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-a4",
+      "page": "p-win",
+      "group": "w-adv",
+      "title": "小窗叠放自动向下错开",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_zoom_cascade · 多窗打开依次错开防完全重叠",
+      "note": "方便直接点击切换。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "w-a5",
+      "page": "p-win",
+      "group": "w-adv",
+      "title": "小窗底部联系人头像栏（QQ/微信/TIM）",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_contact_bar · 窗口底部显示最近联系人直切会话",
+      "note": "IM 多会话高频切换利器。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-A",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "p-notif",
+      "page": "p-menu",
+      "group": null,
+      "title": "通知",
+      "source": [
+        "free"
+      ],
+      "type": "底栏页",
+      "params": "大类总闸 · 气泡通知、免打扰、状态栏滚动与音乐歌词、收纳箱、即时建议",
+      "note": "P3-B 交付，时钟位滚动通知与歌词互斥协调。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P0",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-bub",
+      "page": "p-notif",
+      "group": null,
+      "title": "气泡通知",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "200 应用三列矩阵、缩放比例、预览透明度、超时/常驻、到点处理、队列与分身直达",
+      "note": "择优 Free 气泡引擎 + Oupao 三列矩阵与手势。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-b1",
+      "page": "p-notif",
+      "group": "n-bub",
+      "title": "200 应用三列矩阵（气泡 / 信息 / 屏蔽横幅）",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "MAX=200 · 每应用独立三开关 + 一键全开关，分身独立成键直达聊天页",
+      "note": "可单应用仅屏蔽横幅而不弹气泡。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-b2",
+      "page": "p-notif",
+      "group": "n-bub",
+      "title": "气泡 / 图标 / 角标比例（60–140% / 60–150% / 50–180%）",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "三项比例各自独立微调（默认 100%）",
+      "note": "适配不同屏幕与视觉偏好。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-b3",
+      "page": "p-notif",
+      "group": "n-bub",
+      "title": "内容浮层预览 · 透明度 35–100% · 仅边缘显示",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "默认透明度 88%，显示时长 1–15s（随字数自适应）",
+      "note": "不挡主画面又能扫清消息。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-b4",
+      "page": "p-notif",
+      "group": "n-bub",
+      "title": "停留时长 3–60s（最右常驻）+ 到点三处理",
+      "source": [
+        "free"
+      ],
+      "type": "单选",
+      "params": "超时后可选：贴边收起 | 原地变暗留置 | 直接消失（另支持只通知模式）",
+      "note": "覆盖短提醒与重要常驻两类需求。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-b5",
+      "page": "p-notif",
+      "group": "n-bub",
+      "title": "队列展开 · 横竖屏分别记落点 · 拖动贴边",
+      "source": [
+        "free"
+      ],
+      "type": "内置引擎",
+      "params": "上滑或长按展开一排点哪条开哪条，横竖屏坐标独立记忆",
+      "note": "多消息并发井井有条。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-b6",
+      "page": "p-notif",
+      "group": "n-bub",
+      "title": "关闭手势（双击关闭 vs 上下滑手势）",
+      "source": [
+        "oupao"
+      ],
+      "type": "单选",
+      "params": "双击关闭与上下滑（切换消息/上滑关/下滑关/上下滑都关）互斥",
+      "note": "贴合单手清气泡习惯。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-dnd",
+      "page": "p-notif",
+      "group": null,
+      "title": "免打扰",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "前台应用 / 游戏模式 / 锁屏息屏三项独立",
+      "note": "互不干扰，避免重复提醒。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-d1",
+      "page": "p-notif",
+      "group": "n-dnd",
+      "title": "跳过当前前台应用 / 游戏模式 / 锁屏息屏",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "三项独立开关（均默认开启）",
+      "note": "正在聊天时不重复弹气泡。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-bar",
+      "page": "p-notif",
+      "group": null,
+      "title": "状态栏实时信息（滚动通知 + 音乐歌词）",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "整行横向滚动 + Flyme/ColorOS 音乐歌词，统一槽位互斥调度",
+      "note": "新通知临时滚动 → 结束后自动恢复歌词。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-s1",
+      "page": "p-notif",
+      "group": "n-bar",
+      "title": "状态栏整行横向滚动开关",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "statusScrollEnabled · 「应用 · 标题正文」整行滚动，短文本静止",
+      "note": "告别长通知分页翻页。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/notify/HeadsUpSilenceHook.kt:248"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-s2",
+      "page": "p-notif",
+      "group": "n-bar",
+      "title": "滚动轮数 1–5 轮 / 速度 40–300 px/s",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "默认 1 轮 · 150 px/s",
+      "note": "自由匹配个人阅读速度。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-s3",
+      "page": "p-notif",
+      "group": "n-bar",
+      "title": "过滤名单（主应用与分身分开列）",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "StatusScrollFilterScreen · 屏蔽下载进度/营销通知进状态栏",
+      "note": "保持状态栏清爽。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/notify/HeadsUpSilenceHook.kt:6"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-s4",
+      "page": "p-notif",
+      "group": "n-bar",
+      "title": "状态栏音乐歌词（10–20dp + 酷狗 Flyme 伪装）",
+      "source": [
+        "oupao"
+      ],
+      "type": "滑块",
+      "params": "oupao_status_lyrics + 字号 10–20dp（默认 14dp），支持 ticker & lyricInfo",
+      "note": "听歌看词刚需，与滚动通知和平共存。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/notify/StatusTickerController.kt:292"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-box",
+      "page": "p-notif",
+      "group": null,
+      "title": "通知收纳箱",
+      "source": [
+        "oupao"
+      ],
+      "type": "分组",
+      "params": "长按收纳、静默自动归档、系统设置页入口注入",
+      "note": "可选作用域，满足重度降噪需求。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-x1",
+      "page": "p-notif",
+      "group": "n-box",
+      "title": "长按收入收纳箱 + 自动收纳静默通知",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "NotifBox / NotifBoxRules",
+      "note": "净化通知中心。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-x2",
+      "page": "p-notif",
+      "group": "n-box",
+      "title": "注入「设置 → 通知与控制中心 → 通知收纳」",
+      "source": [
+        "oupao"
+      ],
+      "type": "动作",
+      "params": "com.oplus.notificationmanager 可选作用域注入并支持直跳",
+      "note": "与原生设置浑然一体。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/FloatHandleMuteHook.kt:22"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-sug",
+      "page": "p-notif",
+      "group": null,
+      "title": "本机即时建议",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "全部本机离线完成：硬件、音乐名单、剪贴板实体/口令、网页跳原App、三档常亮、位置编辑",
+      "note": "三仓融合最全建议集。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-g1",
+      "page": "p-notif",
+      "group": "n-sug",
+      "title": "手电筒关闭 / 新装应用一键打开",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "默认开启（受建议总开关控制）",
+      "note": "防忘关手电筒、装完即开。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-g2",
+      "page": "p-notif",
+      "group": "n-sug",
+      "title": "耳机连接推荐音乐（含自定义/隐藏音乐列表）",
+      "source": [
+        "oupao"
+      ],
+      "type": "多选名单",
+      "params": "oupao_sug_music + Page 3 自定义/隐藏包名",
+      "note": "避免推荐错误播放器。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-g3",
+      "page": "p-notif",
+      "group": "n-sug",
+      "title": "剪贴板本机识别（电话/链接/地址/快递/口令/浏览器）",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "Free 实体识别 + Oupao 口令识别与无匹配走浏览器兜底",
+      "note": "隐私全离线，覆盖国内高频口令。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-g4",
+      "page": "p-notif",
+      "group": "n-sug",
+      "title": "浏览网页建议打开原应用（Via / 欢太）",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_sug_web · 可选作用域",
+      "note": "网页一键无缝切回原生 App。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-g5",
+      "page": "p-notif",
+      "group": "n-sug",
+      "title": "临时常亮（退出应用 / 固定 15 分钟 / 息屏恢复）",
+      "source": [
+        "flyna"
+      ],
+      "type": "单选",
+      "params": "融合 Oupao、Flyna(15min) 与 Free(至息屏) 三档 + 不贴边开关",
+      "note": "看攻略/亮码/读长文全覆盖。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "n-g6",
+      "page": "p-notif",
+      "group": "n-sug",
+      "title": "可视化拖拽编辑建议气泡位置",
+      "source": [
+        "oupao"
+      ],
+      "type": "动作",
+      "params": "拖动预览气泡保存屏幕落点",
+      "note": "所见即所得。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-B",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "p-sys",
+      "page": "p-menu",
+      "group": null,
+      "title": "系统增强",
+      "source": [
+        "oupao"
+      ],
+      "type": "底栏页",
+      "params": "大类总闸 · 多任务、侧滑扩展、全局索引、游戏屏蔽、锁屏与电源、内容拖拽",
+      "note": "P3-C 交付，锁屏滑输与软重启保留（默认关）。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P0",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-rec",
+      "page": "p-sys",
+      "group": null,
+      "title": "多任务与桌面",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "隐藏小窗/迷你窗卡片、开机清多任务、上滑浮窗加宽、屏蔽侧边栏、移除启动遮罩",
+      "note": "净化最近任务与边缘手势。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-r1",
+      "page": "p-sys",
+      "group": "s-rec",
+      "title": "多任务隐藏小窗 / 迷你窗卡片",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "应用本身照常运行，避免误划杀后台",
+      "note": "桌面多任务更整洁。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-r2",
+      "page": "p-sys",
+      "group": "s-rec",
+      "title": "重启后静默清空最近任务列表",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_recents_clear_boot（下次重启生效，不影响数据）",
+      "note": "开机首次打开多任务干净清爽。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-r3",
+      "page": "p-sys",
+      "group": "s-rec",
+      "title": "全屏上滑转浮窗热区加宽（去掉分屏）",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_rapid_wide · 任意松手直接进浮窗",
+      "note": "提升全屏上滑进小窗成功率。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-r4",
+      "page": "p-sys",
+      "group": "s-rec",
+      "title": "屏蔽原生侧边栏滑动（保留中转站）",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_sidebar_noswipe · 「更多→工具→中转站」照常可用",
+      "note": "避免与轮盘/索引条冲突。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-r5",
+      "page": "p-sys",
+      "group": "s-rec",
+      "title": "移除应用启动遮罩（非必要不建议）",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_no_splash（默认关）· 跳过 Splash 预览遮罩",
+      "note": "极客可选。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/config/ParallelZoom.kt:14"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-ges",
+      "page": "p-sys",
+      "group": null,
+      "title": "手势扩展（侧滑预测返回）",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "边缘内滑续滑切小窗或开更多面板",
+      "note": "零改写原厂返回事件流。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-g1",
+      "page": "p-sys",
+      "group": "s-ges",
+      "title": "侧滑扩展模式（关闭 / 小窗 / 更多）",
+      "source": [
+        "free"
+      ],
+      "type": "单选",
+      "params": "predictiveBackMode · 全屏↔小窗互切或直接打开起手侧更多面板",
+      "note": "高频返回手势无缝升级。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-g2",
+      "page": "p-sys",
+      "group": "s-ges",
+      "title": "触发距离 16–200dp + 下拉 ±20° 角度门限",
+      "source": [
+        "free"
+      ],
+      "type": "滑块",
+      "params": "默认 100dp · 下拉需接近竖直防误触，未滑够原样走返回",
+      "note": "极低误触率。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-idx",
+      "page": "p-sys",
+      "group": null,
+      "title": "全局字母索引条",
+      "source": [
+        "oupao"
+      ],
+      "type": "分组",
+      "params": "左右/两侧呼出、全局/仅桌面、拼音排序、★ 停 2 秒联动",
+      "note": "装机应用多时极速检索。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-i1",
+      "page": "p-sys",
+      "group": "s-idx",
+      "title": "索引条呼出位置（右/左/两侧）与全局/桌面范围",
+      "source": [
+        "oupao"
+      ],
+      "type": "单选",
+      "params": "Cfg.idxSide() + oupao_idx_global",
+      "note": "自由权衡全局效率与边缘冲突。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-i2",
+      "page": "p-sys",
+      "group": "s-idx",
+      "title": "拼音排序 + ★ 停留 2 秒呼出固定应用面板",
+      "source": [
+        "oupao"
+      ],
+      "type": "动作",
+      "params": "拼音分组排序，停留在顶部 ★ 2 秒联动固定面板",
+      "note": "打通索引与固定面板。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-game",
+      "page": "p-sys",
+      "group": null,
+      "title": "游戏模式（4 项细分屏蔽）",
+      "source": [
+        "oupao"
+      ],
+      "type": "分组",
+      "params": "游戏内独立控制 4 类元素屏蔽",
+      "note": "灵活保留消息气泡同时禁用边缘手势。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-gm1",
+      "page": "p-sys",
+      "group": "s-game",
+      "title": "游戏内屏蔽底角轮盘菜单",
+      "source": [
+        "ours"
+      ],
+      "type": "开关",
+      "params": "oupao_game_block / pauseInGameMode",
+      "note": "防止激烈操作底角滑出轮盘。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/MiniWindowMute.kt:785"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-gm2",
+      "page": "p-sys",
+      "group": "s-game",
+      "title": "游戏内屏蔽字母索引条",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_idx_game",
+      "note": "防边缘误开字母索引。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-gm3",
+      "page": "p-sys",
+      "group": "s-game",
+      "title": "游戏内屏蔽即时建议气泡",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_game_block_sug",
+      "note": "不弹手电筒/剪贴板建议。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-gm4",
+      "page": "p-sys",
+      "group": "s-game",
+      "title": "游戏内屏蔽消息通知气泡",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "skipInGameMode（默认开）",
+      "note": "沉浸游戏无遮挡。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-lp",
+      "page": "p-sys",
+      "group": null,
+      "title": "锁屏与电源",
+      "source": [
+        "oupao"
+      ],
+      "type": "分组",
+      "params": "锁屏数字滑输 + 电源菜单软重启（已定保留，默认关）",
+      "note": "放在最后一批稳妥落地。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-l1",
+      "page": "p-sys",
+      "group": "s-lp",
+      "title": "锁屏数字键盘滑动输入密码",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "oupao_keyguard_slide（默认关）· 连续划过数字，删除/确认照旧点按",
+      "note": "单手盲解密码极快。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-l2",
+      "page": "p-sys",
+      "group": "s-lp",
+      "title": "电源菜单自绘「软重启」按钮",
+      "source": [
+        "oupao"
+      ],
+      "type": "开关",
+      "params": "PowerMenu / SoftReboot（默认关）· 长按电源键关机页注入",
+      "note": "调试重载系统服务一步到位。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/ControlScreen.kt:133"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-oth",
+      "page": "p-sys",
+      "group": null,
+      "title": "内容拖拽与面板隐藏",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "按应用内容拖拽白名单解锁 + 隐藏面板应用",
+      "note": "工程安全优先。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-o1",
+      "page": "p-sys",
+      "group": "s-oth",
+      "title": "按应用内容拖拽白名单解锁",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "DragUnlockScreen · 默认空即关，仅对名单应用解除拖拽限制",
+      "note": "避免全局补白名单导致冷启动异常。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/ui/ControlScreen.kt:140"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "s-o2",
+      "page": "p-sys",
+      "group": "s-oth",
+      "title": "隐藏「更多」面板指定应用",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "PanelHidden · 仅影响面板展示，不改侧边栏原配置",
+      "note": "隐藏隐私或系统冗余工具。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P3-C",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ColorOsAllAppsWindow.kt:50"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "p-gen",
+      "page": "p-menu",
+      "group": null,
+      "title": "通用",
+      "source": [
+        "ours"
+      ],
+      "type": "底栏页",
+      "params": "无大类总闸 · 模块总开关、运行状态、环境门禁、主题外观、名单与运维诊断",
+      "note": "模块自身底座与运维中心。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P0",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-run",
+      "page": "p-gen",
+      "group": null,
+      "title": "运行状态与热更新",
+      "source": [
+        "ours"
+      ],
+      "type": "分组",
+      "params": "总开关、框架连接、分级作用域、安装汇总、热同步",
+      "note": "免重启即时生效。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-r1",
+      "page": "p-gen",
+      "group": "g-run",
+      "title": "模块总开关与远程配置热同步",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "libxposed API 102 远程 SharedPreferences，关闭保留通道、修改即时生效",
+      "note": "调参零等待免重启。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/hook/zoom/WindowMuteHookInstaller.kt:4"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-r2",
+      "page": "p-gen",
+      "group": "g-run",
+      "title": "分级作用域清单（必需 5 + 可选扩展）",
+      "source": [
+        "ours"
+      ],
+      "type": "内置引擎",
+      "params": "必需：system / systemui / launcher / smartsidebar / pscanvas；可选：notificationmanager / 音乐 / 浏览器",
+      "note": "避免无谓 Hook 降低功耗。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ParallelZoomPlanner.kt:2"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-r3",
+      "page": "p-gen",
+      "group": "g-run",
+      "title": "钩子安装汇总（ok / fail + 原因码）",
+      "source": [
+        "free"
+      ],
+      "type": "动作",
+      "params": "直观展示各进程 Hook 命中状态，便于快速排障",
+      "note": "一目了然定位 ROM 兼容差异。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-gate",
+      "page": "p-gen",
+      "group": null,
+      "title": "环境门禁与全局名单",
+      "source": [
+        "free"
+      ],
+      "type": "分组",
+      "params": "横屏/键盘/锁屏息屏门禁 + 前台黑名单",
+      "note": "全局兜底防误触。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-g1",
+      "page": "p-gen",
+      "group": "g-gate",
+      "title": "横屏 / 键盘弹出 / 锁屏息屏自动暂停",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "三项独立保护，离开状态自动恢复",
+      "note": "根治打字与口袋误触。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-g2",
+      "page": "p-gen",
+      "group": "g-gate",
+      "title": "全局前台黑名单（Blacklist）",
+      "source": [
+        "free"
+      ],
+      "type": "多选名单",
+      "params": "名单应用在前台时模块全部功能停用，离开恢复",
+      "note": "银行/支付/特殊软件一键回避。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-thm",
+      "page": "p-gen",
+      "group": null,
+      "title": "COUI 外观与主题定制",
+      "source": [
+        "flyna"
+      ],
+      "type": "分组",
+      "params": "COUI 2.1.0 主框架 + 纯黑 OLED + 动态取色 + 5 调色盘 / 8 强调色 + 玻璃模糊",
+      "note": "原生 ColorOS 17 质感叠加个性化。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-t1",
+      "page": "p-gen",
+      "group": "g-thm",
+      "title": "浅色 / 深色 / 跟随系统 + 纯黑 OLED 背景",
+      "source": [
+        "flyna"
+      ],
+      "type": "单选",
+      "params": "COUI 2.1.0 + theme_pure_black_title",
+      "note": "纯黑背景更适配 OLED 省电。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-t2",
+      "page": "p-gen",
+      "group": "g-thm",
+      "title": "Monet 动态取色 · 5 调色盘 · 8 强调色 · 玻璃模糊",
+      "source": [
+        "flyna"
+      ],
+      "type": "单选",
+      "params": "色调/中性/鲜艳/表现/单色 + 8 强调色 + 液态玻璃模糊开关",
+      "note": "满足原生党与个性化配色需求。",
+      "status": "缺失",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-ops",
+      "page": "p-gen",
+      "group": null,
+      "title": "数据、快捷入口与诊断",
+      "source": [
+        "oupao"
+      ],
+      "type": "分组",
+      "params": "JSON 备份恢复、8MB 循环日志导出、快捷磁贴、隐桌面图标、更新与关于",
+      "note": "完整运维闭环。",
+      "status": "分组头",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-o1",
+      "page": "p-gen",
+      "group": "g-ops",
+      "title": "配置 JSON 导出 / 导入备份",
+      "source": [
+        "oupao"
+      ],
+      "type": "动作",
+      "params": "Kotlinx Serialization JSON 一键备份全部参数与名单",
+      "note": "换机 3 秒无痛迁移。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/apps/LauncherAppRepository.kt:25"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-o2",
+      "page": "p-gen",
+      "group": "g-ops",
+      "title": "日志等级 + 8MB 循环上限 + 一键打包导出",
+      "source": [
+        "oupao"
+      ],
+      "type": "动作",
+      "params": "/data/system/oupao.log 上限 8MB，按需开启详细日志",
+      "note": "反馈 Bug 自带完整现场。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ParallelZoomPlanner.kt:2"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-o3",
+      "page": "p-gen",
+      "group": "g-ops",
+      "title": "控制中心快捷磁贴 / 隐藏桌面图标",
+      "source": [
+        "free"
+      ],
+      "type": "开关",
+      "params": "SettingsTileService 快捷磁贴 + LauncherAlias 隐藏桌面图标",
+      "note": "高频直达与极简桌面兼得。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ColorOsAllAppsWindow.kt:7"
+      ],
+      "upstreamCommits": []
+    },
+    {
+      "id": "g-o4",
+      "page": "p-gen",
+      "group": "g-ops",
+      "title": "更新检查（同签名覆盖）/ 关于 / GPL-3.0 许可",
+      "source": [
+        "free"
+      ],
+      "type": "动作",
+      "params": "UpdateOverlay + AboutScreen + 同签名覆盖保留设置",
+      "note": "平滑升级不丢配置。",
+      "status": "已有实现（待核）",
+      "frozen": false,
+      "batch": "P2",
+      "evidence": [
+        "app/src/main/kotlin/io/github/mangi/flymefreeform/platform/coloros/ColorOsAllAppsWindow.kt:309"
+      ],
+      "upstreamCommits": []
+    }
+  ]
+}

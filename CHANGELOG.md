@@ -2,6 +2,22 @@
 
 本文件按「一次重构阶段一次记录」整理，详细实现与验收清单见 `docs/` 下对应文档。
 
+## 0.3.0 增量整合（merge-0.3.0）
+
+上游 Free / Oupao / Flyna 增量并入。**只写本次差量**，扇形菜单域零改动。
+
+- **修复：更多面板「最近文件」工具点了没反应**。该工具在原厂 `RecentFilesTool` 上没有 `handle()` 实现，
+  旧路径 `PageRoutUtils.startSysTool` 落到空转。改为调用原厂 `UserPanelView.userPanelRecentFiles(false)`：
+  面板未展开时先 `toShowUserPanel(PANEL_SHOW_STATE)`，等展开动画结束（`isUserPanelExcessAnimRunning()=false`）
+  再挂子面板，并按 `MainPanelSizeHelper` 撑到侧边栏正常宽度（否则缩略图被裁一半）。
+  拿不到面板实例时**回退原路径**，最坏等于改动前。来源：Free `afd8b1f`。
+- **修复：锁屏滑动输入 5 条缺陷**。滑出键盘外不取消选中、滑回同一数字不能连续输入、滑过删除键后仍会补输入、
+  解锁后键盘上移淡出期间误触连震。补齐 `aborted` 作废态、`inKeypadArea()` 键区并集判定、
+  `keyguardDismissing()` 退场判定（含 120ms `isKeyguardLocked` 缓存）。来源：Oupao `4712`~`4716`。
+- 交付审计：`PLAN_0_3_1.json` / `.md` / `PLAN_0_3_1_TABLES.md`（149 节点逐项证据）、
+  `INTEGRATION_0.3.0_REPORT.md`（四张表 + 冻结区零改动证明 + 回滚命令）。
+- 第三方声明补 `Mangi-11/Flyna`（GPL-3.0）署名行。
+
 ## 0.3.2
 
 （versionCode 105）改完设置立刻生效 + 设置页说明收进「?」。
