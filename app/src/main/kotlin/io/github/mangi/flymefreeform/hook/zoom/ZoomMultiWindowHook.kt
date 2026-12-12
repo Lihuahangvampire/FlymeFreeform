@@ -36,6 +36,7 @@ internal class ZoomMultiWindowHook(
     private val configuration: ProcessConfiguration,
 ) {
     private val reported = AtomicInteger()
+    private val exitLogBudget = AtomicInteger(10)
 
     fun install(classLoader: ClassLoader) {
         val service = runCatching { classLoader.loadClass(SERVICE_CLASS) }.getOrNull()
@@ -67,6 +68,55 @@ internal class ZoomMultiWindowHook(
                 }
             module.log(Log.INFO, TAG, "ZOOM_MULTI_INSTALLED_1", null)
         }.onFailure { module.log(Log.WARN, TAG, "ZOOM_MULTI_HOOK_FAILED", it) }
+
+        installExitProbe(classLoader)
+    }
+
+    /**
+     * 只观测、不改行为的探针：`exitZoomWindow(Task, int, boolean, boolean)`。
+     *
+     * 反编译 `OplusZoomStarter.updateTaskForZoom` 里有两处 `exitZoomWindow(..., 6, true, true)`
+     * （“目标应用不支持小窗时，先关掉源小窗”），这是 `moveAllZoomTaskToBack` 之外的第二条
+     * 清场路径。先拿到 reason=6 的真实调用现场（哪个包、什么场景），再决定拦哪一条，
+     * 避免误伤用户主动关窗（reason 不是 6）。
+     */
+    private fun installExitProbe(classLoader: ClassLoader) {
+        val service = runCatching { classLoader.loadClass(SERVICE_CLASS) }.getOrNull() ?: return
+        val method =
+            service.declaredMethods.firstOrNull { it.name == EXIT_METHOD && it.parameterCount == 4 }
+                ?: run {
+                    module.log(Log.WARN, TAG, "ZOOM_MULTI_EXIT_NO_METHOD", null)
+                    return
+                }
+        runCatching {
+            method.isAccessible = true
+            module
+                .hook(method)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .setId("flymefreeform.zoom.multi.exit_probe")
+                .intercept { chain ->
+                    val reason = chain.args.getOrNull(1) as? Int
+                    if (reason == 6 && exitLogBudget.getAndDecrement() > 0) {
+                        module.log(
+                            Log.INFO,
+                            TAG,
+                            "ZOOM_MULTI_EXIT6_" + describeTask(chain.args.firstOrNull()) + "_anim=" +
+                                chain.args.getOrNull(3),
+                            null,
+                        )
+                    }
+                    chain.proceed()
+                }
+        }.onFailure { module.log(Log.WARN, TAG, "ZOOM_MULTI_EXIT_PROBE_FAILED", it) }
+    }
+
+    private fun describeTask(task: Any?): String {
+        val target = task ?: return "null"
+        val pkg =
+            runCatching { target.javaClass.getMethod("getBasePackageName").invoke(target) as? String }
+                .getOrNull()
+        val id = runCatching { target.javaClass.getMethod("getTaskId").invoke(target) as? Int }.getOrNull()
+        return "pkg=" + (pkg ?: "?") + "_tid=" + (id ?: -1)
     }
 
     private fun multiEnabled(): Boolean {
@@ -78,5 +128,6 @@ internal class ZoomMultiWindowHook(
         const val TAG = "FlymeFreeform"
         const val SERVICE_CLASS = "com.android.server.wm.OplusZoomWindowManagerService"
         const val MOVE_METHOD = "moveAllZoomTaskToBack"
+        const val EXIT_METHOD = "exitZoomWindow"
     }
 }
