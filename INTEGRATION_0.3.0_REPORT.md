@@ -571,3 +571,24 @@ D/SmartSidebar.RecentFilePanel: (main)subscribeAllLabelData update
 
 原表「74 项缺失」是初筛快照，随后的批次已经补进来 20 项以上，所以本轮不再按 74 条直接排期，
 而是以上述 18 项缺口作为 P3-A / P3-C 的待做清单（文件末尾已排下一轮入口）。
+
+### §18.1 更正：上一版「已居中」结论只覆盖通知通道
+
+用户反馈「现在的效果根本不居中」「小窗只剩一个，多的会自己关」，两条都成立：
+
+1. **不居中**：`491947a` 的门禁是 `categoryZoomEnabled && zoomMaxWindows == 1`，而用户常态是
+   「跟随系统 / ≥2」，钩子根本没生效；我先前量到的 123/121 是**通知点击通道**的原生居中
+   （该通道走 `startZoomWindow`，本来就不经过 `calcLaunchBounds`），拿它当修复证据是错的。
+2. **只能开一个**：为凑门禁我把上限从 5 改成 1，之后改回 5 并最终改成「跟随系统」
+   （诊断日志 `19:01:55 CONFIG_PUSH_SENT` + `SETTINGS_COMMITTED` 为证）。
+
+修正（commit `3eafeb1`）：
+
+- 去掉「上限 = 1」门禁，只保留小窗总闸；多窗纵向错开仍由 `FloatCascadeHook` 负责；
+- 增加现场日志：`ZOOM_CENTER_APPLIED_flag*_*->*`（真改了）、
+  `ZOOM_CENTER_SKIP_side_flag` / `ZOOM_CENTER_SKIP_landscape`（进了但按规则不改）；
+- 编译 `build=0`、单测 `alltest=0`、行数门禁 `gate=0`、zygote 重启后 `ZOOM_CENTER_INSTALLED_1`。
+
+仍待现场一条日志才能定性：从侧边栏点应用开小窗后
+`adb logcat -d | grep ZOOM_CENTER`，出现 APPLIED 即修好；只有 SKIP 则说明这条启动链路带的
+flag 被判定为「明确靠边」，下一步要把 portrait 下的 side_flag 豁免掉（V-10）。
