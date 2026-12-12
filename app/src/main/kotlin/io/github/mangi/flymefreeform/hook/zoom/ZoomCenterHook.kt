@@ -30,16 +30,18 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * 横屏不接管：横屏有独立的「横屏小窗位置」设置（[ZoomLandscapeSideHook]）。
  *
- * ## 生效条件（与上游一致，不新增配置键）
+ * ## 生效条件（0.3.2 起不再绑定小窗上限）
  *
- * 小窗大类总闸开 **且**「小窗数量上限 = 1」。上限为 0（跟随系统）时数量不可知，
- * 多窗堆叠下强行居中会让新窗盖住旧窗，因此不接管。
+ * 小窗大类总闸开即接管；多窗的纵向错开由 [FloatCascadeHook] 负责，与横向居中不冲突。
+ * 早期照抄上游写成「且小窗上限 = 1」，实测在该条件下用户常态配置（跟随系统 / ≥2）里
+ * 功能完全不生效，等于没修，故 0.3.2 去掉这条门禁。
  */
 internal class ZoomCenterHook(
     private val module: XposedModule,
     private val configuration: ProcessConfiguration,
 ) {
     private val applied = AtomicInteger()
+    private val skipBudget = AtomicInteger(6)
 
     fun install(classLoader: ClassLoader) {
         val policy =
@@ -93,7 +95,7 @@ internal class ZoomCenterHook(
     /** 竖屏、未明确要求靠左/靠右时，把落点改成水平居中。 */
     private fun centerIfNeeded(policy: Any?, rect: Rect, visibleWidth: Int, flag: Int) {
         if (!centerEnabled()) return
-        if (ZoomCenterGeometry.isSideFlag(flag)) return
+        if (ZoomCenterGeometry.isSideFlag(flag)) { skip("side_flag", flag); return }
         val windowBounds = OemReflect.readField(policy, "mWindowBounds") as? Rect
         val centerX: Int
         val portrait: Boolean
@@ -106,7 +108,7 @@ internal class ZoomCenterHook(
             centerX = width / 2
             portrait = height > width
         }
-        if (!portrait) return
+        if (!portrait) { skip("landscape", flag); return }
         val targetWidth = rect.width()
         val left = ZoomCenterGeometry.centeredLeft(centerX, visibleWidth)
         val right = ZoomCenterGeometry.centeredRight(left, targetWidth)
@@ -126,10 +128,19 @@ internal class ZoomCenterHook(
         }
     }
 
-    /** 小窗总闸开 且 明确只允许一个小窗时才接管。 */
+    /**
+     * 小窗总闸开即接管（见类注释「生效条件」）。
+     */
     private fun centerEnabled(): Boolean {
         val settings = configuration.snapshot
-        return settings.categoryZoomEnabled && settings.zoomMaxWindows == 1
+        return settings.categoryZoomEnabled
+    }
+
+    /** 只报前几次：用来区分「钩子没进」与「进了但不该改」，用户反馈时看这一行就够。 */
+    private fun skip(reason: String, flag: Int) {
+        if (skipBudget.getAndDecrement() > 0) {
+            module.log(Log.INFO, TAG, "ZOOM_CENTER_SKIP_" + reason + "_flag" + flag, null)
+        }
     }
 
     private companion object {
