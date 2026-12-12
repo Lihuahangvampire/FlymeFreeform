@@ -71,6 +71,10 @@ internal data class ModuleSettingsSnapshot(
     val fillOuterWithRecent: Boolean = ModulePreferences.DEFAULT_FILL_OUTER_WITH_RECENT,
     val outsideTapCloseMode: OutsideTapCloseMode =
         ModulePreferences.DEFAULT_OUTSIDE_TAP_CLOSE_MODE,
+
+    /** @author bomo 窗外单击去向（「小窗快捷回收」）。 */
+    val outsideTapAction: OutsideTapAction =
+        ModulePreferences.DEFAULT_OUTSIDE_TAP_ACTION,
     val handleSwipeUpToMiniEnabled: Boolean =
         ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
@@ -249,6 +253,22 @@ internal data class ModuleSettingsSnapshot(
      */
     val effectiveOutsideTapCloseMode: OutsideTapCloseMode
         get() = if (categorySystemEnabled) outsideTapCloseMode else OutsideTapCloseMode.Disabled
+
+    /**
+     * @author bomo 窗外单击去向的**生效**值。
+     *
+     * 与「小窗关闭手势（窗外单击/双击）」共用同一块触摸区，两者只能有一个生效：
+     * 关闭手势是窗外单/双击时，回收动作一律按 [OutsideTapAction.Default] 处理（防御性兜底，
+     * 正常情况由设置层联动写入，不会走到这里）。
+     */
+    val effectiveOutsideTapAction: OutsideTapAction
+        get() =
+            when {
+                !categorySystemEnabled -> OutsideTapAction.Default
+                outsideTapCloseMode == OutsideTapCloseMode.SingleTap ||
+                    outsideTapCloseMode == OutsideTapCloseMode.DoubleTap -> OutsideTapAction.Default
+                else -> outsideTapAction
+            }
 
     /** @author bomo 数量上限是否生效（受小窗大类总闸约束；0 = 跟随系统即不干预）。 */
     val zoomLimitActive: Boolean
@@ -611,6 +631,10 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_OUTSIDE_TAP_CLOSE_MODE,
                 outsideTapCloseMode.storedValue,
             )
+            .putInt(
+                ModulePreferences.KEY_OUTSIDE_TAP_ACTION,
+                outsideTapAction.storedValue,
+            )
             .putBoolean(
                 ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
                 handleSwipeUpToMiniEnabled,
@@ -835,6 +859,13 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.DEFAULT_OUTSIDE_TAP_CLOSE_MODE.storedValue,
                     ),
                 )
+            val outsideTapAction =
+                OutsideTapAction.fromStoredValue(
+                    preferences.getInt(
+                        ModulePreferences.KEY_OUTSIDE_TAP_ACTION,
+                        ModulePreferences.DEFAULT_OUTSIDE_TAP_ACTION.storedValue,
+                    ),
+                )
             val handleSwipeUpToMiniEnabled =
                 preferences.getBoolean(
                     ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
@@ -881,7 +912,8 @@ internal data class ModuleSettingsSnapshot(
                     radialFallback = leftEnabled || rightEnabled,
                     systemFallback =
                         handleSwipeUpToMiniEnabled ||
-                            outsideTapCloseMode != OutsideTapCloseMode.Disabled,
+                            outsideTapCloseMode != OutsideTapCloseMode.Disabled ||
+                            outsideTapAction != OutsideTapAction.Default,
                 )
             val categoryRadialEnabled = gates.radial
             val categoryZoomEnabled = gates.zoom
@@ -997,6 +1029,7 @@ internal data class ModuleSettingsSnapshot(
                 pinsSaved = pinsSaved,
                 pinnedComponents = pins,
                 outsideTapCloseMode = outsideTapCloseMode,
+            outsideTapAction = outsideTapAction,
                 handleSwipeUpToMiniEnabled = handleSwipeUpToMiniEnabled,
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(

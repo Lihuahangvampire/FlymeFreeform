@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
 import io.github.mangi.flymefreeform.config.ModulePreferences
+import io.github.mangi.flymefreeform.config.OutsideTapAction
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
@@ -722,12 +723,18 @@ internal fun SuggestionCard(
 internal fun WindowInteractionCard(
     state: FrameworkConnectionState,
     onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
+    onOutsideTapActionChange: (OutsideTapAction) -> Unit,
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
     onAutoDockEnabledChange: (Boolean) -> Unit,
     onNavigateToAutoDockApps: () -> Unit,
 ) {
     val modes = OutsideTapCloseMode.entries
+    val actions = OutsideTapAction.entries
+    val actionBlocksCloseGesture = state.settings.outsideTapAction != OutsideTapAction.Default
+    val closeGestureBlocksAction =
+        state.settings.outsideTapCloseMode == OutsideTapCloseMode.SingleTap ||
+            state.settings.outsideTapCloseMode == OutsideTapCloseMode.DoubleTap
     val longPressActions =
         listOf(
             ModulePreferences.LONG_PRESS_ACTION_OFF,
@@ -747,9 +754,33 @@ internal fun WindowInteractionCard(
                         stringResource(R.string.outside_tap_mode_double),
                     ),
                 selectedIndex = modes.indexOf(state.settings.outsideTapCloseMode),
-                enabled = state.canChangeSettings,
+                enabled = state.canChangeSettings && !actionBlocksCloseGesture,
                 onSelectedIndexChange = { index ->
                     modes.getOrNull(index)?.let(onOutsideTapCloseModeChange)
+                },
+            )
+        }
+        item {
+            CouiPick(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.outside_tap_action_title),
+                summary =
+                    if (closeGestureBlocksAction) {
+                        stringResource(R.string.outside_tap_action_blocked_by_gesture)
+                    } else {
+                        stringResource(R.string.outside_tap_action_summary)
+                    },
+                entries =
+                    listOf(
+                        stringResource(R.string.outside_tap_action_default),
+                        stringResource(R.string.outside_tap_action_passthrough),
+                        stringResource(R.string.outside_tap_action_mini),
+                    ),
+                selectedIndex =
+                    actions.indexOf(state.settings.outsideTapAction).coerceIn(0, 2),
+                enabled = state.canChangeSettings && !closeGestureBlocksAction,
+                onSelectedIndexChange = { index ->
+                    actions.getOrNull(index)?.let(onOutsideTapActionChange)
                 },
             )
         }

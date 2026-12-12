@@ -21,6 +21,7 @@ import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.OutsideTapAction
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.config.PinnedComponentCodec
@@ -254,8 +255,32 @@ internal class FrameworkConnectionRepository(
             it.copy(hoverDismissTimeoutMs = ModulePreferences.coerceHoverDismissTimeoutMs(millis))
         }
 
+    /**
+     * 关闭手势与快捷回收同抢一块窗外触摸区，这里做联动写入：
+     * 选「窗外单击/双击关闭」时把回收动作压回 [OutsideTapAction.Default]。
+     */
     fun setOutsideTapCloseMode(mode: OutsideTapCloseMode) =
-        updateSettings { it.copy(outsideTapCloseMode = mode) }
+        updateSettings {
+            val outsideConflict =
+                mode == OutsideTapCloseMode.SingleTap || mode == OutsideTapCloseMode.DoubleTap
+            it.copy(
+                outsideTapCloseMode = mode,
+                outsideTapAction = if (outsideConflict) OutsideTapAction.Default else it.outsideTapAction,
+            )
+        }
+
+    /** 「小窗快捷回收」：改成非默认档时，把「关闭手势」里与窗外区域冲突的两档压回禁用。 */
+    fun setOutsideTapAction(action: OutsideTapAction) =
+        updateSettings {
+            val conflict =
+                action != OutsideTapAction.Default &&
+                    (it.outsideTapCloseMode == OutsideTapCloseMode.SingleTap ||
+                        it.outsideTapCloseMode == OutsideTapCloseMode.DoubleTap)
+            it.copy(
+                outsideTapAction = action,
+                outsideTapCloseMode = if (conflict) OutsideTapCloseMode.Disabled else it.outsideTapCloseMode,
+            )
+        }
 
     fun setHandleSwipeUpToMiniEnabled(enabled: Boolean) =
         updateSettings { it.copy(handleSwipeUpToMiniEnabled = enabled) }

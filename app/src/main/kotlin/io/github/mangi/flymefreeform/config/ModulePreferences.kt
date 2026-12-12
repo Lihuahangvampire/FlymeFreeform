@@ -20,6 +20,9 @@ internal object ModulePreferences {
     const val KEY_TRIGGER_VERTICAL_DP = "trigger_vertical_dp_v1"
     const val KEY_CORNER_PINS = "corner_pins_v1"
     const val KEY_OUTSIDE_TAP_CLOSE_MODE = "outside_tap_close_mode_v1"
+
+    /** 窗外单击去向（「小窗快捷回收」）。 */
+    const val KEY_OUTSIDE_TAP_ACTION = "outside_tap_action_v1"
     const val KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED = "handle_swipe_up_to_mini_enabled"
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"
@@ -564,6 +567,9 @@ internal object ModulePreferences {
 
     const val DEFAULT_CORNER_TRIGGER_RANGE_DP = 84
     val DEFAULT_OUTSIDE_TAP_CLOSE_MODE = OutsideTapCloseMode.SingleTap
+
+    /** 默认「不可点」——行为与 0.3.2 之前的窗外关闭完全一致。 */
+    val DEFAULT_OUTSIDE_TAP_ACTION = OutsideTapAction.Default
     const val DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED = true
     const val DEFAULT_PAUSE_IN_LANDSCAPE = true
     const val DEFAULT_PAUSE_IN_GAME_MODE = true

@@ -30,6 +30,7 @@ import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.MoreButtonStyle
+import io.github.mangi.flymefreeform.config.OutsideTapAction
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.config.TriggerShape
@@ -99,6 +100,7 @@ internal fun ControlScreen(
     /** @author bomo 悬停消失超时（毫秒；0 = 不自动消失）变更。 */
     onHoverDismissTimeoutChange: (Int) -> Unit,
     onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
+    onOutsideTapActionChange: (OutsideTapAction) -> Unit,
     onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
     /** @author bomo 长按迷你窗静音（小窗域）。 */
     onMiniLongPressActionChange: (String) -> Unit,
@@ -339,6 +341,7 @@ internal fun ControlScreen(
                             onZoomLandscapeSideChange = onZoomLandscapeSideChange,
                             onFloatHandleMaxChange = onFloatHandleMaxChange,
                             onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
+                    onOutsideTapActionChange = onOutsideTapActionChange,
                             onHandleSwipeUpToMiniEnabledChange = onHandleSwipeUpToMiniEnabledChange,
                             onMiniLongPressActionChange = onMiniLongPressActionChange,
                             onAutoDockEnabledChange = onAutoDockEnabledChange,

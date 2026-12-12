@@ -116,7 +116,14 @@ internal class OutsideTapCloseHookInstaller(
                     val result = chain.proceed()
                     if (listener != null && closeCandidate != null) {
                         try {
-                            access.closeIfStillValid(listener, closeCandidate)
+                            // 一次抬手只做一个动作：快捷回收选「收成 mini 浮窗」时不再走关闭手势。
+                            val action =
+                                configuration.snapshot.effectiveOutsideTapAction
+                            if (action == io.github.mangi.flymefreeform.config.OutsideTapAction.MiniFloat) {
+                                access.collapseAllToMini(listener)
+                            } else {
+                                access.closeIfStillValid(listener, closeCandidate)
+                            }
                         } catch (exception: ReflectiveOperationException) {
                             logFailure("OUTSIDE_TAP_CLOSE_REFLECTION_FAILED", exception)
                         } catch (exception: RuntimeException) {
@@ -147,7 +154,7 @@ internal class OutsideTapCloseHookInstaller(
     private class ColorOsOutsideTapAccess(
         listenerClass: Class<*>,
         controllerClass: Class<*>,
-        taskClass: Class<*>,
+        private val taskClass: Class<*>,
         displayContentClass: Class<*>,
         windowStateClass: Class<*>,
         captionClass: Class<*>,
@@ -243,8 +250,12 @@ internal class OutsideTapCloseHookInstaller(
             val mode =
                 if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapCloseMode
                 else OutsideTapCloseMode.Disabled
+            val action =
+                if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapAction
+                else io.github.mangi.flymefreeform.config.OutsideTapAction.Default
+            // 关闭手势关掉、但快捷回收选了「收成 mini 浮窗」时，仍然需要这块触摸区来接住窗外点击。
             if (
-                mode == OutsideTapCloseMode.Disabled ||
+                (mode == OutsideTapCloseMode.Disabled && !action.needsOutsideRegion) ||
                     !isOrdinaryZoom(controller, task) ||
                     hasMenuShowing.invokeUnwrapped(controller) == true
             ) {
@@ -384,15 +395,25 @@ internal class OutsideTapCloseHookInstaller(
                 val mode =
                     if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapCloseMode
                     else OutsideTapCloseMode.Disabled
-                engine.updateMode(mode)
-                if (mode == OutsideTapCloseMode.Disabled) return@synchronized null
+                val action =
+                    if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapAction
+                    else io.github.mangi.flymefreeform.config.OutsideTapAction.Default
+                // 快捷回收需要接住窗外点击时，即使关闭手势是「禁用」也要按单击来识别这次抬手。
+                val tapMode =
+                    if (mode == OutsideTapCloseMode.Disabled && action.needsOutsideRegion) {
+                        OutsideTapCloseMode.SingleTap
+                    } else {
+                        mode
+                    }
+                engine.updateMode(tapMode)
+                if (tapMode == OutsideTapCloseMode.Disabled) return@synchronized null
                 val controller = controllerField.get(listener) ?: run {
                     engine.interrupt()
                     return@synchronized null
                 }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN ->
-                        beginOutsideTap(engine, controller, event, mode)
+                        beginOutsideTap(engine, controller, event, tapMode)
                     MotionEvent.ACTION_MOVE ->
                         updateOutsideTap(engine, controller, event)
                     MotionEvent.ACTION_UP ->
@@ -448,6 +469,34 @@ internal class OutsideTapCloseHookInstaller(
             // task 取自本次手势 DOWN 时刻，不会误关别的小窗。
             if (!isOrdinaryZoom(controller, task)) return
             exitFlexibleTask.invokeUnwrapped(controller, task, true, 0, 0)
+        }
+
+        /** 把当前所有小窗收成框架迷你窗（`FlexibleTaskController.changeFullToMiniWindow`）。 */
+        fun collapseAllToMini(listener: Any) {
+            if (!environmentAllowed()) return
+            val controller = controllerField.get(listener) ?: return
+            val tasks = flexibleTasksField.get(controller) ?: return
+            val snapshot =
+                synchronized(tasks) {
+                    (tasks as? Iterable<*>)?.filterNotNull()?.toList().orEmpty()
+                }
+            if (snapshot.isEmpty()) return
+            val method =
+                runCatching {
+                    controller.javaClass.getDeclaredMethod("changeFullToMiniWindow", taskClass)
+                        .apply { isAccessible = true }
+                }.getOrNull() ?: run {
+                    onDiagnostic("OUTSIDE_MINI_NO_METHOD")
+                    return
+                }
+            var done = 0
+            snapshot.forEach { task ->
+                runCatching {
+                    method.invoke(controller, task)
+                    done++
+                }.onFailure { onDiagnostic("OUTSIDE_MINI_FAILED") }
+            }
+            onDiagnostic("OUTSIDE_MINI_DONE_n" + done)
         }
 
         /** 当前柔性小窗数量（读 controller 的小窗列表）。 */

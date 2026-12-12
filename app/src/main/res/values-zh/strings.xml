@@ -88,11 +88,17 @@
     <string name="inner_spin_depth_title">内圈转动立体感</string>
     <string name="inner_spin_depth_summary">转动时靠近正面的应用轻微放大提亮</string>
 
-    <string name="outside_tap_close_title">点击小窗外关闭</string>
-    <string name="outside_tap_close_summary">选择不执行、单击关闭或双击关闭；三种模式互斥</string>
+    <string name="outside_tap_close_title">小窗关闭手势</string>
+    <string name="outside_tap_close_summary">选择不执行、单击窗外或双击窗外；与「小窗快捷回收」共用窗外区域，两者只能有一个生效</string>
     <string name="outside_tap_mode_disabled">不执行</string>
     <string name="outside_tap_mode_single">单击关闭</string>
     <string name="outside_tap_mode_double">双击关闭</string>
+    <string name="outside_tap_action_title">小窗快捷回收</string>
+    <string name="outside_tap_action_summary">窗外单击时：吞掉点击 / 透传给下方应用 / 把所有小窗收成迷你浮窗</string>
+    <string name="outside_tap_action_blocked_by_gesture">「小窗关闭手势」正占用窗外区域，先把它改成「不执行」才能选这一项</string>
+    <string name="outside_tap_action_default">默认（不可点）</string>
+    <string name="outside_tap_action_passthrough">穿透（可点）</string>
+    <string name="outside_tap_action_mini">收成迷你浮窗</string>
     <string name="handle_swipe_up_to_mini_title">快速上滑切换为迷你窗</string>
     <string name="handle_swipe_up_to_mini_summary">在普通小窗底部横条快速向上滑，切换为迷你小窗</string>
     <string name="mini_long_press_mute_title">长按迷你窗 / 侧边小条静音</string>

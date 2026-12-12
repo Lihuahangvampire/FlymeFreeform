@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                     onInnerSpinDepthEffectChange = repository::setInnerSpinDepthEffect,
                     onHoverDismissTimeoutChange = repository::setHoverDismissTimeoutMs,
                     onOutsideTapCloseModeChange = repository::setOutsideTapCloseMode,
+                    onOutsideTapActionChange = repository::setOutsideTapAction,
                     onHandleSwipeUpToMiniEnabledChange =
                         repository::setHandleSwipeUpToMiniEnabled,
                     onMiniLongPressActionChange = repository::setMiniLongPressAction,
