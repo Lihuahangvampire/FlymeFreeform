@@ -188,8 +188,8 @@
     <string name="zoom_limit_summary">Above the limit the system closes extra windows by its own rules; with a limit of 2 or more new windows cascade downwards. This screen is %1$d dp tall, %2$d windows is recommended (cascading by %3$d dp is most comfortable); choosing Follow system changes neither the limit nor the cascade.</string>
     <string name="zoom_limit_follow_system">Follow system</string>
     <string name="zoom_limit_count">%1$d windows</string>
-    <string name="zoom_cascade_step_title">Cascade offset</string>
-    <string name="zoom_cascade_step_summary">Each extra window moves its top edge down by %1$d dp (%2$d px); the dot on the track is the recommended %3$d dp and snaps when dragged near it.</string>
+    <string name="zoom_cascade_step_title">Cascade offset (zigzag)</string>
+    <string name="zoom_cascade_step_summary">Windows alternate columns: the 2nd moves down and right by %1$d dp (%2$d px), the 3rd only moves down, the 4th down and right again; the dot on the track is the recommended %3$d dp and snaps when dragged near it.</string>
     <string name="zoom_cascade_step_inactive">Cascading is only needed with a limit of 2 or more and not using Follow system; this option is unavailable then.</string>
     <string name="zoom_cascade_step_value">%1$d dp</string>
     <string name="zoom_allow_any_app_title">Remove app entry restrictions</string>
