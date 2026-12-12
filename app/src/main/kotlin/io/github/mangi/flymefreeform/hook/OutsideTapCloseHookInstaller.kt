@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Rect
 import android.graphics.Region
 import android.graphics.RegionIterator
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -156,6 +158,7 @@ internal class OutsideTapCloseHookInstaller(
     ) {
         private val controllerField = listenerClass.requiredField("this$0")
         private var multiSkipLogged = false
+        private val mainHandler = Handler(Looper.getMainLooper())
         private val contextField = controllerClass.requiredField("mContext")
         private val flexibleTasksField = controllerClass.requiredField("mFlexibleTasks")
         private val captionTaskField = captionClass.requiredField("mTask")
@@ -245,16 +248,6 @@ internal class OutsideTapCloseHookInstaller(
                     !isOrdinaryZoom(controller, task) ||
                     hasMenuShowing.invokeUnwrapped(controller) == true
             ) {
-                return clearProtection(caption)
-            }
-            // 多开生效时不再把标题栏触摸区扩到「整屏减去窗口」：
-            // 那块区域会把窗口下方全屏应用的所有点击吃掉（用户反馈按边缘/按下方都没反应）。
-            // 多开场景下本来就靠双击标题栏 / 叉号关窗，不需要这块抢流区域。
-            if (multiWindowActive()) {
-                if (!multiSkipLogged) {
-                    multiSkipLogged = true
-                    onDiagnostic("OUTSIDE_TAP_REGION_SKIPPED_MULTI")
-                }
                 return clearProtection(caption)
             }
             val displayContent = getDisplayContent.invokeUnwrapped(task) ?: return clearProtection(caption)
@@ -424,17 +417,30 @@ internal class OutsideTapCloseHookInstaller(
 
         fun closeIfStillValid(listener: Any, task: Any) {
             if (!environmentAllowed()) return
-            // 多开生效时不按「点窗外」关窗：开第二个小窗的那一下点击本身就在窗外，
-            // 会把前一个小窗误关（现场日志 exitFlexibleTask … closeIfStillValid）。
-            // 多窗场景里点别处应当是把别的窗提到前面，而不是收掉当前这扇。
+            val controller = controllerField.get(listener) ?: return
+            // 多开生效时，「点窗外」= 收起全部小窗（用户 2026-12-13 指定）。
+            // 但开新窗那一下点击本身也在窗外，会先把旧窗收掉 —— 所以延迟 450ms 再动手，
+            // 期间若小窗数量增加（说明这一下是去开新窗的），就撤回。
             if (multiWindowActive()) {
-                if (!multiSkipLogged) {
-                    multiSkipLogged = true
-                    onDiagnostic("OUTSIDE_CLOSE_SKIPPED_MULTI")
-                }
+                val snapshot = flexibleTaskCount(controller)
+                mainHandler.postDelayed(
+                    Runnable {
+                        runCatching {
+                            val now = flexibleTaskCount(controller)
+                            if (now > snapshot) {
+                                if (!multiSkipLogged) {
+                                    multiSkipLogged = true
+                                    onDiagnostic("OUTSIDE_CLOSE_ALL_TREATED_AS_LAUNCH_n" + snapshot)
+                                }
+                            } else if (now > 0) {
+                                closeAll(controller, now)
+                            }
+                        }.onFailure { onDiagnostic("OUTSIDE_CLOSE_ALL_FAILED") }
+                    },
+                    MULTI_CLOSE_DELAY_MS,
+                )
                 return
             }
-            val controller = controllerField.get(listener) ?: return
             // @author bomo 原实现还要求「此刻该 task 仍是 getTopZoomTask」，但本方法是在原厂
             // `onPointerEvent` 执行**之后**才被调用的，而原厂处理这次窗外点击时可能已经改变了
             // 顶层小窗（焦点转移等）→ 校验失败 → 点窗外关不掉（用户 2026-09-22 反馈的
@@ -442,6 +448,30 @@ internal class OutsideTapCloseHookInstaller(
             // task 取自本次手势 DOWN 时刻，不会误关别的小窗。
             if (!isOrdinaryZoom(controller, task)) return
             exitFlexibleTask.invokeUnwrapped(controller, task, true, 0, 0)
+        }
+
+        /** 当前柔性小窗数量（读 controller 的小窗列表）。 */
+        private fun flexibleTaskCount(controller: Any): Int {
+            val tasks = flexibleTasksField.get(controller) ?: return 0
+            return synchronized(tasks) {
+                (tasks as? Iterable<*>)?.count { it != null } ?: 0
+            }
+        }
+
+        /** 逐扇 exitFlexibleTask，把当前所有小窗收起。 */
+        private fun closeAll(controller: Any, expected: Int) {
+            repeat(expected) {
+                val tasks = flexibleTasksField.get(controller) ?: return
+                val first =
+                    synchronized(tasks) {
+                        (tasks as? Iterable<*>)?.filterNotNull()?.firstOrNull()
+                    } ?: return
+                runCatching { exitFlexibleTask.invokeUnwrapped(controller, first, true, 0, 0) }
+            }
+            if (!multiSkipLogged) {
+                multiSkipLogged = true
+                onDiagnostic("OUTSIDE_CLOSE_ALL_DONE_n" + expected)
+            }
         }
 
         private fun beginOutsideTap(
@@ -602,6 +632,7 @@ internal class OutsideTapCloseHookInstaller(
         const val ORDINARY_ZOOM_STATE = 1
         const val SCALE_TOLERANCE = 0.02f
         const val FAILURE_LOG_INTERVAL_MS = 10_000L
+        const val MULTI_CLOSE_DELAY_MS = 450L
     }
 }
 

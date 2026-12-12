@@ -4,6 +4,8 @@ import android.graphics.Rect
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.CascadePlacement
+import io.github.mangi.flymefreeform.config.CascadeStepRange
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import java.util.concurrent.atomic.AtomicInteger
@@ -81,7 +83,7 @@ internal class ZoomCenterHook(
                             val scale =
                                 OemReflect.callNoArg(taskInfo, "getScale") as? Float ?: 1f
                             val visibleWidth = (rect.width() * scale).toInt().coerceAtLeast(1)
-                            centerIfNeeded(chain.thisObject, rect, visibleWidth, flag)
+                            centerIfNeeded(chain.thisObject, rect, visibleWidth, flag, (chain.getArg(1) as? List<*>)?.size ?: 0)
                         }
                             .onFailure { module.log(Log.WARN, TAG, "ZOOM_CENTER_FAILED", it) }
                         result
@@ -120,7 +122,7 @@ internal class ZoomCenterHook(
     }
 
     /** 竖屏、未明确要求靠左/靠右时，把落点改成水平居中。 */
-    private fun centerIfNeeded(policy: Any?, rect: Rect, visibleWidth: Int, flag: Int) {
+    private fun centerIfNeeded(policy: Any?, rect: Rect, visibleWidth: Int, flag: Int, column: Int) {
         if (!centerEnabled()) return
         if (ZoomCenterGeometry.isSideFlag(flag)) { skip("side_flag", flag); return }
         val windowBounds = OemReflect.readField(policy, "mWindowBounds") as? Rect
@@ -141,18 +143,58 @@ internal class ZoomCenterHook(
         val right = ZoomCenterGeometry.centeredRight(left, targetWidth)
         if (rect.left == left && rect.right == right) return
         val oldLeft = rect.left
-        rect.left = left
-        rect.right = right
+        // 左右交替（锯齿列）：第 2 扇右移、第 3 扇回中、第 4 扇右移。
+        // 必须挂在居中这一层：横向位置在 calcLaunchBounds 末尾被居中覆盖，
+        // 在 avoidOverlappingAreas 里改 left 会丢（纵向不会被覆盖，所以纵向留在 FloatCascadeHook）。
+        val shift = zigzagShiftPx(rect, visibleWidth, column, windowBounds)
+        val appliedLeft = left + shift
+        val appliedRight = ZoomCenterGeometry.centeredRight(appliedLeft, targetWidth)
+        rect.left = appliedLeft
+        rect.right = appliedRight
+        if (shift != 0) {
+            module.log(
+                Log.INFO,
+                TAG,
+                "ZOOM_ZIGZAG_COL" + column + "_lx" + appliedLeft + "_dx" + shift,
+                null,
+            )
+        }
         // 前几条留 INFO，方便反馈「有没有生效」；之后不再刷屏。
         if (applied.incrementAndGet() <= APPLIED_INFO_LIMIT) {
             module.log(
                 Log.INFO,
                 TAG,
-                "ZOOM_CENTER_APPLIED_flag" + flag + "_" + oldLeft + "->" + left +
+                "ZOOM_CENTER_APPLIED_flag" + flag + "_" + oldLeft + "->" + appliedLeft +
                     "_vw" + visibleWidth + "_tw" + targetWidth,
                 null,
             )
         }
+    }
+
+    /**
+     * 锯齿列横向位移：偶数扇（含第 1 扇）居中，奇数扇右移一个步长。
+     * 步长与「叠放错开偏移」共用同一个设置（`zoom_cascade_step_dp_v1`，0 = 跟随推荐）。
+     */
+    private fun zigzagShiftPx(rect: Rect, visibleWidth: Int, column: Int, windowBounds: Rect?): Int {
+        if (column <= 0 || column % 2 == 0) return 0
+        val settings = configuration.snapshot
+        if (!CascadePlacement.isActive(settings.categoryZoomEnabled, settings.zoomMaxWindows)) {
+            return 0
+        }
+        val density =
+            runCatching { android.content.res.Resources.getSystem().displayMetrics.density }
+                .getOrDefault(3.5f)
+                .coerceAtLeast(0.5f)
+        val screenHeightPx = windowBounds?.height()?.takeIf { it > 0 } ?: rect.height()
+        val displayHeightDp = (screenHeightPx / density).toInt()
+        val range =
+            CascadeStepRange.estimate(displayHeightDp, settings.zoomMaxWindows.coerceAtLeast(2))
+        val stepDp = CascadeStepRange.resolve(settings.cascadeStepDp, range)
+        val stepPx = (stepDp * density).toInt()
+        if (stepPx <= 0) return 0
+        val maxShiftLeft = (windowBounds?.right ?: rect.right) - visibleWidth
+        val candidate = rect.left + stepPx
+        return (candidate.coerceAtMost(maxShiftLeft) - rect.left).coerceAtLeast(0)
     }
 
     /**

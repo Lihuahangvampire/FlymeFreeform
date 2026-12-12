@@ -174,22 +174,14 @@ internal class FloatCascadeHook(
             report("ZOOM_CASCADE_SKIP_RANGE_t" + from + "_o" + spans.size + diag)
             return
         }
-        // 左右交替（锯齿列）：第 1 扇不动，第 2 扇「下 + 右」，第 3 扇只往下，第 4 扇再「下 + 右」。
-        // 列号 = 已有小窗数量（偶数落左列、奇数落右列），横向位移和纵向步长共用同一个滑块。
-        val column = spans.size
-        val right = windowBounds.right
-        val maxLeft = (right - visibleWidth).coerceAtLeast(windowBounds.left)
-        val nextLeft =
-            if (column % 2 == 1) (rect.left + stepPx).coerceAtMost(maxLeft) else rect.left
-        if (next == from && nextLeft == rect.left) {
+        // 纵向错开只改 top：横向左右交替由 [ZoomCenterHook] 在居中那一层做，
+        // 这里改 left 会被随后的居中覆盖（真机 2026-12-13 实测：left 又回到居中值）。
+        if (next == from) {
             report("ZOOM_CASCADE_NO_CONFLICT_t" + from + "_o" + spans.size + diag)
             return
         }
-        rect.offsetTo(nextLeft, next)
-        report(
-            "ZOOM_CASCADE_applied_from" + from + "_next" + next +
-                "_lx" + rect.left + "_c" + column + "_o" + spans.size + diag,
-        )
+        rect.offsetTo(rect.left, next)
+        report("ZOOM_CASCADE_applied_from" + from + "_next" + next + "_o" + spans.size + diag)
     }
 
     /**
