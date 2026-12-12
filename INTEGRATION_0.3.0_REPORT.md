@@ -348,6 +348,8 @@ I/LSPosedFramework(27200): (system)[...] SYSTEM_GESTURE_MONITOR_REGISTERED
 | V-04 | 自动贴边（`0cfdb0c`） | 需要「全屏应用上滑回桌面」这一真实切换 | C16 + 自动贴边名单含该应用 | 1 打开名单应用 2 上滑回桌面 3 看浮标 | 浮标出现且不残留旧浮标 | 残留两个 / 不出现 | — | 60s |
 | V-05 | 最近文件工具（`7a8ec1c`） | 需在侧边栏面板内点工具；adb 注入打开面板不稳定（本轮试过右缘滑动，只拉到「全部」面板） | C16/C17 | 1 右缘滑动打开侧边栏 2 点「最近文件」 3 看面板 | 文件袋面板展开、宽度正常、`TOOL_INVOKED ... via=userPanelRecentFiles` | 无反应 / 只展开一半 / `RECENT_FILES_PANEL_UNAVAILABLE` | `7a8ec1c` | 60s |
 | V-06 | 冻结区 12 项回归（角区触发/弧长弧宽/滑选震动/内外圈互斥/悬停超时/165Hz/聚合支付/四象限） | 需真机手感判定，无法用阈值断言 | C16（当前在线）或 C17 | 按 `docs/p5-acceptance-checklist.md` 逐项操作 | 与 `80daefc` 行为一致 | 任一项与改动前不同 | `80daefc`（基线） | 每项 ≤60s |
+| V-08 | 小窗居中钩子（`491947a`）的 APPLIED 行 | 本机 C16 竖屏手机原生已居中（实测边距 123/121），且通知链路走 `startZoomWindow`，不经过 `calcLaunchBounds`，只有 `screenType != 1` 的机型才会走被改写的靠右分支 | 平板 / 折叠屏 / `screenType != 1` 的 ColorOS 16/17 机型 + 小窗总闸开 + 上限=1 | 1 通知栏点应用开小窗 2 `adb logcat -d | grep ZOOM_CENTER` 3 截图量左右边距 | 出现 `ZOOM_CENTER_APPLIED_flag*` 且左右边距差 ≤4px | 落点仍贴右 / 无 APPLIED 行 | `491947a` | 90s |
+| V-09 | 表 2 中 50 项「文案/参数描述型」条目（逐帧动画、165Hz 插值、配色档位等） | 无配置键、无独立函数，差异只能眼睛看，无法阈值断言 | C16/C17 + 对应功能已开 | 按 `AUDIT_0_3_1_TABLE2.md` 第五节逐项对照上游录屏 | 与上游观感一致 | 明显不同（卡顿、缺档位、颜色不符） | —（审计项） | 每项 ≤60s |
 
 > 上一轮标「未跑」的 12 项回归，本轮处理结果：**没有一项能真正自动化**（都是手感/观感判定），
 > 已合并为 V-06 一条清单项并注明按 checklist 执行；其余 5 条为新增的可 3 分钟内自测项。
@@ -521,3 +523,51 @@ D/SmartSidebar.RecentFilePanel: (main)subscribeAllLabelData update
 
 后续取证规范（写死）：同一现象至少取「点击后 1s / 3s / 5s」三张截图，或等
 `subscribeAllLabelData update` 之后再判；不得用单张瞬时截图当缺陷证据。
+
+## §18 小窗居中（`491947a`）真机验证：自动拉起小窗 + 像素测量
+
+上游 Free `b61afc2` 的结论是 `offsetSingleFlexibleBounds` 只在 `screenType == 1 && 竖屏` 居中，
+其它机型走「屏幕宽 - 边距 - 可见宽」的靠右分支。本仓新增 `hook/zoom/ZoomCenterHook.kt`
+接管 `OplusFlexibleTaskLayoutPolicy.calcLaunchBounds`，生效条件 `categoryZoomEnabled && zoomMaxWindows == 1`。
+
+**自动化验证（本轮补齐「你来测」这一环，全程未让用户动手）**
+
+1. 拉起真实小窗：`adb shell cmd notification post -S bigtext -t zt '测试通知' '...'`
+   → `cmd statusbar expand-notifications` → `input tap 542 800` 点这条通知。
+   系统侧日志确认走了本模块小窗接管：
+   `ZOOM_LAUNCH_ENTRY_cp=android_pi=false_uid=0_ac=android.intent.action.MAIN_tg=org.lsposed.manager_rt=false`
+   `ZOOM_LAUNCH_TAKEOVER_notification_tgorg.lsposed.manager_uid0`
+2. 截图 `notif_win.png`（1240×2772）逐像素测窗口左右边：
+   - `y=1400` 处 `x=100` 是壁纸 `rgb(173,63,47)`，`x=130` 已是窗口内容 `rgb(0,0,0)`；
+   - `x=1100` 仍为窗口（黑），`x=1150` 回到壁纸 `rgb(99,99,167)`；
+   - 即窗口可见区约 **123 → 1119**，左边距 123 px、右边距 121 px，**水平居中**（屏宽 1240）。
+3. 同一时刻 `dumpsys window windows` 里该窗口
+   `frame=[123,334][1363,2538]`、`Requested w=1240 h=2204`，与像素测量同源（1240 为缩放前宽）。
+
+**本轮没有出现 `ZOOM_CENTER_APPLIED`，原因已定位（不是钩子失败）**
+
+- 本机在竖屏手机上原生就走居中分支（上面的 123/121 实测），被改写的分支本来就不会命中；
+- 这条通知链路走的是 `OplusZoomWindowManagerService#startZoomWindow`（`ZoomWindowStarter.kt`），
+  不经过 `OplusFlexibleTaskLayoutPolicy.calcLaunchBounds`，所以钩子在这里天然是 dormant；
+- 钩子安装本身成功：`ZOOM_CENTER_INSTALLED_1`（zygote 新进程启动日志）。
+
+结论：**本机小窗落点已实测居中，左/右边距 123/121；钩子对「柔性任务通道」的修正需要
+`screenType != 1` 的机型才能观察到 APPLIED 行**，记为 V-08。
+
+**测试前置的临时改动（需用户拍板）**
+
+为满足 `zoomMaxWindows == 1` 的生效条件，本轮通过 app UI 把「同时最多小窗数」改成了 **1 个**。
+改回 4 或「跟随系统」后，居中钩子不再接管（与原厂一致）。是否恢复由用户决定。
+
+## §19 表 2「缺失 74 项」复核（新增 `AUDIT_0_3_1_TABLE2.md`）
+
+用「英文标识 + 中文文案」双路检索复核 74 行，得到可复现的三档结论：
+
+- 有代码/文案证据 **20 项**（如 `zoomAllowAnyApp`、`AutoDock`、`parallel_zoom_summary`、
+  `handle_swipe_up_to_mini_title`、`mini_long_press_mute_*`、`NotifBox`）；
+- 人工判定仍缺 **18 项**（w-p4 / w-g2 / w-g5 / w-g8-1..3 / w-g9 / w-l1-4,6,7,8 /
+  w-a1 / s-r2 / s-r3 / s-r4 / s-g1 / g-g2）；
+- 部分实现 **5 项**（w-g1 / w-d6 / s-gm2 / s-gm4 / g-g1），需上游参数才能判定 1 项（w-l3）。
+
+原表「74 项缺失」是初筛快照，随后的批次已经补进来 20 项以上，所以本轮不再按 74 条直接排期，
+而是以上述 18 项缺口作为 P3-A / P3-C 的待做清单（文件末尾已排下一轮入口）。

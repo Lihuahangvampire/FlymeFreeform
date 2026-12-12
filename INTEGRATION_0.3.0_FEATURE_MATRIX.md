@@ -32,3 +32,19 @@
 | 模块 | 项 | 上游来源 | 判定 | 本仓落点 | 本批动作 |
 | --- | --- | --- | --- | --- | --- |
 | 侧边栏 | 面板内点「最近文件」→ 真实文件面板 | Free `afd8b1f`（本仓多一条入口，需补全） | 已修复 | `platform/coloros/SidebarToolClickRedirect.kt`、`ColorOsToolCatalog.openRecentPanel`、`hook/SidebarHookInstaller.kt` | `c9f5d53`（钩子 `count=1`；点按效果走 V-07） |
+
+> 第四批判定更正：上述「面板入口补全」经用户反馈与复验确认属误判（原厂路径本来就正常），
+> 已在 `3ad43a0` 撤销，`SidebarToolClickRedirect.kt` 删除，`SidebarHookInstaller` 回到
+> `c9f5d53^`。本表保留原行以便追溯，不再作为「已修复」计入。
+
+## 第五批（P3-A 小窗落点）
+
+| 模块 | 项 | 上游来源 | 判定 | 本仓落点 | 本批动作 |
+| --- | --- | --- | --- | --- | --- |
+| 小窗 | 竖屏小窗默认落点居中 | Free `b61afc2` | 已实现（本机原生已居中，钩子在本机 dormant） | `hook/zoom/ZoomCenterHook.kt`、`hook/zoom/ZoomCenterGeometry.kt`、`hook/SystemServerHookInstaller.kt`（`ZOOM_CENTER`） | `491947a`；真机实测左边距 123 / 右边距 121（§18），APPLIED 需 `screenType != 1` 机型（V-08） |
+
+## 第六批（表 2 复核）
+
+| 模块 | 项 | 上游来源 | 判定 | 本仓落点 | 本批动作 |
+| --- | --- | --- | --- | --- | --- |
+| 全表 | 表 2「缺失 74 项」逐项复核 | PLAN_0_3_1 表 2 | 20 项有证据、18 项仍缺、5 项部分、1 项待上游参数 | `AUDIT_0_3_1_TABLE2.md` | 本轮文档批次；18 项缺口排入下一轮入口 |
