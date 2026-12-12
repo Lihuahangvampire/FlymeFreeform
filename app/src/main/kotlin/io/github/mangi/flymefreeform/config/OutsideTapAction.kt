@@ -31,3 +31,33 @@ internal enum class OutsideTapAction(val storedValue: Int) {
             entries.firstOrNull { it.storedValue == value } ?: Default
     }
 }
+
+/**
+ * 联动写入：选「窗外单击/双击关闭」时，回收动作压回 [OutsideTapAction.Default]（把触摸区还给关闭手势）。
+ * 放在这里而不是 Snapshot 里，是为了让 ModuleSettingsSnapshot.kt 走行数门禁时只变瘦不变胖。
+ */
+internal fun ModuleSettingsSnapshot.withOutsideTapCloseMode(mode: OutsideTapCloseMode): ModuleSettingsSnapshot =
+    copy(
+        outsideTapCloseMode = mode,
+        outsideTapAction =
+            if (mode == OutsideTapCloseMode.SingleTap || mode == OutsideTapCloseMode.DoubleTap) {
+                OutsideTapAction.Default
+            } else {
+                outsideTapAction
+            },
+    )
+
+/** 反向联动：选非默认回收档时，把关闭手势里与窗外区域冲突的两档压回 [OutsideTapCloseMode.Disabled]。 */
+internal fun ModuleSettingsSnapshot.withOutsideTapAction(action: OutsideTapAction): ModuleSettingsSnapshot =
+    copy(
+        outsideTapAction = action,
+        outsideTapCloseMode =
+            if (action != OutsideTapAction.Default &&
+                (outsideTapCloseMode == OutsideTapCloseMode.SingleTap ||
+                    outsideTapCloseMode == OutsideTapCloseMode.DoubleTap)
+            ) {
+                OutsideTapCloseMode.Disabled
+            } else {
+                outsideTapCloseMode
+            },
+    )

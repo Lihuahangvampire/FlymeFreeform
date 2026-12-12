@@ -475,48 +475,24 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE, zoomLaunchNotice)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_CONTROL_CENTER, zoomLaunchControlCenter)
             .putBoolean(ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP, zoomLaunchInterApp)
-            .putInt(
-                ModulePreferences.KEY_ZOOM_LANDSCAPE_SIDE,
-                ModulePreferences.coerceZoomLandscapeSide(zoomLandscapeSide),
-            )
+            .putInt(ModulePreferences.KEY_ZOOM_LANDSCAPE_SIDE, ModulePreferences.coerceZoomLandscapeSide(zoomLandscapeSide))
             .putInt(ModulePreferences.KEY_FLOAT_HANDLE_MAX, ModulePreferences.coerceFloatHandleMax(floatHandleMax))
             .putBoolean(ModulePreferences.KEY_STATUS_SCROLL_ENABLED, statusScrollEnabled)
-            .putInt(
-                ModulePreferences.KEY_STATUS_SCROLL_ROUNDS,
-                ModulePreferences.coerceStatusScrollRounds(statusScrollRounds),
-            )
-            .putInt(
-                ModulePreferences.KEY_STATUS_SCROLL_SPEED,
-                ModulePreferences.coerceStatusScrollSpeed(statusScrollSpeed),
-            )
-            .putString(
-                ModulePreferences.KEY_STATUS_SCROLL_EXCLUDED,
-                statusScrollExcluded.joinToString(SEPARATOR),
-            )
+            .putInt(ModulePreferences.KEY_STATUS_SCROLL_ROUNDS, ModulePreferences.coerceStatusScrollRounds(statusScrollRounds))
+            .putInt(ModulePreferences.KEY_STATUS_SCROLL_SPEED, ModulePreferences.coerceStatusScrollSpeed(statusScrollSpeed))
+            .putString(ModulePreferences.KEY_STATUS_SCROLL_EXCLUDED, statusScrollExcluded.joinToString(SEPARATOR))
             .putBoolean(ModulePreferences.KEY_HEADS_UP_SILENCED, headsUpSilenced)
             .putBoolean(ModulePreferences.KEY_HEADS_UP_ONLY_LISTED, headsUpOnlyListed)
-            .putString(
-                ModulePreferences.KEY_HEADS_UP_PACKAGES,
-                headsUpSilencePackages.joinToString(SEPARATOR),
-            )
+            .putString(ModulePreferences.KEY_HEADS_UP_PACKAGES, headsUpSilencePackages.joinToString(SEPARATOR))
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE, miniLongPressMute)
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE, miniLongPressPause)
             .putBoolean(ModulePreferences.KEY_AUTO_DOCK_ENABLED, autoDockEnabled)
             .putBoolean(ModulePreferences.KEY_DRAG_UNLOCK_ENABLED, dragUnlockEnabled)
-            .putString(
-                ModulePreferences.KEY_DRAG_UNLOCK_PACKAGES,
-                dragUnlockPackages.joinToString(SEPARATOR),
-            )
+            .putString(ModulePreferences.KEY_DRAG_UNLOCK_PACKAGES, dragUnlockPackages.joinToString(SEPARATOR))
             .putBoolean(ModulePreferences.KEY_RECENTS_HIDE_MINI, recentsHideMini)
             .putBoolean(ModulePreferences.KEY_SIDE_SWIPE_ENABLED, sideSwipeEnabled)
-            .putInt(
-                ModulePreferences.KEY_SIDE_SWIPE_MODE,
-                ModulePreferences.coerceSideSwipeMode(sideSwipeMode),
-            )
-            .putInt(
-                ModulePreferences.KEY_SIDE_SWIPE_DISTANCE_DP,
-                ModulePreferences.coerceSideSwipeDistanceDp(sideSwipeDistanceDp),
-            )
+            .putInt(ModulePreferences.KEY_SIDE_SWIPE_MODE, ModulePreferences.coerceSideSwipeMode(sideSwipeMode))
+            .putInt(ModulePreferences.KEY_SIDE_SWIPE_DISTANCE_DP, ModulePreferences.coerceSideSwipeDistanceDp(sideSwipeDistanceDp))
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_EXTRAS, gameSilenceExtras)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_BUBBLE, gameSilenceBubble)
             .putBoolean(ModulePreferences.KEY_GAME_SILENCE_SUGGESTION, gameSilenceSuggestion)
@@ -528,23 +504,11 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_PAY_WECHAT_SCAN, payWechatScan)
             .putBoolean(ModulePreferences.KEY_PAY_ALIPAY_PAYCODE, payAlipayPaycode)
             .putBoolean(ModulePreferences.KEY_PAY_ALIPAY_SCAN, payAlipayScan)
-            .putString(
-                ModulePreferences.KEY_AUTO_DOCK_PACKAGES,
-                autoDockPackages.joinToString(SEPARATOR),
-            )
+            .putString(ModulePreferences.KEY_AUTO_DOCK_PACKAGES, autoDockPackages.joinToString(SEPARATOR))
             .putBoolean(ModulePreferences.KEY_BUBBLE_ENABLED, bubbleEnabled)
-            .putString(
-                ModulePreferences.KEY_BUBBLE_PACKAGES,
-                bubblePackages.joinToString(SEPARATOR),
-            )
-            .putInt(
-                ModulePreferences.KEY_BUBBLE_TIMEOUT_SECONDS,
-                ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds),
-            )
-            .putInt(
-                ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION,
-                BubbleTimeoutAction.coerce(bubbleTimeoutAction),
-            )
+            .putString(ModulePreferences.KEY_BUBBLE_PACKAGES, bubblePackages.joinToString(SEPARATOR))
+            .putInt(ModulePreferences.KEY_BUBBLE_TIMEOUT_SECONDS, ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds))
+            .putInt(ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION, BubbleTimeoutAction.coerce(bubbleTimeoutAction))
             .putBoolean(ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED, bubblePreviewEnabled)
             .putString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, contactBarPackages.joinToString(SEPARATOR))
             .putString(ModulePreferences.KEY_CONTACT_BAR_SHAPE, contactBarShape)
@@ -557,113 +521,29 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_SUGGESTION_MUSIC, suggestionMusic)
             .putBoolean(ModulePreferences.KEY_SUGGESTION_INSTALL, suggestionInstall)
             .putBoolean(ModulePreferences.KEY_SUGGESTION_CLIPBOARD, suggestionClipboard)
-            .putInt(
-                ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP,
-                ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp),
-            )
-            .putInt(
-                ModulePreferences.KEY_TRIGGER_SHAPE,
-                triggerShape.storedValue,
-            )
-            .putInt(
-                ModulePreferences.KEY_TRIGGER_HORIZONTAL_DP,
-                ModulePreferences.coerceTriggerExtentDp(triggerHorizontalDp),
-            )
-            .putInt(
-                ModulePreferences.KEY_TRIGGER_VERTICAL_DP,
-                ModulePreferences.coerceTriggerExtentDp(triggerVerticalDp),
-            )
-            .putInt(
-                ModulePreferences.KEY_PANEL_SCALE_PERCENT,
-                ModulePreferences.coercePanelScalePercent(panelScalePercent),
-            )
-            .putInt(
-                ModulePreferences.KEY_RADIAL_RADIUS_PERCENT,
-                ModulePreferences.coerceRadialRadiusPercent(radialRadiusPercent),
-            )
-            .putInt(
-                ModulePreferences.KEY_SELECTION_RING_WIDTH_PERCENT,
-                ModulePreferences.coerceSelectionRingWidthPercent(selectionRingWidthPercent),
-            )
-            .putInt(
-                ModulePreferences.KEY_SELECTION_RING_COLOR,
-                selectionRingColorArgb,
-            ).putInt(
-                ModulePreferences.KEY_MORE_BUTTON_STYLE,
-                moreButtonStyle.storedValue,
-            ).putString(
-                ModulePreferences.KEY_MORE_CUSTOM_IMAGE,
-                moreCustomImage,
-            ).putInt(
-                ModulePreferences.KEY_MORE_CUSTOM_SCALE_PERCENT,
-                ModulePreferences.coerceMoreCustomScalePercent(moreCustomScalePercent),
-            ).putInt(
-                ModulePreferences.KEY_MORE_CUSTOM_CORNER_PERCENT,
-                ModulePreferences.coerceMoreCustomCornerPercent(moreCustomCornerPercent),
-            ).putInt(
-                ModulePreferences.KEY_MORE_CUSTOM_ALPHA_PERCENT,
-                ModulePreferences.coerceMoreCustomAlphaPercent(moreCustomAlphaPercent),
-            ).putBoolean(
-                ModulePreferences.KEY_MORE_PREVIEW_PINNED,
-                morePreviewPinned,
-            )
-            .putInt(
-                ModulePreferences.KEY_MORE_PANEL_WIDTH_PERCENT,
-                ModulePreferences.coerceMorePanelWidthPercent(morePanelWidthPercent),
-            )
-            .putInt(
-                ModulePreferences.KEY_MORE_PANEL_HEIGHT_PERCENT,
-                ModulePreferences.coerceMorePanelHeightPercent(morePanelHeightPercent),
-            )
-            .putInt(
-                ModulePreferences.KEY_MORE_PANEL_CORNER_RADIUS_DP,
-                ModulePreferences.coerceMorePanelCornerRadiusDp(morePanelCornerRadiusDp),
-            )
-            .putInt(
-                ModulePreferences.KEY_MORE_PANEL_OFFSET_X_DP,
-                ModulePreferences.coerceMorePanelOffsetXDp(morePanelOffsetXDp),
-            )
-            .putInt(
-                ModulePreferences.KEY_MORE_PANEL_OFFSET_Y_DP,
-                ModulePreferences.coerceMorePanelOffsetYDp(morePanelOffsetYDp),
-            )
-            .putInt(
-                ModulePreferences.KEY_OUTSIDE_TAP_CLOSE_MODE,
-                outsideTapCloseMode.storedValue,
-            )
-            .putInt(
-                ModulePreferences.KEY_OUTSIDE_TAP_ACTION,
-                outsideTapAction.storedValue,
-            )
-            .putBoolean(
-                ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
-                handleSwipeUpToMiniEnabled,
-            )
-            .putBoolean(
-                ModulePreferences.KEY_FILL_OUTER_WITH_RECENT,
-                fillOuterWithRecent,
-            )
-            .putInt(
-                ModulePreferences.KEY_HOVER_TIMEOUT_MS,
-                ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs),
-            )
-            .putInt(
-                ModulePreferences.KEY_INNER_SPIN_DAMPING_PERCENT,
-                ModulePreferences.coerceInnerSpinDampingPercent(innerSpinDampingPercent),
-            )
-            .putBoolean(
-                ModulePreferences.KEY_INNER_SPIN_DEPTH_EFFECT,
-                innerSpinDepthEffect,
-            )
-            .putInt(
-                ModulePreferences.KEY_HOVER_DISMISS_TIMEOUT_MS,
-                ModulePreferences.coerceHoverDismissTimeoutMs(hoverDismissTimeoutMs),
-            )
+            .putInt(ModulePreferences.KEY_CORNER_TRIGGER_RANGE_DP, ModulePreferences.coerceCornerTriggerRangeDp(cornerTriggerRangeDp))
+            .putInt(ModulePreferences.KEY_TRIGGER_SHAPE, triggerShape.storedValue)
+            .putInt(ModulePreferences.KEY_TRIGGER_HORIZONTAL_DP, ModulePreferences.coerceTriggerExtentDp(triggerHorizontalDp))
+            .putInt(ModulePreferences.KEY_TRIGGER_VERTICAL_DP, ModulePreferences.coerceTriggerExtentDp(triggerVerticalDp))
+            .putInt(ModulePreferences.KEY_PANEL_SCALE_PERCENT, ModulePreferences.coercePanelScalePercent(panelScalePercent))
+            .putInt(ModulePreferences.KEY_RADIAL_RADIUS_PERCENT, ModulePreferences.coerceRadialRadiusPercent(radialRadiusPercent))
+            .putInt(ModulePreferences.KEY_SELECTION_RING_WIDTH_PERCENT, ModulePreferences.coerceSelectionRingWidthPercent(selectionRingWidthPercent))
+            .putInt(ModulePreferences.KEY_SELECTION_RING_COLOR, selectionRingColorArgb).putInt(ModulePreferences.KEY_MORE_BUTTON_STYLE, moreButtonStyle.storedValue).putString(ModulePreferences.KEY_MORE_CUSTOM_IMAGE, moreCustomImage).putInt(ModulePreferences.KEY_MORE_CUSTOM_SCALE_PERCENT, ModulePreferences.coerceMoreCustomScalePercent(moreCustomScalePercent)).putInt(ModulePreferences.KEY_MORE_CUSTOM_CORNER_PERCENT, ModulePreferences.coerceMoreCustomCornerPercent(moreCustomCornerPercent)).putInt(ModulePreferences.KEY_MORE_CUSTOM_ALPHA_PERCENT, ModulePreferences.coerceMoreCustomAlphaPercent(moreCustomAlphaPercent)).putBoolean(ModulePreferences.KEY_MORE_PREVIEW_PINNED, morePreviewPinned)
+            .putInt(ModulePreferences.KEY_MORE_PANEL_WIDTH_PERCENT, ModulePreferences.coerceMorePanelWidthPercent(morePanelWidthPercent))
+            .putInt(ModulePreferences.KEY_MORE_PANEL_HEIGHT_PERCENT, ModulePreferences.coerceMorePanelHeightPercent(morePanelHeightPercent))
+            .putInt(ModulePreferences.KEY_MORE_PANEL_CORNER_RADIUS_DP, ModulePreferences.coerceMorePanelCornerRadiusDp(morePanelCornerRadiusDp))
+            .putInt(ModulePreferences.KEY_MORE_PANEL_OFFSET_X_DP, ModulePreferences.coerceMorePanelOffsetXDp(morePanelOffsetXDp))
+            .putInt(ModulePreferences.KEY_MORE_PANEL_OFFSET_Y_DP, ModulePreferences.coerceMorePanelOffsetYDp(morePanelOffsetYDp))
+            .putInt(ModulePreferences.KEY_OUTSIDE_TAP_CLOSE_MODE, outsideTapCloseMode.storedValue)
+            .putInt(ModulePreferences.KEY_OUTSIDE_TAP_ACTION, outsideTapAction.storedValue)
+            .putBoolean(ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED, handleSwipeUpToMiniEnabled)
+            .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
+            .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
+            .putInt(ModulePreferences.KEY_INNER_SPIN_DAMPING_PERCENT, ModulePreferences.coerceInnerSpinDampingPercent(innerSpinDampingPercent))
+            .putBoolean(ModulePreferences.KEY_INNER_SPIN_DEPTH_EFFECT, innerSpinDepthEffect)
+            .putInt(ModulePreferences.KEY_HOVER_DISMISS_TIMEOUT_MS, ModulePreferences.coerceHoverDismissTimeoutMs(hoverDismissTimeoutMs))
         if (pinsSaved) {
-            editor.putString(
-                ModulePreferences.KEY_CORNER_PINS,
-                encodePinnedComponents(pinnedComponents),
-            )
+            editor.putString(ModulePreferences.KEY_CORNER_PINS, encodePinnedComponents(pinnedComponents))
         } else {
             editor.remove(ModulePreferences.KEY_CORNER_PINS)
         }
