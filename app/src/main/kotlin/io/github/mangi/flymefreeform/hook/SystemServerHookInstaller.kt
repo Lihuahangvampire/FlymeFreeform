@@ -15,6 +15,7 @@ import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatCascadeHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomCenterHook
+import io.github.mangi.flymefreeform.hook.zoom.ZoomMultiWindowHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomLandscapeSideHook
 import io.github.mangi.flymefreeform.hook.zoom.WindowMuteHookInstaller
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsFreeformCoordinator
@@ -71,6 +72,7 @@ internal class SystemServerHookInstaller(
         step("ZOOM_LANDSCAPE_SIDE") { ZoomLandscapeSideHook(module, configuration).install(classLoader) }
         // @author bomo 竖屏小窗居中：只在上限=1 时接管 calcLaunchBounds 的横向落点（上游 b61afc2）。
         step("ZOOM_CENTER") { ZoomCenterHook(module, configuration).install(classLoader) }
+        step("ZOOM_MULTI") { ZoomMultiWindowHook(module, configuration).install(classLoader) }
         // @author bomo 小窗叠放错开：同一处改 Rect 的 y，只在上限 ≥ 2 时介入。
         step("FLOAT_CASCADE") { FloatCascadeHook(module, configuration).install(classLoader) }
         // @author bomo 贴边浮标个数：getter 改返回值 + 加浮标入口改缓存字段，两条路任一生效。
