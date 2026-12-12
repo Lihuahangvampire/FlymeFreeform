@@ -36,7 +36,15 @@ internal class ZoomMultiWindowHook(
     private val configuration: ProcessConfiguration,
 ) {
     private val reported = AtomicInteger()
-    private val exitLogBudget = AtomicInteger(10)
+    private val exitLogBudget = AtomicInteger(20)
+    private val moveLogBudget = AtomicInteger(6)
+    private val flexLogBudget = AtomicInteger(20)
+    private val keepLogBudget = AtomicInteger(8)
+
+    private fun multiGateDescription(): String {
+        val settings = configuration.snapshot
+        return "cat=" + settings.categoryZoomEnabled + "_max=" + settings.zoomMaxWindows
+    }
 
     fun install(classLoader: ClassLoader) {
         val service = runCatching { classLoader.loadClass(SERVICE_CLASS) }.getOrNull()
@@ -57,6 +65,15 @@ internal class ZoomMultiWindowHook(
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .setId("flymefreeform.zoom.multi.move_all_back")
                 .intercept { chain ->
+                    if (moveLogBudget.getAndDecrement() > 0) {
+                        module.log(
+                            Log.INFO,
+                            TAG,
+                            "ZOOM_MULTI_MOVE_ALL_CALLED_args=" + describeTask(chain.args.firstOrNull()) +
+                                "_gate=" + multiGateDescription(),
+                            null,
+                        )
+                    }
                     if (!multiEnabled()) return@intercept chain.proceed()
                     // 只有「新窗入栈」这条带 rootTask 的调用要放过；`hideZoomWindow` 走的是
                     // `moveAllZoomTaskToBack(null)`，那是退到桌面/锁屏时收全部小窗，必须原样执行。
@@ -96,18 +113,93 @@ internal class ZoomMultiWindowHook(
                 .setId("flymefreeform.zoom.multi.exit_probe")
                 .intercept { chain ->
                     val reason = chain.args.getOrNull(1) as? Int
-                    if (reason == 6 && exitLogBudget.getAndDecrement() > 0) {
+                    if (exitLogBudget.getAndDecrement() > 0) {
                         module.log(
                             Log.INFO,
                             TAG,
-                            "ZOOM_MULTI_EXIT6_" + describeTask(chain.args.firstOrNull()) + "_anim=" +
-                                chain.args.getOrNull(3),
+                            "ZOOM_MULTI_EXIT_r" + reason + "_" + describeTask(chain.args.firstOrNull()) +
+                                "_a2=" + chain.args.getOrNull(2) + "_a3=" + chain.args.getOrNull(3),
                             null,
                         )
                     }
                     chain.proceed()
                 }
         }.onFailure { module.log(Log.WARN, TAG, "ZOOM_MULTI_EXIT_PROBE_FAILED", it) }
+
+        installFlexibleResetProbe(classLoader)
+        installKeepHook(classLoader)
+    }
+
+    /**
+     * `FlexibleTaskController#shouldKeepFlexibleTask(ActivityOptions, Task)`：开新窗时判定
+     * 「原来那个小窗还留不留」。本机日志里它返回的正是 `flexibleTask not active`
+     * （`isFlexibleTaskEnabled(displayId)` 为 false）→ 旧小窗被复位成全屏，看起来就是被顶掉。
+     *
+     * 多开开关生效时强制返回 true，保留前一个小窗；否则原样放行。
+     */
+    private fun installKeepHook(classLoader: ClassLoader) {
+        val controller = runCatching { classLoader.loadClass(FLEXIBLE_CONTROLLER_CLASS) }.getOrNull()
+            ?: return
+        val method =
+            controller.declaredMethods.firstOrNull { it.name == KEEP_METHOD && it.parameterCount == 2 }
+                ?: run {
+                    module.log(Log.WARN, TAG, "ZOOM_MULTI_KEEP_NO_METHOD", null)
+                    return
+                }
+        runCatching {
+            method.isAccessible = true
+            module
+                .hook(method)
+                .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .setId("flymefreeform.zoom.multi.should_keep")
+                .intercept { chain ->
+                    if (!multiEnabled()) return@intercept chain.proceed()
+                    if (keepLogBudget.getAndDecrement() > 0) {
+                        module.log(
+                            Log.INFO,
+                            TAG,
+                            "ZOOM_MULTI_KEEP_FORCED_" + describeTask(chain.args.getOrNull(1)),
+                            null,
+                        )
+                    }
+                    true
+                }
+        }.onFailure { module.log(Log.WARN, TAG, "ZOOM_MULTI_KEEP_HOOK_FAILED", it) }
+    }
+
+    /**
+     * 柔性小窗的“让位”探针：`FlexibleTaskController` 会把前一个柔性窗复位成全屏
+     * （`resetFlexibleTaskInner` / `resetFlexibleTaskToFullScreen`），这在 zoom 的
+     * `moveAllZoomTaskToBack` 之外，是「开第二个、第一个变大」的另一条路径。
+     */
+    private fun installFlexibleResetProbe(classLoader: ClassLoader) {
+        val controller = runCatching { classLoader.loadClass(FLEXIBLE_CONTROLLER_CLASS) }.getOrNull()
+        if (controller == null) {
+            module.log(Log.WARN, TAG, "ZOOM_MULTI_NO_FLEXIBLE_CONTROLLER", null)
+            return
+        }
+        for ((name, count) in listOf(FLEX_RESET_INNER to 4, FLEX_RESET_FULL to 1)) {
+            val method = controller.declaredMethods.firstOrNull { it.name == name && it.parameterCount == count }
+                ?: continue
+            runCatching {
+                method.isAccessible = true
+                module
+                    .hook(method)
+                    .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .setId("flymefreeform.zoom.multi.$name")
+                    .intercept { chain ->
+                        if (flexLogBudget.getAndDecrement() > 0) {
+                            module.log(
+                                Log.INFO,
+                                TAG,
+                                "ZOOM_MULTI_FLEX_" + name + "_" + describeTask(chain.args.firstOrNull()),
+                                null,
+                            )
+                        }
+                        chain.proceed()
+                    }
+            }.onFailure { module.log(Log.WARN, TAG, "ZOOM_MULTI_FLEX_PROBE_FAILED_$name", it) }
+        }
     }
 
     private fun describeTask(task: Any?): String {
@@ -129,5 +221,9 @@ internal class ZoomMultiWindowHook(
         const val SERVICE_CLASS = "com.android.server.wm.OplusZoomWindowManagerService"
         const val MOVE_METHOD = "moveAllZoomTaskToBack"
         const val EXIT_METHOD = "exitZoomWindow"
+        const val FLEXIBLE_CONTROLLER_CLASS = "com.android.server.wm.FlexibleTaskController"
+        const val FLEX_RESET_INNER = "resetFlexibleTaskInner"
+        const val FLEX_RESET_FULL = "resetFlexibleTaskToFullScreen"
+        const val KEEP_METHOD = "shouldKeepFlexibleTask"
     }
 }
