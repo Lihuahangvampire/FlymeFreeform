@@ -58,6 +58,25 @@ internal class KeyguardSlideHook(
     @Volatile private var downRawX = 0f
     @Volatile private var downRawY = 0f
 
+    /**
+     * 手势已作废（滑到了禁用的数字键）。作废后整条 MOVE 只吃掉、不再输入，等下一次 DOWN 再接管。
+     *
+     * **不能用 `lastKey == null` 当这个判据**：滑到空白处取消选中也会清 lastKey，
+     * 但手势必须继续有效，才能滑回同一数字再输一次。
+     */
+    @Volatile private var aborted = false
+
+    /** 数字键盘根容器 + DOWN 时的屏幕 Y：解锁后键盘上移淡出，余下手势只吃事件不再输入。 */
+    @Volatile private var rootView: ViewGroup? = null
+    @Volatile private var rootScreenY = 0
+
+    /** 本次手势已判定「键盘在退场」，后续一律不再输入。 */
+    @Volatile private var dismissed = false
+
+    /** isKeyguardLocked 短缓存（MOVE 一秒几十次，不能每次都问系统）。 */
+    @Volatile private var keyguardCheckedAt = 0L
+    @Volatile private var keyguardLocked = true
+
     /** 防抖阈值（px），首次使用时按当前设备算。 */
     @Volatile private var slopPx = -1f
 
@@ -119,6 +138,11 @@ internal class KeyguardSlideHook(
                 // 上一次手势若异常中断，先收掉残留光效，避免两个键同时亮着
                 cancelVisual()
                 owned = true
+                aborted = false
+                dismissed = false
+                rootView = keypadRootOf(view)
+                rootScreenY = screenYOf(rootView)
+                keyguardCheckedAt = 0L
                 downRawX = event.rawX
                 downRawY = event.rawY
                 lastKey = view
@@ -128,10 +152,31 @@ internal class KeyguardSlideHook(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!owned) return false
+                // 手势已作废：吃到抬手，等下一次 DOWN 再接管
+                if (aborted) return true
+                if (dismissed) return true
+                // ★ 解锁成功后数字键盘会整体上移/淡出。这期间键位在屏幕上正在变化，
+                //   再按 raw 坐标做命中，手指底下会「滑过」一堆数字 → 误触 + 连续震动。
+                if (keypadDismissing(view)) {
+                    diag("KEYGUARD_SLIDE_DISMISS_" + screenYOf(rootView) + "_" + rootScreenY, view)
+                    dismissed = true
+                    cancelVisual()
+                    lastKey = null
+                    return true
+                }
                 if (DialHitTest.isJitter(downRawX, downRawY, event.rawX, event.rawY, slop(view))) {
                     return true
                 }
-                val hit = keyAtScreen(view, event.rawX, event.rawY) ?: return true
+                val hit = keyAtScreen(view, event.rawX, event.rawY)
+                if (hit == null) {
+                    // 出了中心圈：只要还在整个键盘区域内（含键与键之间的缝隙）就保持按压、链路不断；
+                    // 只有滑到键盘外的屏幕空白处才取消选中 —— 这样滑回同一数字能连续输入。
+                    if (!inKeypadArea(view, event.rawX, event.rawY)) {
+                        cancelVisual()
+                        lastKey = null
+                    }
+                    return true
+                }
                 if (hit === lastKey) {
                     // 还是已经输入过的键：只保证光效在它身上，绝不再次输入
                     if (visualKey !== hit) {
@@ -145,12 +190,19 @@ internal class KeyguardSlideHook(
                     lastKey = hit
                     visualKey = hit
                     tap(hit)
+                } else {
+                    // 滑到删除等非数字键：作废本次手势（原厂那些键有自己的语义，不能靠滑过去触发）
+                    aborted = true
+                    lastKey = null
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!owned) return false
                 owned = false
+                aborted = false
+                dismissed = false
+                rootView = null
                 cancelVisual()
                 lastKey = null
                 return true
@@ -282,6 +334,92 @@ internal class KeyguardSlideHook(
                 .getOrDefault(48f)
         slopPx = value
         return value
+    }
+
+    /**
+     * 屏幕坐标是否还在整个键盘区域内（所有数字/图标键外框的并集，再外扩一个 touchSlop）。
+     *
+     * 键与键之间的缝隙也算「键盘区域内」：否则滑过缝隙就被当成空白、取消选中，手势链断掉。
+     * 只有滑到键盘外的屏幕空白处才算真正离开。来源：Oupao 4714。
+     */
+    private fun inKeypadArea(from: View, rawX: Float, rawY: Float): Boolean {
+        val root = keypadRootOf(from) ?: return false
+        val union = android.graphics.Rect()
+        var any = false
+        val location = IntArray(2)
+        fun walkKeys(container: ViewGroup, depth: Int) {
+            for (index in 0 until container.childCount) {
+                val child = container.getChildAt(index) ?: continue
+                val name = child.javaClass.name
+                if (name.endsWith("PasswordDialKeyView") || name.endsWith("PasswordDialIconKeyView")) {
+                    child.getLocationOnScreen(location)
+                    val rect =
+                        android.graphics.Rect(
+                            location[0],
+                            location[1],
+                            location[0] + child.width,
+                            location[1] + child.height,
+                        )
+                    if (any) union.union(rect) else union.set(rect)
+                    any = true
+                }
+                if (child is ViewGroup && depth < PARENT_LEVELS) walkKeys(child, depth + 1)
+            }
+        }
+        walkKeys(root, 0)
+        if (!any) return false
+        val pad = runCatching { ViewConfiguration.get(root.context).scaledTouchSlop }.getOrDefault(24)
+        union.inset(-pad, -pad)
+        return union.contains(rawX.toInt(), rawY.toInt())
+    }
+
+    /** 数字键盘的根容器（沿祖先取 [PARENT_LEVELS] 层内最高的 ViewGroup）。 */
+    private fun keypadRootOf(from: View): ViewGroup? {
+        var node: View? = from
+        var top: ViewGroup? = null
+        var level = 0
+        while (node != null && level < PARENT_LEVELS) {
+            if (node is ViewGroup) top = node
+            node = node.parent as? View
+            level++
+        }
+        return top
+    }
+
+    /** view 在屏幕上的 Y（拿不到返回 0）。 */
+    private fun screenYOf(view: View?): Int {
+        if (view == null) return 0
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        return location[1]
+    }
+
+    /**
+     * 解锁退场判定：键盘根容器脱离 / 不可见 / 透明度变化 / 位置上移，或系统已不在锁屏。
+     * 任一成立就停止本次手势的输入（解锁后键盘正在上移淡出）。来源：Oupao 4715 / 4716。
+     */
+    private fun keypadDismissing(view: View): Boolean {
+        val root = rootView
+        if (root != null) {
+            if (!root.isAttachedToWindow) return true
+            if (root.visibility != View.VISIBLE) return true
+            if (root.alpha < 0.99f) return true
+            if (kotlin.math.abs(screenYOf(root) - rootScreenY) > 1) return true
+        }
+        return !keyguardLocked(view)
+    }
+
+    /** isKeyguardLocked 120ms 缓存（MOVE 频率高，不能每次都走系统）。 */
+    private fun keyguardLocked(view: View): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - keyguardCheckedAt < 120L) return keyguardLocked
+        keyguardCheckedAt = now
+        keyguardLocked =
+            runCatching {
+                (view.context.getSystemService(android.content.Context.KEYGUARD_SERVICE)
+                    as android.app.KeyguardManager).isKeyguardLocked
+            }.getOrDefault(true)
+        return keyguardLocked
     }
 
     /** 触摸探索（读屏）开着时不接管。 */
