@@ -90,6 +90,28 @@ internal class ZoomCenterHook(
             }.onFailure { module.log(Log.WARN, TAG, "ZOOM_CENTER_HOOK_FAILED", it) }
         }
         module.log(Log.INFO, TAG, "ZOOM_CENTER_INSTALLED_" + installed, null)
+        probeZoomServiceLimits(classLoader)
+    }
+
+    /**
+     * 一次性探针：把「小窗通道」自己那套数量限制打印出来。
+     *
+     * 现场结论：上限设 4 后，只有 Via 能与别的应用并存，其它应用开第二个仍把第一个顶掉。
+     * Via 走的是柔性任务（windowingMode 100），其它应用走 `startZoomWindow` 的小窗通道，
+     * 说明后者有独立上限，不受 `getMaxWinNum` 覆盖影响 —— 先把它报出来，下一轮照着钩。
+     */
+    private fun probeZoomServiceLimits(classLoader: ClassLoader) {
+        runCatching {
+            val cls = classLoader.loadClass("com.android.server.wm.OplusZoomWindowManagerService")
+            val intMethods = cls.declaredMethods
+                .filter { it.returnType == Int::class.javaPrimitiveType }
+                .joinToString(",") { it.name + "/" + it.parameterCount }
+            module.log(Log.INFO, TAG, "ZOOM_SVC_INT_" + intMethods.take(900), null)
+            val intFields = cls.declaredFields
+                .filter { it.type == Int::class.javaPrimitiveType }
+                .joinToString(",") { it.name }
+            module.log(Log.INFO, TAG, "ZOOM_SVC_INT_FIELD_" + intFields.take(400), null)
+        }.onFailure { module.log(Log.WARN, TAG, "ZOOM_SVC_PROBE_FAILED", it) }
     }
 
     /** 竖屏、未明确要求靠左/靠右时，把落点改成水平居中。 */
