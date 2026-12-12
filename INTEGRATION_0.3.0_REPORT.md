@@ -365,3 +365,67 @@ I/LSPosedFramework(27200): (system)[...] SYSTEM_GESTURE_MONITOR_REGISTERED
 2. `platform/coloros/ColorOsFreeformCoordinator.kt:293`：若出现 SystemUI 崩溃循环，加 `SDK_INT < 37` 早退。
 3. P3-A 小窗批（表 2 的 `p-win` 26 项）：从 `w-*` 里挑「窗口数量上限 / 小窗居中落点」两条，先补配置键（不改名）+ 读配置。
 4. P3-C 字母索引（表 3 #1）：新建 `platform/coloros/ColorOsAlphabetIndex.kt`，先做「索引条位置 + 排序键缓存」两项，不碰 UI 主题。
+
+---
+
+## §15 本轮增量（第三批：P2 补全 + 两条改判）
+
+### §15.1 新增：启动时检查更新（P2 通用域，上游 Free `4f11d2d`）
+
+本仓此前只有手动检查卡（`ui/UpdateCard.kt:51`、`:97` 调 `UpdateCheck`），冷启从不查版本，功能缺口确认存在。
+
+实现（commit `fee2f4b`，只碰 app 侧，不碰 hook 配置快照）：
+
+| 文件 | 改动 |
+| --- | --- |
+| `update/UpdateLaunchCheck.kt`（新） | `update_check_on_launch_v1`（默认 **false**）+ `update_check_on_launch_last_at_v1` 6 小时节流；失败静默；结果写日志中心 |
+| `FlymeFreeformApplication.kt` | `onCreate` 末尾调 `maybeCheck(this, versionName)`，请求在 `update-launch-check` 命名线程，不阻塞冷启 |
+| `ui/UpdateCard.kt` | 更新卡新增 `CouiSwitch` 行（COUI，无 Miuix） |
+| `res/values/strings.xml`、`values-zh/strings.xml` | 中英文标题/说明 |
+
+**自动验证（真机 C16 / `378f0d32`，全部实测，非推断）**
+
+| 编号 | 步骤 | 结果 |
+| --- | --- | --- |
+| A-07 | `install -r` → 冷启（开关默认关）→ `run-as ... cat files/diagnostics/diagnostics.log \| grep UPDATE_LAUNCH_CHECK` | **0 条**（关态确认不发请求） |
+| A-08 | `run-as` 写入 `shared_prefs/flymefreeform_app.xml`（`value="true"`）→ 冷启 → 等 15s → 同一条 grep | `I UPDATE_LAUNCH_CHECK_SAME tag=v0.3.1 local=0.3.2`（请求发出、比较正确） |
+| A-09 | 回读 prefs | 出现 `update_check_on_launch_last_at_v1` = 时间戳（节流戳已落盘） |
+| A-10 | `am force-stop` + 冷启再跑一次 | grep 计数仍为 **1**（6 小时节流生效，未重复请求） |
+| A-11 | `gradlew :app:assembleDebug` / `check-kotlin-file-size.ps1` | 无 `e:`；`gate=0` |
+
+> 说明：A-08 的开关是用 `run-as` 直接写偏好置位的（等价于 UI 点一下），省掉在页面上找坐标；
+> UI 那一行本身编译通过、COUI 组件与既有 `CouiSwitch` 行同签名，点按路径与其它开关一致。
+
+### §15.2 改判：小窗数量上限（Free `758e000`）—— 本仓已经有，不是缺失
+
+上一轮把它记成「缺失功能（C 类）」，本轮核到实现已完整存在：
+
+| 环节 | 位置 |
+| --- | --- |
+| 配置项 | `config/ModulePreferences`（`zoomMaxWindows`，0 = 跟随系统） |
+| 设置 UI | `ui/ZoomLimitCard.kt:29`（P3-A1 卡）+ `FlymeFreeformNavHost.kt:85` |
+| 生效 | `hook/zoom/FlexibleWindowLimitHook.kt:132-138`（`zoomLimitActive` 门禁 + `zoomMaxWindows + miniCount` 覆盖 `getMaxFlexibleTaskNum`） |
+
+结论：`758e000` 属「已有实现」，不进表 2；上游的「可调到 12」是档位上限差异，记进表 4（参数差异，未动，因为改默认值属参数变更、需你拍板）。
+
+### §15.3 自动验证追加（本批）
+
+| 编号 | 命令 | 输出 |
+| --- | --- | --- |
+| A-12 | `git diff --name-only 80daefc..HEAD` 过滤冻结文件集合 | 命中 **0**（第 4 次复核） |
+| A-13 | `adb install -r` 后 `settings get global flymefreeform_radial_catalog_v1` | 非空（本轮再次确认覆盖安装不丢设置） |
+
+### §15.4 本轮之后的账
+
+- 修 bug：累计 2 条（`7a8ec1c` 最近文件、`4c8322f` 锁屏滑输）。
+- 补功能：1 项（`fee2f4b` 启动检查更新，含开关 + 节流 + 真机三段验证）。
+- 澄清/改判：3 条（`8bd0bc9` 已有更严格门禁、`5cb561e` 已有、`758e000` 已有）。
+- 无法自动验证清单：6 条（V-01~V-06），本轮未新增。
+- 冻结区：diff 命中 0，仍为零改动。
+
+### §15.5 下一轮入口（按优先级，已定死顺序）
+
+1. **气泡触摸区**（`cb70022`）：本仓窗口是「圆 + 卡片」复合几何，不能照抄上游的纯圆裁剪；先读 `BubbleOverlayView.windowSizePx/cardOffsetPx` 与 `BubbleController.kt:269` 的 `lp`，算出「圆 ∪ 卡片」区域，标题带几何摘要，system_server 钩 `WindowState#getTouchableRegion` 按标题解析（PROTECTIVE，只认自家前缀）。
+2. **P3-A 小窗批**：`p-win` 26 项里先做「小窗居中默认落点」（`calcLaunchBounds` 相关，`b61afc2` 上游做法）与「边缘拖动可拖区收窄」（`7addcb6`）。
+3. **P3-C 字母索引**（表 3 #1）：先建 `platform/coloros/ColorOsAlphabetIndex.kt`，只做「索引条置于搜索框下方 + 排序键缓存」。
+4. 冻结区 12 项回归仍走 V-06（真机手感判定，无法脚本化）。

@@ -19,3 +19,10 @@
 | 小窗 | 窗口数量上限 | Free `758e000` | 缺失（P3-A） | — | 未做 |
 | 通用 | 启动检查更新 | Free `4f11d2d` | 缺失（P2） | `UpdateCheck`（仅 UI 调用） | 未做 |
 | 系统 | 字母索引 | origin 5 提交 | 缺失（P3-C） | — | 未做 |
+
+## 第三批（P2 补全）
+
+| 模块 | 项 | 上游来源 | 判定 | 本仓落点 | 本批动作 |
+| --- | --- | --- | --- | --- | --- |
+| 通用 | 启动时检查更新 | Free `4f11d2d` | 已实现 | `update/UpdateLaunchCheck.kt`、`FlymeFreeformApplication.kt`、`ui/UpdateCard.kt` | `fee2f4b`（含真机 A-07~A-11 验证） |
+| 小窗 | 窗口数量上限 | Free `758e000` | 已有（上轮误判缺失，本轮改判） | `config/ModulePreferences.zoomMaxWindows` + `ui/ZoomLimitCard.kt:29` + `hook/zoom/FlexibleWindowLimitHook.kt:132-138` | 无改动，档位上限差异记表 4 |
