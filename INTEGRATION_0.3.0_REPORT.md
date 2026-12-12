@@ -494,3 +494,30 @@ D/SmartSidebar.RecentFilePanel: (main)subscribeAllLabelData update
 - 面板结构（uiautomator dump）与截图都对上：`recent_file_title = 最近文件`、`file_bag_viewpager` 下 `file_bag_page` 有 5 个 `file_img` 条目、底部 `image_menu` / `doc_menu` 可点。
 - 切到「文档」页签后真实条目出现：`header.md 2026/12/1 22:13` + 「查看全部」，面板背景不透明。
 - 结论：V-07 **关闭**，从「无法自动验证清单」移除；进入 A-12.6 已验证项。
+
+## §17 纠正（第五批：撤掉上一批的面板改道）
+
+用户反馈纠正了 §16 的根因判断：**「最近文件」在装本模块前后一直是好的**，是 §16.2 的改道
+（`c9f5d53`）把它变成空壳，§16.7 的 `e73f0e2` 只是把我自己造成的回归修回去 ——
+所以「跟最开始没区别」是必然的。
+
+复盘两处取证失误：
+
+1. `rf_now.png`（透明空壳）是点击后 1 秒内截的，`RecentFilePanel` 的列表还在
+   `subscribeAllLabelData` 阶段，属于加载瞬时态，不是稳态缺陷。单张截图定性不成立。
+2. §16.1 把「日志里没有 `TOOL_INVOKED`」当成「没进我们的代码所以坏了」；实际上原厂
+   自己这条路径本来就不经过工具目录，没有我们的日志正是正常表现。
+
+处置（commit `3ad43a0`）：
+
+- 删除 `platform/coloros/SidebarToolClickRedirect.kt`，`SidebarHookInstaller` 回到
+  `c9f5d53^`（无该钩子、无该 import）。
+- 保留 `ColorOsToolCatalog.openRecentPanel()` 的主线程投递与 `internal` 可见性：
+  扇形侧 `RUN_TOOL` 转交若发生在后台线程仍需它，且对原厂点击路径零影响。
+- 真机新进程（23957）只有 `ALL_APPS_BRIDGE_INSTALLED`，无
+  `SIDEBAR_TOOL_REDIRECT_INSTALLED`；编译 `build=0`、行数门禁 `gate=0`。
+
+§16.4 的 V-07 随改道一起作废（原厂路径无需也无法由我们验收）。
+
+后续取证规范（写死）：同一现象至少取「点击后 1s / 3s / 5s」三张截图，或等
+`subscribeAllLabelData update` 之后再判；不得用单张瞬时截图当缺陷证据。
