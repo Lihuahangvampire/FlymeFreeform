@@ -26,3 +26,9 @@
 | --- | --- | --- | --- | --- | --- |
 | 通用 | 启动时检查更新 | Free `4f11d2d` | 已实现 | `update/UpdateLaunchCheck.kt`、`FlymeFreeformApplication.kt`、`ui/UpdateCard.kt` | `fee2f4b`（含真机 A-07~A-11 验证） |
 | 小窗 | 窗口数量上限 | Free `758e000` | 已有（上轮误判缺失，本轮改判） | `config/ModulePreferences.zoomMaxWindows` + `ui/ZoomLimitCard.kt:29` + `hook/zoom/FlexibleWindowLimitHook.kt:132-138` | 无改动，档位上限差异记表 4 |
+
+## 第四批（面板入口补全）
+
+| 模块 | 项 | 上游来源 | 判定 | 本仓落点 | 本批动作 |
+| --- | --- | --- | --- | --- | --- |
+| 侧边栏 | 面板内点「最近文件」→ 真实文件面板 | Free `afd8b1f`（本仓多一条入口，需补全） | 已修复 | `platform/coloros/SidebarToolClickRedirect.kt`、`ColorOsToolCatalog.openRecentPanel`、`hook/SidebarHookInstaller.kt` | `c9f5d53`（钩子 `count=1`；点按效果走 V-07） |

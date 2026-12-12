@@ -429,3 +429,52 @@ I/LSPosedFramework(27200): (system)[...] SYSTEM_GESTURE_MONITOR_REGISTERED
 2. **P3-A 小窗批**：`p-win` 26 项里先做「小窗居中默认落点」（`calcLaunchBounds` 相关，`b61afc2` 上游做法）与「边缘拖动可拖区收窄」（`7addcb6`）。
 3. **P3-C 字母索引**（表 3 #1）：先建 `platform/coloros/ColorOsAlphabetIndex.kt`，只做「索引条置于搜索框下方 + 排序键缓存」。
 4. 冻结区 12 项回归仍走 V-06（真机手感判定，无法脚本化）。
+
+## §16 本轮增量（第四批：面板入口「最近文件」改道）
+
+### §16.1 问题定性（用户实测发现的真实缺陷）
+
+用户自己从侧边栏面板点「最近文件」后，面板确实顶到「最近文件」页签，但**内容区透明**（能透出后面的「通知」设置页）。取证日志是原厂自己那条：
+
+```
+I/SmartSidebar.UserPanelView: onItemClick key recent_files clickType 1
+D/SmartSidebar.PageRoutUtils: startSysTool() ... mAlias = recent_files, label = 最近文件
+```
+
+**没有任何** `TOOL_INVOKED` 行 —— 说明上一批（`7a8ec1c`）的修复只覆盖「扇形侧转交工具执行」（`ColorOsToolCatalog.run`），而面板自己的点击走的是另一条链：
+`UserPanelView.onItemClick` → `PageRoutUtils.startSysTool` → 原厂 `RecentFilesTool`（不 override `handle()`，落到空实现）。
+
+### §16.2 改法（commit `c9f5d53`，上游 `afd8b1f` 的入口补全）
+
+- 新增 `platform/coloros/SidebarToolClickRedirect.kt`：挂 `PageRoutUtils.startSysTool` 的所有 `parameterCount>=1` 重载，从参数里找带 `getAlias()` 的条目；只有 `alias == recent_files` 且 `openRecentPanel()` 成功时才吞掉原方法（返回值是 boolean 时返回 `true`），其余别名一律 `proceed()`。
+- `ColorOsToolCatalog.openRecentFilesPanel()` 提为 `internal fun openRecentPanel()`（`run()` 内调用点同步改名），供两条入口复用同一套「先 toShowUserPanel → 轮询 EDGE_PANEL_SHOWING + 动画结束 → 撑宽 → 挂子面板」实现。
+- `hook/SidebarHookInstaller.kt` 在 `ALL_APPS_BRIDGE_INSTALLED` 之后安装，`runCatching` 包裹且不进 `handles`，失败不影响面板桥。
+
+类名踩坑：日志 tag 是 `SmartSidebar.PageRoutUtils`，真实类名不是 `com.oplus.smartsidebar.PageRoutUtils`，而是 `com.oplus.smartsidebar.panelview.edgepanel.utils.PageRoutUtils`（从侧边栏 base.apk 的 classes.dex 里查到的）。第一版用了短名，真机只出一行 `SIDEBAR_TOOL_REDIRECT_NO_CLASS`；改正后为 `count=1`。
+
+### §16.3 自动验证（A-12）
+
+| 编号 | 验证 | 命令 | 关键输出 |
+| --- | --- | --- | --- |
+| A-12.1 | 编译 | `gradlew :app:assembleDebug` + 过滤 `^e: ` | 无 `e:`，`build=0` |
+| A-12.2 | 行数门禁 | `pwsh -NoProfile -File tools\check-kotlin-file-size.ps1` | 仅既有豁免 `ColorOsSidebarClient.kt 719*`，`gate=0` |
+| A-12.3 | 钩子注册 | 装机 + `setprop ctl.restart zygote` + 拉出侧边栏后 `logcat -d | Select-String 'SIDEBAR_TOOL_REDIRECT|ALL_APPS_BRIDGE_INSTALLED'` | `ALL_APPS_BRIDGE_INSTALLED`；`SIDEBAR_TOOL_REDIRECT_INSTALLED count=1` |
+| A-12.4 | 覆盖安装不丢设置 | `install -r` 后 `settings get global flymefreeform_radial_catalog_v1` | 三段非空（`@L`/`@R` 共 24 条条目，首条仍 `bin.mt.plus ... MT管理器`） |
+| A-12.5 | 冻结区零改动 | `git diff --name-only 80daefc..HEAD` 过滤冻结区 9 个文件 | `freeze_hits=0` |
+
+### §16.4 无法自动验证清单（新增 V-07，替换 V-05 的判定口径）
+
+| 编号 | 涉及项 | 为什么验不了 | 前置 | 步骤 | 预期结果 | 失败判定 | 关联 commit | 耗时 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| V-07 | 面板内点「最近文件」改道（`c9f5d53`） | adb 注入右缘滑动一律被系统返回手势吃掉（`input swipe/motionevent` 从 x=1235~1239 起手，session 结束落在 launcher），拉不出 `UserPanelView` 面板；面板内条目无法程序化点击 | OnePlus PHK110 + ColorOS 16（SDK36） | 1. 从右缘拉出侧边栏面板；2. 点「最近文件」；3. `adb logcat -d -v brief | Select-String 'TOOL_INVOKED|RECENT_FILES'` | 出现 `TOOL_INVOKED alias=recent_files via=oemPanelClick`；面板内容区出现真实文件列表且不透明 | 无该日志 / 内容区仍透明（对比 `rf_now.png`） | `c9f5d53` | 60s |
+
+`via=oemPanelClick` 与扇形转交路径的 `via=userPanelRecentFiles` 是两个入口的标记，都指向同一份 `openRecentPanel()`。
+
+### §16.5 冻结区
+
+`git diff --name-only 80daefc..HEAD` 过滤 9 个冻结文件 → `freeze_hits=0`（第 5 次复核）。
+
+### §16.6 下一轮入口（不变，接 §15.5）
+
+1. 先按 V-07 让用户点一次，拿到 `via=oemPanelClick`；若未命中，在 `SidebarToolClickRedirect` 加一行「所有 startSysTool 调用的 alias 明细」临时日志再定位（不改默认行为）。
+2. 其余顺序同 §15.5：气泡触摸区 → P3-A 小窗批 → P3-C 字母索引。
