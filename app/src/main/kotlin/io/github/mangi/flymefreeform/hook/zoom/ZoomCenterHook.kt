@@ -140,15 +140,18 @@ internal class ZoomCenterHook(
         if (!portrait) { skip("landscape", flag); return }
         val targetWidth = rect.width()
         val left = ZoomCenterGeometry.centeredLeft(centerX, visibleWidth)
-        val right = ZoomCenterGeometry.centeredRight(left, targetWidth)
-        if (rect.left == left && rect.right == right) return
-        val oldLeft = rect.left
-        // 左右交替（锯齿列）：第 2 扇右移、第 3 扇回中、第 4 扇右移。
-        // 必须挂在居中这一层：横向位置在 calcLaunchBounds 末尾被居中覆盖，
-        // 在 avoidOverlappingAreas 里改 left 会丢（纵向不会被覆盖，所以纵向留在 FloatCascadeHook）。
-        val shift = zigzagShiftPx(rect, visibleWidth, column, windowBounds)
-        val appliedLeft = left + shift
+        // 左右交替：要不要右移由 FloatCascadeHook 按「最近一扇实际落在哪一列」算好放在通道里，
+        // 这里取出来执行。注意必须先取 shift 再比较大写，不能像以前那样先 early-return：
+        // 系统原生已经把落点算成居中时，early-return 会把右移整个吞掉（真机 2026-12-13 实测只剩上下错开）。
+        val shift = ZoomZigzagPending.take()
+        val screenRight = windowBounds?.right
+        val maxLeft =
+            if (screenRight != null && screenRight > 0) (screenRight - visibleWidth).coerceAtLeast(left)
+            else left
+        val appliedLeft = (left + shift).coerceAtMost(maxLeft)
         val appliedRight = ZoomCenterGeometry.centeredRight(appliedLeft, targetWidth)
+        if (rect.left == appliedLeft && rect.right == appliedRight) return
+        val oldLeft = rect.left
         rect.left = appliedLeft
         rect.right = appliedRight
         if (shift != 0) {
@@ -169,32 +172,6 @@ internal class ZoomCenterHook(
                 null,
             )
         }
-    }
-
-    /**
-     * 锯齿列横向位移：偶数扇（含第 1 扇）居中，奇数扇右移一个步长。
-     * 步长与「叠放错开偏移」共用同一个设置（`zoom_cascade_step_dp_v1`，0 = 跟随推荐）。
-     */
-    private fun zigzagShiftPx(rect: Rect, visibleWidth: Int, column: Int, windowBounds: Rect?): Int {
-        if (column <= 0 || column % 2 == 0) return 0
-        val settings = configuration.snapshot
-        if (!CascadePlacement.isActive(settings.categoryZoomEnabled, settings.zoomMaxWindows)) {
-            return 0
-        }
-        val density =
-            runCatching { android.content.res.Resources.getSystem().displayMetrics.density }
-                .getOrDefault(3.5f)
-                .coerceAtLeast(0.5f)
-        val screenHeightPx = windowBounds?.height()?.takeIf { it > 0 } ?: rect.height()
-        val displayHeightDp = (screenHeightPx / density).toInt()
-        val range =
-            CascadeStepRange.estimate(displayHeightDp, settings.zoomMaxWindows.coerceAtLeast(2))
-        val stepDp = CascadeStepRange.resolve(settings.cascadeStepDp, range)
-        val stepPx = (stepDp * density).toInt()
-        if (stepPx <= 0) return 0
-        val maxShiftLeft = (windowBounds?.right ?: rect.right) - visibleWidth
-        val candidate = rect.left + stepPx
-        return (candidate.coerceAtMost(maxShiftLeft) - rect.left).coerceAtLeast(0)
     }
 
     /**

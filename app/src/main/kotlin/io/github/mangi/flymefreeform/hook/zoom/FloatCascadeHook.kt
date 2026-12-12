@@ -176,13 +176,19 @@ internal class FloatCascadeHook(
         }
         // 纵向错开只改 top：横向左右交替由 [ZoomCenterHook] 在居中那一层做，
         // 这里改 left 会被随后的居中覆盖（真机 2026-12-13 实测：left 又回到居中值）。
+        // 交错判据看「最近开的那扇」（top 最大）实际落在哪一列，不看开窗序号：
+        // 它在左列 → 新窗右移一个步长；它在右列 → 新窗回左列。
+        val nearest = spans.maxByOrNull { it.top }
+        val shift = if (nearest == null) 0 else if (nearest.left <= rect.left) stepPx else 0
+        ZoomZigzagPending.set(shift)
         if (next == from) {
-            report("ZOOM_CASCADE_NO_CONFLICT_t" + from + "_o" + spans.size + diag)
+            report("ZOOM_CASCADE_NO_CONFLICT_t" + from + "_o" + spans.size + "_dx" + shift + diag)
             return
         }
         rect.offsetTo(rect.left, next)
-        report("ZOOM_CASCADE_applied_from" + from + "_next" + next + "_o" + spans.size + diag)
+        report("ZOOM_CASCADE_applied_from" + from + "_next" + next + "_dx" + shift + "_o" + spans.size + diag)
     }
+
 
     /**
      * 设置页存的是 dp（0 = 跟随推荐），这里先换算成真实几何下的量程再取实际值。
@@ -222,4 +228,21 @@ internal class FloatCascadeHook(
         /** 真机实测的开窗落点：`(Rect, ArrayList<Rect>, int, float, int)`。 */
         const val PLACEMENT_METHOD = "avoidOverlappingAreas"
     }
+}
+
+/**
+ * 一次开窗内「横向要不要右移」的传递通道。
+ *
+ * `avoidOverlappingAreas`（内层，能拿到真实已有小窗）决定是否右移；
+ * `calcLaunchBounds`（外层，居中在这里做）负责执行 —— 两者同线程同步调用，
+ * 用 ThreadLocal 传递，取一次就清，避免下一次开窗读到旧值。
+ */
+internal object ZoomZigzagPending {
+    private val local = ThreadLocal<Int>()
+
+    fun set(px: Int) {
+        local.set(px.coerceAtLeast(0))
+    }
+
+    fun take(): Int = (local.get() ?: 0).also { local.remove() }
 }
