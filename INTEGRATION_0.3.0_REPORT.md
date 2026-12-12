@@ -478,3 +478,19 @@ D/SmartSidebar.PageRoutUtils: startSysTool() ... mAlias = recent_files, label = 
 
 1. 先按 V-07 让用户点一次，拿到 `via=oemPanelClick`；若未命中，在 `SidebarToolClickRedirect` 加一行「所有 startSysTool 调用的 alias 明细」临时日志再定位（不改默认行为）。
 2. 其余顺序同 §15.5：气泡触摸区 → P3-A 小窗批 → P3-C 字母索引。
+
+### §16.7 复验（用户第二次点按，`e73f0e2` 主线程修复后）
+
+`e73f0e2` 装机 + zygote 重启，用户再次从面板点「最近文件」，取证：
+
+```
+I/SmartSidebar.UserPanelView: (main)onItemClick key recent_files clickType 1
+I/LSPosedFramework: TOOL_INVOKED alias=recent_files via=oemPanelClick
+D/SmartSidebar.RecentFilePanel: (main)findCurrentPageProxy position 0
+D/SmartSidebar.RecentFilePanel: (main)subscribeAllLabelData update
+```
+
+- **没有** `CalledFromWrongThreadException`（修复前必现的那行消失）。
+- 面板结构（uiautomator dump）与截图都对上：`recent_file_title = 最近文件`、`file_bag_viewpager` 下 `file_bag_page` 有 5 个 `file_img` 条目、底部 `image_menu` / `doc_menu` 可点。
+- 切到「文档」页签后真实条目出现：`header.md 2026/12/1 22:13` + 「查看全部」，面板背景不透明。
+- 结论：V-07 **关闭**，从「无法自动验证清单」移除；进入 A-12.6 已验证项。
