@@ -101,17 +101,22 @@ internal class ZoomCenterHook(
      * 说明后者有独立上限，不受 `getMaxWinNum` 覆盖影响 —— 先把它报出来，下一轮照着钩。
      */
     private fun probeZoomServiceLimits(classLoader: ClassLoader) {
+        probeClass(classLoader, "com.android.server.wm.OplusZoomWindowManagerService", "SVC")
+        probeClass(classLoader, "com.android.server.wm.OplusZoomWindowState", "STATE")
+        probeClass(classLoader, "com.android.server.wm.OplusFlexibleTaskController", "CTRL")
+    }
+
+    /** 打印一个类的 int 方法与字段名，用来找「谁在限制小窗数量」。 */
+    private fun probeClass(classLoader: ClassLoader, className: String, shortTag: String) {
         runCatching {
-            val cls = classLoader.loadClass("com.android.server.wm.OplusZoomWindowManagerService")
-            val intMethods = cls.declaredMethods
-                .filter { it.returnType == Int::class.javaPrimitiveType }
+            val cls = classLoader.loadClass(className)
+            val methods = cls.declaredMethods
+                .filter { it.returnType == Int::class.javaPrimitiveType || it.returnType == Boolean::class.javaPrimitiveType }
                 .joinToString(",") { it.name + "/" + it.parameterCount }
-            module.log(Log.INFO, TAG, "ZOOM_SVC_INT_" + intMethods.take(900), null)
-            val intFields = cls.declaredFields
-                .filter { it.type == Int::class.javaPrimitiveType }
-                .joinToString(",") { it.name }
-            module.log(Log.INFO, TAG, "ZOOM_SVC_INT_FIELD_" + intFields.take(400), null)
-        }.onFailure { module.log(Log.WARN, TAG, "ZOOM_SVC_PROBE_FAILED", it) }
+            module.log(Log.INFO, TAG, "ZOOM_PROBE_" + shortTag + "_M_" + methods.take(1100), null)
+            val fields = cls.declaredFields.joinToString(",") { it.name }
+            module.log(Log.INFO, TAG, "ZOOM_PROBE_" + shortTag + "_F_" + fields.take(1100), null)
+        }.onFailure { module.log(Log.WARN, TAG, "ZOOM_PROBE_" + shortTag + "_FAILED", it) }
     }
 
     /** 竖屏、未明确要求靠左/靠右时，把落点改成水平居中。 */
