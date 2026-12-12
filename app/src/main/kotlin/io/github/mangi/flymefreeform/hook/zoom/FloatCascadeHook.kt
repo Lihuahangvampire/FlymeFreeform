@@ -103,6 +103,7 @@ internal class FloatCascadeHook(
             // 只有这一扇窗，没什么可错开的；原厂第一次给的落点就挺好。
             // 顺手记下自然顶边：后面算量程要用它当基准（0 表示还没量到）。
             firstTop.compareAndSet(0, rect.top)
+            ZoomZigzagPending.reset()
             report("ZOOM_CASCADE_NO_OTHERS")
             return
         }
@@ -176,11 +177,13 @@ internal class FloatCascadeHook(
         }
         // 纵向错开只改 top：横向左右交替由 [ZoomCenterHook] 在居中那一层做，
         // 这里改 left 会被随后的居中覆盖（真机 2026-12-13 实测：left 又回到居中值）。
-        // 交错判据看「最近开的那扇」（top 最大）实际落在哪一列，不看开窗序号：
-        // 它在左列 → 新窗右移一个步长；它在右列 → 新窗回左列。
+        //
+        // 交错不能靠"看 left 坐标"判列：这个阶段拿到的小窗矩形还是原生右对齐值，
+        // 而真机日志显示两扇的 left 完全相同（dx 恒 0），按坐标判永远只会往下。
+        // 所以改成按"最近这次布局里的窗数"推进列状态：窗数增加 = 开了新窗 → 列取反；
+        // 窗数不变（同一扇重算）→ 沿用上一列，避免来回抖。
         val nearest = spans.maxByOrNull { it.top }
-        val shift = if (nearest == null) 0 else if (nearest.left <= rect.left) stepPx else 0
-        ZoomZigzagPending.set(shift)
+        val shift = ZoomZigzagPending.decide(spans.size, stepPx, rect.left, nearest?.left ?: -1)
         if (next == from) {
             report("ZOOM_CASCADE_NO_CONFLICT_t" + from + "_o" + spans.size + "_dx" + shift + diag)
             return
@@ -231,18 +234,39 @@ internal class FloatCascadeHook(
 }
 
 /**
- * 一次开窗内「横向要不要右移」的传递通道。
+ * 一次开窗内「横向要不要右移」的传递通道 + 列状态。
  *
- * `avoidOverlappingAreas`（内层，能拿到真实已有小窗）决定是否右移；
- * `calcLaunchBounds`（外层，居中在这里做）负责执行 —— 两者同线程同步调用，
- * 用 ThreadLocal 传递，取一次就清，避免下一次开窗读到旧值。
+ * 列状态按「本阶段的窗数」推进：窗数比上次多 = 开了新窗 → 右移/左移取反；
+ * 窗数不变 = 同一扇重算 → 沿用上次结果，避免同一扇在多次布局里来回抖。
+ * 真机（C16）实测不能按 left 坐标判列：该阶段两扇的 left 相同（dx 恒 0）。
  */
 internal object ZoomZigzagPending {
-    private val local = ThreadLocal<Int>()
+    private val threadShift = ThreadLocal<Int>()
+    private var lastCount = 0
+    private var lastShift = 0
 
-    fun set(px: Int) {
-        local.set(px.coerceAtLeast(0))
+    @Synchronized
+    fun decide(count: Int, stepPx: Int, selfLeft: Int, nearestLeft: Int): Int {
+        if (count <= 0) {
+            lastCount = 0
+            lastShift = 0
+            threadShift.set(0)
+            return 0
+        }
+        if (count != lastCount) {
+            lastShift = if (lastShift == 0) stepPx else 0
+            lastCount = count
+        }
+        threadShift.set(lastShift)
+        return lastShift
     }
 
-    fun take(): Int = (local.get() ?: 0).also { local.remove() }
+    fun take(): Int = (threadShift.get() ?: 0).also { threadShift.remove() }
+
+    @Synchronized
+    fun reset() {
+        lastCount = 0
+        lastShift = 0
+        threadShift.set(0)
+    }
 }
