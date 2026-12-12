@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +58,7 @@ import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.overlay.OverlayBottomSheet
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /*
@@ -104,8 +107,17 @@ internal fun PinnedAppsScreen(
     var innerRowHeightPx by remember { mutableFloatStateOf(0f) }
     // 行在窗口坐标里的位置；只给拖拽命中判定用，刻意不做成 state（不触发重组）
     val rowBounds = remember { mutableMapOf<ComponentName, Rect>() }
-    // 按下瞬间的行位置快照；拖动期间命中判定只看它，避免被让位动画带着抖
-    var dragStartBounds by remember { mutableStateOf<Map<ComponentName, Rect>?>(null) }
+    // 按下瞬间两圈各自的「第 0 行顶边 + 行距」；行被滚出视野也能靠序号反推，拖动全程按它算落点
+    var dragStartOuterTop by remember { mutableFloatStateOf(Float.NaN) }
+    var dragStartOuterPitch by remember { mutableFloatStateOf(0f) }
+    var dragStartInnerTop by remember { mutableFloatStateOf(Float.NaN) }
+    var dragStartInnerPitch by remember { mutableFloatStateOf(0f) }
+    // @author bomo 落点只在松手时才真正写进列表：拖动期间两圈的行都不动，
+    // 这样被拖的那一行不会被搬到另一张卡片里重新挂载（一搬家手势就断，表现就是「跳过去」）。
+    var dropInner by remember { mutableStateOf(false) }
+    var dropIndex by remember { mutableIntStateOf(0) }
+    var dropTop by remember { mutableFloatStateOf(0f) }
+    var dropHeight by remember { mutableFloatStateOf(0f) }
     val perSide = state.settings.perSidePinsEnabled
     // @author bomo 分侧开启时页面只编辑「当前这一角」，分段切换在顶部卡片上。
     var activeLeft by remember { mutableStateOf(initialLeftSide) }
@@ -140,29 +152,45 @@ internal fun PinnedAppsScreen(
         }
     val appByComponent = remember(apps) { apps.associateBy(InstalledLauncherApp::component) }
 
-    /** 某一圈里除被拖动项之外、当前可见行的位置（按纵坐标排序）。 */
-    fun ringSlots(list: List<ComponentName>): List<Rect> {
-        // 用按下瞬间的行位置快照：拖动中其余行在跑让位弹簧动画，
-        // 实时读取会把「刚被挤开的行」算进命中，导致插入位置乱跳、常常落到末尾。
-        val bounds = dragStartBounds ?: rowBounds
-        return list
-            .filter { it != draggingComponent }
-            .mapNotNull { bounds[it] }
-            .sortedBy { it.top }
+    /**
+     * @author bomo 一圈的几何：第 0 行顶边 + 行距。
+     * 行距用相邻两行的实测间距反推 —— 单独测「行高」不含行间分隔，直接拿来除会逐格累积偏移。
+     */
+    fun ringGeoOf(
+        list: List<ComponentName>,
+        bounds: Map<ComponentName, Rect>,
+        fallback: Float,
+    ): Pair<Float, Float> {
+        for (index in 1 until list.size) {
+            val previous = bounds[list[index - 1]] ?: continue
+            val current = bounds[list[index]] ?: continue
+            val pitch = current.top - previous.top
+            if (pitch > 0f) return previous.top - (index - 1) * pitch to pitch
+        }
+        for (index in list.indices) {
+            val bound = bounds[list[index]] ?: continue
+            return bound.top - index * fallback to fallback
+        }
+        return Float.NaN to fallback
     }
 
-    /** 手指落在这一圈的上方/下方多远；落在范围内算 0。 */
-    fun ringDistance(slots: List<Rect>, y: Float, margin: Float): Float {
-        if (slots.isEmpty()) return Float.MAX_VALUE
+    /** 手指离这一圈整条横带（第 0 行顶边 → 最后一行底边）多远；落在带内算 0。 */
+    fun bandDistance(top: Float, count: Int, pitch: Float, y: Float): Float {
+        if (top.isNaN() || count <= 0 || pitch <= 0f) return Float.MAX_VALUE
+        val bottom = top + count * pitch
         return when {
-            y < slots.first().top - margin -> slots.first().top - margin - y
-            y > slots.last().bottom + margin -> y - slots.last().bottom - margin
+            y < top -> top - y
+            y > bottom -> y - bottom
             else -> 0f
         }
     }
 
-    /** 插入位置：这一圈里中心线在手指上方的行数。 */
-    fun insertionIndex(slots: List<Rect>, y: Float): Int = slots.count { it.center.y < y }
+    /**
+     * @author bomo 落点是第几行：手指落在某一格正中间时插到该格（floor），
+     * 落在两格交界线上时插到下面那一格；只跟手指位置有关，目标圈的行滚出屏幕也不影响序号。
+     */
+    fun slotAt(top: Float, pitch: Float, y: Float, count: Int): Int =
+        if (top.isNaN() || pitch <= 0f) 0 else floor((y - top) / pitch).toInt().coerceIn(0, count)
 
     /**
      * @author bomo 把被拖动项放到目标圈的目标位置（只改本地顺序，松手才落库）。
@@ -223,7 +251,12 @@ internal fun PinnedAppsScreen(
         ghostLeft = bounds.left
         ghostWidth = bounds.width
         ghostTop = bounds.top
-        dragStartBounds = rowBounds.toMap()
+        val (outerTop, outerPitch) = ringGeoOf(displayed, rowBounds, rowHeightPx)
+        val (innerTop, innerPitch) = ringGeoOf(displayedInner, rowBounds, innerRowHeightPx)
+        dragStartOuterTop = outerTop
+        dragStartOuterPitch = outerPitch
+        dragStartInnerTop = innerTop
+        dragStartInnerPitch = innerPitch
     }
 
     fun handleDrag(delta: Float) {
@@ -232,29 +265,49 @@ internal fun PinnedAppsScreen(
         ghostTop = pointerY - grabOffsetY
         val outer = localOrder ?: pinned
         val inner = localInnerOrder ?: pinnedInner
-        val outerSlots = ringSlots(outer)
-        val innerSlots = ringSlots(inner)
-        val margin = (if (draggingInner) innerRowHeightPx else rowHeightPx) / 2
         val toInner =
             when {
-                innerSlots.isEmpty() -> false
-                outerSlots.isEmpty() -> true
-                else -> ringDistance(innerSlots, pointerY, margin) < ringDistance(outerSlots, pointerY, margin)
+                inner.isEmpty() -> false
+                outer.isEmpty() -> true
+                else ->
+                    bandDistance(dragStartInnerTop, inner.size, dragStartInnerPitch, pointerY) <
+                        bandDistance(dragStartOuterTop, outer.size, dragStartOuterPitch, pointerY)
             }
-        val list = if (toInner) inner else outer
-        val slots = if (toInner) innerSlots else outerSlots
-        val capacity = list.size - if (list.contains(draggingComponent)) 1 else 0
-        val index = insertionIndex(slots, pointerY).coerceIn(0, capacity.coerceAtLeast(0))
-        moveDragged(toInner, index)
+        val index =
+            if (toInner) {
+                slotAt(dragStartInnerTop, dragStartInnerPitch, pointerY, inner.size)
+            } else {
+                slotAt(dragStartOuterTop, dragStartOuterPitch, pointerY, outer.size)
+            }
+        val target = if (toInner) inner else outer
+        val rowH = if (toInner) dragStartInnerPitch else dragStartOuterPitch
+        val top0 = if (toInner) dragStartInnerTop else dragStartOuterTop
+        dropInner = toInner
+        dropIndex = index
+        // 落点指示条画在目标圈的第 index 行上；index 到了末尾就画成最后一行底部的细条，表示「插到最后」
+        val last = (target.size - 1).coerceAtLeast(0)
+        if (index >= target.size) {
+            dropTop = top0 + last * rowH + rowH * 0.55f
+            dropHeight = rowH * 0.45f
+        } else {
+            dropTop = top0 + index * rowH
+            dropHeight = rowH
+        }
     }
 
     fun endDrag() {
         if (draggingComponent == null) return
+        // 拖动期间列表没动过，这里才真正搬一次；搬完立刻落库
+        moveDragged(dropInner, dropIndex)
         val outer = localOrder
         val inner = localInnerOrder
         draggingComponent = null
         draggingInner = false
-        dragStartBounds = null
+        dragStartOuterTop = Float.NaN
+        dragStartInnerTop = Float.NaN
+        dragStartOuterPitch = 0f
+        dragStartInnerPitch = 0f
+        dropTop = 0f
         if (outer != null) {
             if (outer == pinned) localOrder = null else updateOuter(outer)
         }
@@ -297,6 +350,26 @@ internal fun PinnedAppsScreen(
                         overlayOriginY = bounds.top
                     },
             )
+            if (draggingComponent != null && dropHeight > 0f) {
+                val density = LocalDensity.current
+                // @author bomo 落点指示条：拖动全程两圈的行都不动，靠这条占位告诉用户松手插到哪
+                Box(
+                    Modifier
+                        .offset {
+                            IntOffset(
+                                (ghostLeft - overlayOriginX).roundToInt(),
+                                (dropTop - overlayOriginY).roundToInt(),
+                            )
+                        }
+                        .width(with(density) { ghostWidth.toDp() })
+                        .height(with(density) { (dropHeight - 12.dp.toPx()).toDp() })
+                        .graphicsLayer {
+                            shape = RoundedCornerShape(20.dp)
+                            clip = true
+                        }
+                        .background(COUITheme.colorScheme.primary.copy(alpha = 0.10f)),
+                )
+            }
             draggingComponent?.let { dragged ->
                 val density = LocalDensity.current
                 Box(

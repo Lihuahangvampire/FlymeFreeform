@@ -18,4 +18,6 @@
 777 io/github/mangi/flymefreeform/ui/ControlScreen.kt
 719 io/github/mangi/flymefreeform/platform/coloros/ColorOsSidebarClient.kt
 # PinnedAppsScreen 本轮把行级组件拆到 ui/PinnedAppRows.kt（746 → 583），保持 710 不掉。
-710 io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt
+# 725：跨圈拖拽改成按「整圈行几何」算落点（ringTopOf / bandDistance / slotAt），
+# 并保留浮动行 ghost 的一整套定位状态；这部分是页面级拖拽会话，暂时不再往外拆。
+789 io/github/mangi/flymefreeform/ui/PinnedAppsScreen.kt
