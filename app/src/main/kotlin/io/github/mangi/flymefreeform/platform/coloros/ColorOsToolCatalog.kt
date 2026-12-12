@@ -104,7 +104,7 @@ internal class ColorOsToolCatalog(
         //      的空实现（只打一行日志），表现为"点了没反应"。详见 openRecentFilesPanel。
         if (alias == RECENT_FILES_ALIAS) {
             val opened =
-                runCatching { openRecentFilesPanel() }
+                runCatching { openRecentPanel() }
                     .onFailure { log(Log.WARN, "RECENT_FILES_PANEL_FAILED", unwrap(it)) }
                     .getOrDefault(false)
             if (opened) {
@@ -161,7 +161,7 @@ internal class ColorOsToolCatalog(
      *
      * @return 是否成功把调用交给原厂；拿不到面板实例时返回 false，由调用方回退
      */
-    private fun openRecentFilesPanel(): Boolean {
+    internal fun openRecentPanel(): Boolean {
         val handlerClass = loader.loadClass(VIEW_DATA_HANDLER_CLASS)
         // Kotlin object 的单例字段，侧边栏进程内常驻。
         val handler = handlerClass.getField(VIEW_DATA_HANDLER_INSTANCE).get(null) ?: return false

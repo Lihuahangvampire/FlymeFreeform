@@ -15,6 +15,7 @@ import io.github.mangi.flymefreeform.platform.coloros.ColorOsAllAppsContent
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsAllAppsEndpoint
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsSidebarTarget
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsToolCatalog
+import io.github.mangi.flymefreeform.platform.coloros.SidebarToolClickRedirect
 
 /** 只注入侧边栏 UI 进程；服务方法照常执行一次，应用/工具的启动仍交给原厂路由。 */
 internal class SidebarHookInstaller(private val module: XposedModule, private val configuration: ProcessConfiguration) {
@@ -77,6 +78,17 @@ internal class SidebarHookInstaller(private val module: XposedModule, private va
                     original
                 }
             log(Log.INFO, "ALL_APPS_BRIDGE_INSTALLED", null)
+            // @author bomo 面板里「点工具」的原厂路径改道：recent_files 走 userPanelRecentFiles，
+            // 其余别名原样放行。不进上面的 handles（失败不影响面板桥）。
+            runCatching {
+                SidebarToolClickRedirect(
+                    module = module,
+                    loader = loader,
+                    contextProvider = { runCatching { currentApplication() }.getOrNull() },
+                    log = ::log,
+                )
+                    .install()
+            }.onFailure { log(Log.WARN, "SIDEBAR_TOOL_REDIRECT_INSTALL_FAILED", it) }
             // 工具目录与面板会话无关：进程就绪即发布一次，设置界面的「添加应用」立刻能列出工具。
             publishToolCatalog(loader)
         } catch (exception: ReflectiveOperationException) {
