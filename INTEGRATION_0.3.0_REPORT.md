@@ -274,3 +274,94 @@ git checkout 80daefc -- tools/kotlin-file-size-baseline.txt
 
 **醒来先看**：① §10-3（C15/16 角区抢流若缺门禁 = 崩溃隐患）；② 最近文件在 C16 的日志码；
 ③ 锁屏滑动真机手测；④ 表 2 的 74 项「缺失」先人工过一遍（机器初筛会误判）。
+
+---
+
+## §14 本轮增量（第二批）
+
+### §14.1 崩溃门禁核查（Free `8bd0bc9`）——结论：本仓已有更严格的等效门禁，未改动
+
+上游做法：SystemUI 侧 `CornerInputPilferMonitor`（InputMonitor + `pilferPointers`）只在 `RomFlavor.isColorOs17OrNewer`
+时启动，低版打 `SYSTEMUI_CORNER_SPY_SKIPPED_LEGACY_ROM_<sdk>` 并退回 WMS 旁观者，理由是低版出现 SystemUI 崩溃循环。
+
+本仓判定位置与生效条件：
+
+| 位置 | 内容 | 生效条件 |
+| --- | --- | --- |
+| `hook/SystemUiHookInstaller.kt:91-95` | `if (ENABLE_SPY_FALLBACK) startInputMonitor(context) else log("SYSTEMUI_CORNER_SPY_DISABLED")` | 只有常量开关为 true 才启动 |
+| `hook/SystemUiHookInstaller.kt:132` | `const val ENABLE_SPY_FALLBACK = false` | **恒 false**，与 ColorOS 版本无关 |
+| `hook/SystemUiHookInstaller.kt:113` | `startInputMonitor()` 是 `SystemUiCornerInputMonitor` 的唯一启动点（全树检索 `CornerInputPilfer\|SYSTEMUI_CORNER` 仅命中该文件与 monitor 自身） | — |
+
+即：上游担心的那条 SystemUI SPY 通道在本仓**默认不存在**（比「C17 才开」更保守），所以 `8bd0bc9` 无缺陷可修。
+
+**真机自动验证**（ColorOS 16 / SDK 36，`378f0d32`，`install -r` 后 `setprop ctl.restart zygote`，起 MainActivity）：
+
+```
+I/LSPosedFramework(28416): (com.android.systemui)[...] SYSTEMUI_CORNER_SPY_HOOK_INSTALLED
+I/LSPosedFramework(28416): (com.android.systemui)[...] SYSTEMUI_CORNER_SPY_DISABLED
+I/LSPosedFramework(27200): (system)[...] SYSTEM_GESTURE_MONITOR_REGISTERED
+```
+
+- 第二行 = SPY 通道确认关闭（崩溃源不存在）；
+- 第三行 = 本仓主链路（system_server `monitorGestureInput` + pilfer）在 C16 上**是在跑的**。
+
+**与上游的差异（明确记录，不并入）**：上游 `203fdb6` 把「抢流」也限定 C17；本仓在 C16 上仍抢（`SYSTEM_GESTURE_MONITOR_REGISTERED`）。
+不跟进的理由：① 崩溃通道是 SystemUI 侧 SPY，本仓已恒关；② 本仓抢流在 system_server 内、按协调器 Activate 才 pilfer，
+与本机实测无 SystemUI 崩溃/重启（本轮 40s 观察 + 后续操作均正常）；③ 关掉它会退化角区手势（退回 WMS 旁观者 = 左滑穿透回归），
+属冻结区行为变更，不能拿没有证据的崩溃去换确定的体验退化。
+**若后续实测出现 SystemUI 崩溃循环**，改法是一行：`ColorOsFreeformCoordinator.kt:293 registerGestureMonitor()` 开头加
+`if (Build.VERSION.SDK_INT < 37) return false`（返回 false 会自动落到 `registerPointerEventListener`），已写进待确认项。
+
+### §14.2 A 类剩余逐条处置（不是「未跑」，是逐条给了判定与证据）
+
+| 上游提交 | 判定 | 证据 / 理由 |
+| --- | --- | --- |
+| `5cb561e` 滚动通知滚完留孤立图标 | **已有** | `hook/notify/StatusTickerController.kt:84` `finishCurrentRoundSoon()`、`:103/:112` `removeImmediately()`、`:120` `setFinishedAction { onFinished() }`、`:130` `onFinished()` |
+| `2e1fc55` 面板展开即停、收起压时钟 | 需真机判 | 判据：通知滚动时下拉面板，滚动应立即停、图标不应叠在时钟上（清单 V-02） |
+| `022dd31` 侧滑上滑被厂商提前取消 | 需真机判 | 本仓有 `SideSwipeMath.UPWARD_FACTOR`(`ModulePreferences.kt:484`) 与 `sideSwipeActive`(`ModuleSettingsSnapshot.kt:316`)；是否对 `ACTION_CANCEL` 重接管未逐行核（清单 V-03） |
+| `cb70022` 气泡触摸区裁圆 | **确认为真实缺陷，本轮未做** | 本仓气泡窗口无 `setTitle`（`hook/notify/bubble/BubbleController.kt:269` 只设 type/size），BubbleOverlayView 也无自定义命中（全文件无 `contains`/`touchRegion`）。上游做法是 system_server 钩 `WindowState#getTouchableRegion` + 标题带缩放。属 system_server 新 hook，崩溃敏感且本轮无法真机验证，留作下一轮第一项（入口见 §14.5） |
+| `0cfdb0c` 自动收窗残留 | 需真机判 | 判据：上滑回桌面收成浮标后，浮标不残留（清单 V-04） |
+| `6e64c34` / `2a1b3ce` 桌面手势类名 | 已有 | `hook/LauncherHookInstaller.kt:49` + `:308` 双类名探测 |
+| `758e000` 小窗数量上限 | 缺失功能（C 类） | 全树 `maxFreeform\|maxWindowCount` 命中 0，非缺陷 |
+| `4f11d2d` 启动检查更新 | 缺失功能（C 类） | `UpdateCheck` 仅 `UpdateCard.kt:51/:97` 手动调用 |
+| `6449d2c` 输入法穿透 / `204d7e0` panel zoom 误报 | 不适用 | 本仓无 Flyna Compose 浮窗、无 panel zoom 改写 hook |
+| `61d935a` 震动层级 / `cc6a43a` `5ea465e` 开场动画 / `4d9b44d` 边角截留 | 冻结区 | 因冻结区不做，与「未完成」分列 |
+
+### §14.3 自动验证（本轮实际执行的命令与输出）
+
+| 编号 | 命令 | 关键输出 |
+| --- | --- | --- |
+| A-01 | `git diff --name-only 80daefc..HEAD` | 11 个文件，其中冻结区命中 **0**（`Select-String ... \| Measure-Object` 输出 0） |
+| A-02 | `gradlew.bat :app:assembleDebug` | 无 `e: `；`build=0` |
+| A-03 | `pwsh -NoProfile -File tools\check-kotlin-file-size.ps1` | `gate=0`（唯一超基线项 `ColorOsSidebarClient.kt 719*` 为既有豁免） |
+| A-04 | `adb install -r` + `settings get global flymefreeform_radial_catalog_v1` | 安装前/后均非空（`POST_LEN=1949`，首条仍为 `bin.mt.plus...MT管理器`）→ **覆盖安装不丢设置** |
+| A-05 | `setprop ctl.restart zygote` → 起 App → `logcat` 过滤 | `SYSTEMUI_CORNER_SPY_DISABLED` / `SYSTEM_GESTURE_MONITOR_REGISTERED`（见 §14.1） |
+| A-06 | 同一次 logcat | 无 `FATAL EXCEPTION` / `SYSTEMUI_CORNER_SPY_FAILED` / `SYSTEM_GESTURE_MONITOR` 失败码 |
+
+### §14.4 无法自动验证清单（本轮新增；每条 ≤3 分钟）
+
+| 编号 | 涉及项 | 为什么验不了 | 前置 | 步骤 | 预期 | 失败判定 | commit | 耗时 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| V-01 | 锁屏滑动输入 5 条修复 | 锁屏密码盘不给 adb 注入（`input` 在 keyguard 上不投递到密码盘，且需要真密码） | 机型不限 + ColorOS 16/17 + 已设数字密码 | 1 锁屏点亮 2 手指从「1」滑到「2」滑到「3」一笔画 3 再滑出键盘外再滑回同一数字 | 每个数字只输一次；滑出键盘按压熄灭；滑回同数字能再输一次 | 出现重复数字 / 连续震动 / `KEYGUARD_SLIDE_DISMISS_*` 出现在未解锁时 | `4c8322f` | 90s |
+| V-02 | 滚动通知（`2e1fc55`） | 需要一条真实滚动的通知，adb 造通知不稳定 | C16/17 + 通知权限 | 1 触发滚动通知 2 立刻下拉面板 3 收起面板 | 滚动在面板展开时立即停；收起后图标不在时钟上 | 图标压时钟 / 滚动不停 | —（验证项） | 60s |
+| V-03 | 侧滑扩展上滑（`022dd31`） | 厂商 `ACTION_CANCEL` 时机无法注入 | C16 + 侧滑扩展开 | 1 从屏幕边缘上滑 10 次 | ≥9 次触发 | 少于 8 次 | — | 90s |
+| V-04 | 自动贴边（`0cfdb0c`） | 需要「全屏应用上滑回桌面」这一真实切换 | C16 + 自动贴边名单含该应用 | 1 打开名单应用 2 上滑回桌面 3 看浮标 | 浮标出现且不残留旧浮标 | 残留两个 / 不出现 | — | 60s |
+| V-05 | 最近文件工具（`7a8ec1c`） | 需在侧边栏面板内点工具；adb 注入打开面板不稳定（本轮试过右缘滑动，只拉到「全部」面板） | C16/C17 | 1 右缘滑动打开侧边栏 2 点「最近文件」 3 看面板 | 文件袋面板展开、宽度正常、`TOOL_INVOKED ... via=userPanelRecentFiles` | 无反应 / 只展开一半 / `RECENT_FILES_PANEL_UNAVAILABLE` | `7a8ec1c` | 60s |
+| V-06 | 冻结区 12 项回归（角区触发/弧长弧宽/滑选震动/内外圈互斥/悬停超时/165Hz/聚合支付/四象限） | 需真机手感判定，无法用阈值断言 | C16（当前在线）或 C17 | 按 `docs/p5-acceptance-checklist.md` 逐项操作 | 与 `80daefc` 行为一致 | 任一项与改动前不同 | `80daefc`（基线） | 每项 ≤60s |
+
+> 上一轮标「未跑」的 12 项回归，本轮处理结果：**没有一项能真正自动化**（都是手感/观感判定），
+> 已合并为 V-06 一条清单项并注明按 checklist 执行；其余 5 条为新增的可 3 分钟内自测项。
+
+### §14.5 挂起项（原因 / 已尝试的替代手段 / 恢复条件 / 需要你提供什么）
+
+| 项 | 原因 | 替代手段已试 | 恢复条件 | 需要你 |
+| --- | --- | --- | --- | --- |
+| 气泡触摸区裁圆（`cb70022`） | system_server 钩 `WindowState#getTouchableRegion`，改错会拖垮整机输入；本机 C16 上无法制造「贴边点不穿」的稳定复现 | 读了上游 3 文件 diff、核了本仓 bubble 窗口无 title/无自定义命中 | 下一轮：先落 hook（PROTECTIVE + 仅匹配自家 title），再真机点边缘验证 | 一次「气泡贴边后点它旁边空白」的复现确认（10 秒） |
+| Free `203fdb6` 抢流限 C17 | 见 §14.1，缺崩溃证据，改了会让 C16 角区退化 | 本机 logcat 40s + 后续操作观察，未见 SystemUI 崩溃 | 出现崩溃循环日志（`SYSTEMUI` FATAL / 重启） | 若你遇到「systemui 反复重启」，把时间点告诉我 |
+
+### §14.6 下一轮入口
+
+1. `hook/notify/bubble/`：加 `BubbleTouchRegionHook`（system_server）+ `BubbleController.kt:269` 窗口标题带缩放；先只处理自家前缀。
+2. `platform/coloros/ColorOsFreeformCoordinator.kt:293`：若出现 SystemUI 崩溃循环，加 `SDK_INT < 37` 早退。
+3. P3-A 小窗批（表 2 的 `p-win` 26 项）：从 `w-*` 里挑「窗口数量上限 / 小窗居中落点」两条，先补配置键（不改名）+ 读配置。
+4. P3-C 字母索引（表 3 #1）：新建 `platform/coloros/ColorOsAlphabetIndex.kt`，先做「索引条位置 + 排序键缓存」两项，不碰 UI 主题。

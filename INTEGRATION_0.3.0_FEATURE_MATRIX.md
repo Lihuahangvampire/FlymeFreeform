@@ -1,0 +1,21 @@
+# 功能对照表 · 增量（0.3.0 第二批）
+
+> 只追加本批新增/改判的行，不重写整份。字段口径同 `INTEGRATION_0.3.0_REPORT.md`。
+> 判定取值：已有 / 已修 / 缺失 / 不适用 / 冻结区 / 待真机
+
+| 模块 | 项 | 上游来源 | 判定 | 本仓落点 | 本批动作 |
+| --- | --- | --- | --- | --- | --- |
+| 工具 | 最近文件面板 | Free `afd8b1f` | 已修 | `platform/coloros/ColorOsToolCatalog.kt` | `7a8ec1c`（上批） |
+| 锁屏 | 滑动输入状态机 | Oupao `4712`~`4716` | 已修 | `hook/keyguard/KeyguardSlideHook.kt` | `4c8322f`（上批） |
+| 角区 | SystemUI SPY 抢流 | Free `8bd0bc9` | 已有（更严格：恒关） | `hook/SystemUiHookInstaller.kt:91-95,132` | 无改动，出证据 |
+| 角区 | 抢流限 C17 | Free `203fdb6` | 冻结区/差异记录 | `platform/coloros/ColorOsFreeformCoordinator.kt:293` | 不并入，写明一行改法 |
+| 通知 | 滚动通知滚完收回 | Free `5cb561e` | 已有 | `hook/notify/StatusTickerController.kt:84,103,112,120,130` | 无改动 |
+| 通知 | 面板展开即停 | Free `2e1fc55` | 待真机（V-02） | `hook/notify/StatusTickerController.kt` | 无改动 |
+| 通知 | 气泡触摸区裁圆 | Free `cb70022` | 缺失（系统侧 hook） | `hook/notify/bubble/`（无 title、无 touchRegion） | 挂起，下一轮第一项 |
+| 通知 | 气泡到点消失 | Free `e1a814a`/`bfd8f7a` | 已有 | `BubbleTimeoutAction.DOCK`/`DIM`/`DISMISS` | 无改动 |
+| 小窗 | 自动收窗残留 | Free `0cfdb0c` | 待真机（V-04） | `AutoDockPolicy` | 无改动 |
+| 手势 | 桌面手势双类名 | origin `6e64c34` / Flyna `2a1b3ce` | 已有 | `hook/LauncherHookInstaller.kt:49,308` | 无改动 |
+| 手势 | 侧滑上滑被提前取消 | Free `022dd31` | 待真机（V-03） | `SideSwipeMath.UPWARD_FACTOR` | 无改动 |
+| 小窗 | 窗口数量上限 | Free `758e000` | 缺失（P3-A） | — | 未做 |
+| 通用 | 启动检查更新 | Free `4f11d2d` | 缺失（P2） | `UpdateCheck`（仅 UI 调用） | 未做 |
+| 系统 | 字母索引 | origin 5 提交 | 缺失（P3-C） | — | 未做 |
