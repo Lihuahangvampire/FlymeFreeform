@@ -131,14 +131,19 @@ internal class FloatCascadeHook(
             bottom = minOf(bottom, navBar.top)
         }
         val topMax = bottom - visibleHeight
+        // 只统计「满尺寸」小窗：被收成迷你窗/浮标的那扇矩形小得多，
+        // 把它当障碍会让落点突然跳位（用户 2026-12-13 现场：第 5 扇起排布就乱）。
+        val fullWidth = (rect.width() * scale)
         val spans =
             others.mapNotNull { item ->
                 val other = item as? Rect ?: return@mapNotNull null
                 if (other.isEmpty) return@mapNotNull null
+                val otherWidth = other.width() * scale
+                if (otherWidth < fullWidth * MINI_RATIO) return@mapNotNull null
                 CascadePlacement.Span(
                     other.left,
                     other.top,
-                    other.left + (other.width() * scale).toInt(),
+                    other.left + otherWidth.toInt(),
                     other.top + (other.height() * scale).toInt(),
                 )
             }
@@ -182,14 +187,28 @@ internal class FloatCascadeHook(
         // 而真机日志显示两扇的 left 完全相同（dx 恒 0），按坐标判永远只会往下。
         // 所以改成按"最近这次布局里的窗数"推进列状态：窗数增加 = 开了新窗 → 列取反；
         // 窗数不变（同一扇重算）→ 沿用上一列，避免来回抖。
-        val nearest = spans.maxByOrNull { it.top }
-        val shift = ZoomZigzagPending.decide(spans.size, stepPx, rect.left, nearest?.left ?: -1)
+        // 列由「哪一列现在窗更少」决定（窗多/窗少都看实际位置，不看开窗序号）：
+        // 左列为基准 x，右列 = 基准 x + 步长（夹在屏内）。
+        // 两列一样多时优先左列，于是序列是 左、右、左、右……；中间有任何一扇被收成迷你窗，
+        // 下一扇会落到空出来的那一列，不会因为序号变了就整排错位。
+        val rightColumnLeft = (rect.left + stepPx).coerceAtMost(maxRightLeft(windowBounds, visibleWidth, rect.left))
+        val tolerance = (stepPx / 2).coerceAtLeast(1)
+        val leftCount = spans.count { kotlin.math.abs(it.left - rect.left) <= tolerance }
+        val rightCount =
+            spans.count { kotlin.math.abs(it.left - rightColumnLeft) <= tolerance }
+        val shift = if (rightColumnLeft - rect.left >= tolerance && rightCount < leftCount) rightColumnLeft - rect.left else 0
+        ZoomZigzagPending.set(shift)
         if (next == from) {
             report("ZOOM_CASCADE_NO_CONFLICT_t" + from + "_o" + spans.size + "_dx" + shift + diag)
             return
         }
         rect.offsetTo(rect.left, next)
-        report("ZOOM_CASCADE_applied_from" + from + "_next" + next + "_dx" + shift + "_o" + spans.size + diag)
+        val spanDiag = spans.take(8).joinToString("-") { it.left.toString() + "/" + it.top }
+        report(
+            "ZOOM_CASCADE_applied_from" + from + "_next" + next + "_dx" + shift +
+                "_lc" + leftCount + "_rc" + rightCount + "_sx" + rect.left + "_rw" + rightColumnLeft +
+                "_sp" + spanDiag + "_o" + spans.size + diag,
+        )
     }
 
 
@@ -217,6 +236,9 @@ internal class FloatCascadeHook(
         return (CascadeStepRange.resolve(stepDp, range) * density).roundToInt()
     }
 
+    private fun maxRightLeft(windowBounds: Rect, visibleWidth: Int, fallbackLeft: Int): Int =
+        (windowBounds.right - visibleWidth).coerceAtLeast(fallbackLeft)
+
     /** 同一种结果只报一次：布局每次重算都会进来，不去重会刷爆日志。 */
     private fun report(code: String) {
         if (reported.getOrPut(code) { AtomicBoolean(false) }.compareAndSet(false, true)) {
@@ -230,43 +252,29 @@ internal class FloatCascadeHook(
 
         /** 真机实测的开窗落点：`(Rect, ArrayList<Rect>, int, float, int)`。 */
         const val PLACEMENT_METHOD = "avoidOverlappingAreas"
+
+        /** 低于「满尺寸宽 × 该比例」的矩形按迷你窗/浮标处理，不参与列统计与避让。 */
+        const val MINI_RATIO = 0.6f
     }
 }
 
 /**
- * 一次开窗内「横向要不要右移」的传递通道 + 列状态。
+ * 一次开窗内「横向要不要右移」的传递通道。
  *
- * 列状态按「本阶段的窗数」推进：窗数比上次多 = 开了新窗 → 右移/左移取反；
- * 窗数不变 = 同一扇重算 → 沿用上次结果，避免同一扇在多次布局里来回抖。
- * 真机（C16）实测不能按 left 坐标判列：该阶段两扇的 left 相同（dx 恒 0）。
+ * `avoidOverlappingAreas`（内层，能拿到真实已有小窗）决定右移量；
+ * `calcLaunchBounds`（外层，居中在这里做）负责执行 —— 两者同线程同步调用，
+ * 用 ThreadLocal 传递，取一次就清。
  */
 internal object ZoomZigzagPending {
-    private val threadShift = ThreadLocal<Int>()
-    private var lastCount = 0
-    private var lastShift = 0
+    private val local = ThreadLocal<Int>()
 
-    @Synchronized
-    fun decide(count: Int, stepPx: Int, selfLeft: Int, nearestLeft: Int): Int {
-        if (count <= 0) {
-            lastCount = 0
-            lastShift = 0
-            threadShift.set(0)
-            return 0
-        }
-        if (count != lastCount) {
-            lastShift = if (lastShift == 0) stepPx else 0
-            lastCount = count
-        }
-        threadShift.set(lastShift)
-        return lastShift
+    fun set(px: Int) {
+        local.set(px.coerceAtLeast(0))
     }
 
-    fun take(): Int = (threadShift.get() ?: 0).also { threadShift.remove() }
+    fun take(): Int = (local.get() ?: 0).also { local.remove() }
 
-    @Synchronized
     fun reset() {
-        lastCount = 0
-        lastShift = 0
-        threadShift.set(0)
+        local.remove()
     }
 }
