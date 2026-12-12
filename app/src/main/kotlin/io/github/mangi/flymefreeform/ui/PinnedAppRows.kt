@@ -7,7 +7,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -17,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,9 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +45,7 @@ import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import kotlinx.coroutines.withTimeoutOrNull
 
 /*
  * @author bomo 扇形应用编辑页的行级组件（从 PinnedAppsScreen 拆出，控制单文件行数）。
@@ -86,8 +93,11 @@ internal fun AddedAppRow(
     dragOffsetY: Float,
     rowHeightPx: Float,
     onRowHeight: (Float) -> Unit,
+    // @author bomo 行在窗口里的位置；拖拽用它判定落在哪一圈哪一格（null = 行已离屏）
+    onBounds: (Rect?) -> Unit,
     onRemove: () -> Unit,
-    onDragStart: () -> Unit,
+    // 手指按下点在这一行内的纵向偏移，供跨圈拖动时保持手指与行的相对位置
+    onDragStart: (Float) -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnd: () -> Unit,
 ) {
@@ -106,18 +116,38 @@ internal fun AddedAppRow(
     val currentOnDragStart by rememberUpdatedState(onDragStart)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val currentOnBounds by rememberUpdatedState(onBounds)
+    DisposableEffect(component) {
+        onDispose { currentOnBounds(null) }
+    }
     val dragModifier =
         if (draggable) {
             Modifier.pointerInput(Unit) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { currentOnDragStart() },
-                    onDragCancel = { currentOnDragEnd() },
-                    onDragEnd = { currentOnDragEnd() },
-                    onDrag = { change, amount ->
-                        change.consume()
-                        currentOnDrag(amount.y)
-                    },
-                )
+                awaitEachGesture {
+                    // 自己判长按：BasicComponent 自带点击处理，用库的 detectDragGesturesAfterLongPress
+                    // 时会拿不到未被消费的按下事件，导致长按永远不触发、手势退化成列表滚动。
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val canceled =
+                        withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            var aborted = false
+                            while (!aborted) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change == null || !change.pressed) return@withTimeoutOrNull true
+                                val moved = (change.position - down.position).getDistance()
+                                if (moved > viewConfiguration.touchSlop) aborted = true
+                            }
+                            true
+                        }
+                    if (canceled == null) {
+                        currentOnDragStart(down.position.y)
+                        drag(down.id) { change ->
+                            change.consume()
+                            currentOnDrag(change.position.y - change.previousPosition.y)
+                        }
+                        currentOnDragEnd()
+                    }
+                }
             }
         } else {
             Modifier
@@ -127,7 +157,12 @@ internal fun AddedAppRow(
             Modifier
                 .fillMaxWidth()
                 .onSizeChanged { size -> onRowHeight(size.height.toFloat()) }
-                .graphicsLayer { translationY = if (dragging) dragOffsetY else offsetAnim.value }
+                .onGloballyPositioned { coordinates -> currentOnBounds(coordinates.boundsInWindow()) }
+                .graphicsLayer {
+                    // 拖动中的那一行由页面顶层的浮动行接替，原位只留一个空位
+                    alpha = if (dragging) 0f else 1f
+                    translationY = if (dragging) dragOffsetY else offsetAnim.value
+                }
                 .zIndex(if (dragging) 1f else 0f)
                 .then(dragModifier),
         title = app?.label ?: component.packageName,

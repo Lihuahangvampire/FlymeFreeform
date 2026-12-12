@@ -1348,6 +1348,65 @@ git revert <this-commit>
 - `n2.png`：预览按住左下角热区 —— 与 `l1` 同一套图标顺序。
 - `q1.png`：预览按住右下角热区 —— 与 `l2` 同一套（123云盘 在列，SukiSU 不在）。
 
+## 25.13 扇形应用：内外圈应用支持长按跨圈拖动
+
+需求「让内圈和外圈的应用能够长按互相拖动到对面」。原本内外两圈各有一套独立的同圈重排，
+跨圈只能先在 A 圈删、再去 B 圈添加，中间态会真的丢项。本轮把两套重排合并成**一个拖拽会话**。
+
+### 数据结构（页面级，全在一个 `remember` 会话里）
+
+- `draggingComponent` / `draggingInner`：当前被拖的项与它来自哪一圈；
+- `pointerY` / `grabOffsetY` / `ghostTop` / `ghostLeft` / `ghostWidth`：浮动行定位；
+- `overlayOriginX/Y`：`overlays` 层在窗口里的原点，用来把窗口坐标换算成层内偏移；
+- `rowBounds`：普通 `mutableMapOf`（刻意不做成 state，避免每帧重组），
+  由 `Modifier.onGloballyPositioned { boundsInWindow() }` 维护，`DisposableEffect(component)` 在行被回收时置空；
+- `dragStartBounds`：按下瞬间的行位置快照，拖动期间的命中判定只看它。
+
+### 交互
+
+- 长按 500ms（`viewConfiguration.longPressTimeoutMillis`）后进入拖动；长按判定自己写：
+  `awaitEachGesture + awaitFirstDown(requireUnconsumed = false) + withTimeoutOrNull(...)`，
+  因为 `BasicComponent` 自带点击处理，用库的 `detectDragGesturesAfterLongPress` 拿不到未被消费的按下事件；
+- 进入拖动后原位行 `alpha = 0f`（只留空位），视觉由 `overlays` 里按 `ghostTop/ghostLeft/ghostWidth`
+  绝对定位的浮动行接替（1.02 缩放 + 16dp 阴影 + 20dp 圆角 + `card` 底色）；
+- 其余行由 `LaunchedEffect(index, dragging)` 先 `snapTo` 到旧视觉位置再弹簧归位，形成实时让位；
+- 目标圈由 `ringDistance(该圈可见行, pointerY, rowHeight/2)` 比较决定，手指更近哪一圈就进哪一圈；
+- 插入位置 = 该圈中心线在手指上方的行数；
+- 松手才落库：`updateOuter` / `updateInner` 只在顺序真的变了才提交
+  （`updateSettings` 走单线程 worker，两次连续提交不会互相覆盖）。
+
+### 外圈满 6 时的语义
+
+内圈拖进已满 6 的外圈按**交换**处理：拖动项占住落点那一格，被顶掉的那一项回到拖动项原来的内圈位置，
+避免静默丢项。
+
+### 踩坑记录
+
+- **「完全没反应」是测试落点错了**：adb `input motionevent` / `input swipe` 的坐标是按截图目测的，
+  而截图是缩放过的，真实坐标差了约 480px，那几次都按在行与行的空隙里，页面自然只滚动。
+  改成先 `uiautomator dump` 取节点 bounds 再注入后，长按立刻触发。定位用的
+  `DRAG_INPUT_INSTALLED` / `DRAG_DOWN` / `DRAG_INSTALLED` 等临时日志已全部删除。
+- **插入位置会乱跳**：拖动中其余行在跑让位弹簧动画，实时读 `rowBounds` 会把「刚被挤开的行」
+  算进命中，结果经常落到末尾。改成 `dragStartBounds` 快照后，同圈拖动落点与手指一致
+  （实测把内圈第 5 项拖到顶，结果正好落在第 1 位）。
+
+### 已知限制
+
+跨圈拖动时，若目标圈的行在屏幕上只露出一两行（另一圈被滚出视野），落点索引只能在这几行里算，
+实际落点会比手指更靠后。下一轮改成按实测 `rowHeightPx` 换算整圈索引即可。
+
+### 验证（真机 OnePlus PHK110 / ColorOS 16 / 1240×2772）
+
+- `mid1.png`：拖动中 —— 外圈 Telegram 被让开，浮动的「酷安」卡片压在 LSPosed/Telegram 之间（阴影与放大可见）。
+- `dv3.png` / `dv4.png`：跨圈拖动中 —— 外圈只剩 SukiSU/LSPosed，内圈首行回到「酷安」。
+- `s21.xml` + 清单：恢复后 `settings get global flymefreeform_radial_catalog_v1`
+  外圈 = SukiSU / LSPosed / Telegram，内圈 = 酷安 / Via / MT管理器 / 豆包 / AI 语音摘记 / 高德地图 / 便签速记。
+- 跨圈搬移后下发文本立即变化（`CONFIG_PUSH_SENT` → hook 的 `@L` 段同步），落库与下发都通。
+
+### 行数
+
+`ui/PinnedAppsScreen.kt` 708 行（基线 710 内），`ui/PinnedAppRows.kt` 约 200 行，均在门禁内。
+
 ### 回滚
 
 ```bash
