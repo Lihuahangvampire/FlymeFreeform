@@ -55,6 +55,10 @@ internal class OutsideTapCloseHookInstaller(
                     onFailure = ::logFailure,
                     onDiagnostic = ::logDiagnostic,
                     environmentAllowed = environment::isModuleAllowed,
+                    multiWindowActive = {
+                        val settings = configuration.snapshot
+                        settings.categoryZoomEnabled && settings.zoomMaxWindows >= 2
+                    },
                 )
             module
                 .hook(updateTouchableRegion)
@@ -148,8 +152,10 @@ internal class OutsideTapCloseHookInstaller(
         private val onFailure: (String, Throwable) -> Unit,
         private val onDiagnostic: (String) -> Unit,
         private val environmentAllowed: () -> Boolean,
+        private val multiWindowActive: () -> Boolean,
     ) {
         private val controllerField = listenerClass.requiredField("this$0")
+        private var multiSkipLogged = false
         private val contextField = controllerClass.requiredField("mContext")
         private val flexibleTasksField = controllerClass.requiredField("mFlexibleTasks")
         private val captionTaskField = captionClass.requiredField("mTask")
@@ -408,6 +414,16 @@ internal class OutsideTapCloseHookInstaller(
 
         fun closeIfStillValid(listener: Any, task: Any) {
             if (!environmentAllowed()) return
+            // 多开生效时不按「点窗外」关窗：开第二个小窗的那一下点击本身就在窗外，
+            // 会把前一个小窗误关（现场日志 exitFlexibleTask … closeIfStillValid）。
+            // 多窗场景里点别处应当是把别的窗提到前面，而不是收掉当前这扇。
+            if (multiWindowActive()) {
+                if (!multiSkipLogged) {
+                    multiSkipLogged = true
+                    onDiagnostic("OUTSIDE_CLOSE_SKIPPED_MULTI")
+                }
+                return
+            }
             val controller = controllerField.get(listener) ?: return
             // @author bomo 原实现还要求「此刻该 task 仍是 getTopZoomTask」，但本方法是在原厂
             // `onPointerEvent` 执行**之后**才被调用的，而原厂处理这次窗外点击时可能已经改变了
