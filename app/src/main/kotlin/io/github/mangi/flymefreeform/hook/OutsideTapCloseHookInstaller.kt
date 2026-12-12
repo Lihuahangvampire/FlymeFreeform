@@ -247,6 +247,16 @@ internal class OutsideTapCloseHookInstaller(
             ) {
                 return clearProtection(caption)
             }
+            // 多开生效时不再把标题栏触摸区扩到「整屏减去窗口」：
+            // 那块区域会把窗口下方全屏应用的所有点击吃掉（用户反馈按边缘/按下方都没反应）。
+            // 多开场景下本来就靠双击标题栏 / 叉号关窗，不需要这块抢流区域。
+            if (multiWindowActive()) {
+                if (!multiSkipLogged) {
+                    multiSkipLogged = true
+                    onDiagnostic("OUTSIDE_TAP_REGION_SKIPPED_MULTI")
+                }
+                return clearProtection(caption)
+            }
             val displayContent = getDisplayContent.invokeUnwrapped(task) ?: return clearProtection(caption)
             if (isIgnoreExpandRegion.invokeUnwrapped(controller, displayContent) == true) {
                 return clearProtection(caption)
