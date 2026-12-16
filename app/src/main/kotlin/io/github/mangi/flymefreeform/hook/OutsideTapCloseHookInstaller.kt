@@ -657,6 +657,8 @@ internal class OutsideTapCloseHookInstaller(
             val displayContent = getDisplayContent.invokeUnwrapped(task) ?: return false
             if (isIgnoreExpandRegion.invokeUnwrapped(controller, displayContent) == true) return false
             if (hasMenuShowing.invokeUnwrapped(controller) == true) return false
+            // 模块自己的角区浮层（扇形菜单）：环区之外的触摸会穿透下来，不能算「点窗外」。
+            if (ModuleOverlayState.visible) return false
             if (isInsideVisibleIme(displayContent, pointX, pointY)) return false
             val excludedRegion =
                 updateTapExcludeRegion.invokeUnwrapped(controller, displayContent, null) as? Region
@@ -716,6 +718,14 @@ private fun Class<*>.optionalField(name: String): Field? =
     try {
         requiredField(name)
     } catch (_: NoSuchFieldException) {
+        null
+    }
+
+/** 方法缺失时返回 null（用于兼容改名的可选反射点）。 */
+private fun Class<*>.optionalMethod(name: String, parameterCount: Int): Method? =
+    try {
+        requiredMethod(name, parameterCount)
+    } catch (_: NoSuchMethodException) {
         null
     }
 

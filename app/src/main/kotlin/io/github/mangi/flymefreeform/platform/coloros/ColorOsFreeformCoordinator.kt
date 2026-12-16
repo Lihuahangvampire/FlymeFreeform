@@ -29,6 +29,7 @@ import io.github.mangi.flymefreeform.gesture.CornerGestureEngine
 import io.github.mangi.flymefreeform.gesture.CornerTriggerRegion
 import io.github.mangi.flymefreeform.gesture.GestureAction
 import io.github.mangi.flymefreeform.hook.CornerSuppressionProbe
+import io.github.mangi.flymefreeform.hook.ModuleOverlayState
 import io.github.mangi.flymefreeform.hook.ModuleEnvironmentState
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.hook.zoom.MiniWindowMute
@@ -610,6 +611,7 @@ internal class ColorOsFreeformCoordinator(
             // @author bomo 聚合支付：把「该显示哪几格」在呼出时一次性交给面板（空列表＝功能关着）。
             view.payActions = lastSettings.enabledPayActions
             windowManager.addView(view, params)
+            ModuleOverlayState.visible = true
         } catch (exception: RuntimeException) {
             handleOverlayFailure(view, "SYSTEM_OVERLAY_ADD_FAILED", exception)
         } catch (error: LinkageError) {
@@ -957,12 +959,9 @@ internal class ColorOsFreeformCoordinator(
 
     private fun removeOverlay() {
         val view = overlay ?: return
-        android.util.Log.i(
-            "FlymeFreeform",
-            "OVERLAY_REMOVE path=" +
-                Throwable().stackTrace.drop(1).take(4).joinToString("<-") { it.methodName },
-        )
+        android.util.Log.i("FlymeFreeform", "OVERLAY_REMOVE path=" + Throwable().stackTrace.drop(1).take(4).joinToString("<-") { it.methodName })
         overlay = null
+        ModuleOverlayState.visible = false
         hoverTouchActive = false
         if (sidebar.isPending) sidebar.cancel()
         morePanelActive = false
