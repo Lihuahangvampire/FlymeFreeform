@@ -982,3 +982,103 @@ startFlexibleChangeAnimation animRect=Rect(872,140-1170,669)
    但日志会误导排查，下一轮加一次 `isAnimatingSwitchToZoom` 前置静默。
 3. 「收成迷你气泡」（第 4 档）仍未接 `startMinimize`/`isMinimizedTask` 通道；
    「单击/双击小白条」仅规划未实现（`handleSwipeUpToMiniEnabled` 仍是死开关）。
+
+---
+
+## 21.11 收起动画「落定后又整体刷新一次」修复（`f40465e`）
+
+### 症状（用户原话）
+
+> 这次确实是直接滑过去了，但是过去之后还会整体再刷新一次，这是为什么
+
+### 取证：第二段不是系统行为，是本仓回退分支误触发
+
+第一段（要保留的那段）是 `switchStateAll(2, "flymefreeform_collapse_all")`：
+`FlexibleWindowAnimator` 按每扇的 `startRect→finishRect / startScale→finishScale`
+做 300ms×2 段位移 + 缩放补间。实测时间线（pid 12709，04:12:29–31）：
+
+```
+29.920  switchStateAll onAnimationStart ×3        ← 第一段开始
+30.579  switchStateAll onAnimationEnd  ×3         ← 第一段结束
+30.641  FlexibleWindowManagerService: updateFlexibleWindowTask resize for task:538/539/541/540
+30.711  startFlexibleChangeAnimation animRect=Rect(136,140-433,669)   ← 第二段（原地放大）
+30.806  startFlexibleChangeAnimation animRect=Rect(504,140-802,669)
+31.067  startFlexibleChangeAnimation onAnimationEnd ×4
+```
+
+定人靠的是调用点唯一性：`resetFlexibleTaskAfterChangeAnim(task, record, info, 2, 19)`
+在整份反编译里**只有一处调用** —— `changeFullToMiniWindow`（`FlexibleTaskController` L4319），
+而 flag==19 的收尾必走 `setAlpha(0).hide()` → `moveTaskToFront("toggle-flexible-window-by-app")`
+→ `lambda$moveTaskToFront$35` 的 350ms `ScaleAnimation(0.3→1.0)`（L4361–4445）。
+也就是说：只要有人在第一段结束后再调 `changeFullToMiniWindow`，就一定会出现
+「已到位的窗口原地再放大一次」。
+
+谁调的？旧的生效校验：`switchStateAll` 之后 700ms 查「flag 0 是否还有残留」，
+有残留就补一遍 `collapseEachOne`（逐扇 `changeFullToMiniWindow`）。
+而第一段的真实时长是 600ms 补间 + `onAnimationEnd` 之后才提交的 `task.resize`
+（30.64–30.83 才完成）—— 700ms 这个点正好卡在 resize 中间，flag 0 仍然非空，
+于是被误判成「没生效」，补了第二遍。**这不是系统二次刷新，是本模块自己补的。**
+
+旁证：`logcat -d | Select-String 'OUTSIDE_MINI'` 里确实看不到
+`OUTSIDE_MINI_SWITCH_ALL_FALLBACK` —— 因为诊断走 `onDiagnostic` 有节流，
+不能拿它当「没触发」的证据。这条教训记在下面。
+
+### 改法（3 处，都在 `hook/OutsideTapCloseHookInstaller.kt`）
+
+1. **判据从「失败痕迹」改成「成功条件」**：查 `getAllFlexibleTasksByFlag(1, true)`
+   （已经切到迷你的任务数），`>= expected` 就认为到位，直接 return，不再补刀。
+2. **校验延迟 700ms → 1000ms**：覆盖 600ms 补间 + resize 收尾 + 200ms 余量。
+3. `fullFreeformCount(controller)` 泛化为 `flexibleTaskCountByFlag(controller, flag)`，
+   取不到 API 仍返回 `-1`（未知 → 不回退，宁可不动也不重复动画）。
+
+### 真机验证（OnePlus PHK110 / ColorOS 16 / 1240×2772，system_server pid 24550）
+
+两扇（波点 + SukiSU，点窗外 `input tap 620 2450`）：
+
+```
+44.978  OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n2
+44.999  ZOOM_MINI_DOCK_l504_t140_vw298_vh530_r1.7774193_s0.24011299_sd70_tp140_gp70_o1_i2
+45.000  onAnimationStart Task=550 finishRect=Rect(504,140-1744,2344)
+45.000  onAnimationStart Task=551 finishRect=Rect(872,140-2112,2344)
+45.662  switchStateAll onAnimationEnd
+45.700  switchStateAll onAnimationEnd
+45.709  FlexibleWindowAnimator: onAnimationEnd Task=550   ← 到此为止
+45.711  FlexibleWindowAnimator: onAnimationEnd Task=551
+```
+
+→ **全程没有 `updateFlexibleWindowTask resize`，没有 `startFlexibleChangeAnimation`**。
+截帧确认两扇直接停在 504 / 872、298×530，无第二段。
+
+三扇（通讯录新开 + 两扇 mini 在位，测「填空」与「有存量 mini 时的收起」）：
+
+```
+46.276  OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n3
+46.289  ZOOM_MINI_DOCK_l136_t140_vw298_vh530_..._o2_i1     ← 只重定向新的一扇，存量不动
+46.291  onAnimationStart Task=552 finishRect=Rect(136,140-1376,2344)
+46.961  switchStateAll onAnimationEnd
+```
+
+→ 落点 136 / 504 / 872 三格齐整，同样无 resize、无二次动画。
+
+### 踩坑记录（新增两条）
+
+| 坑 | 现象 | 结论 |
+| --- | --- | --- |
+| 拿 `onDiagnostic` 日志当不存在证据 | 「日志里没有 FALLBACK，所以不是我补的」 | `onDiagnostic` 有节流，缺行不能证明没执行；判根因要用调用点唯一性这类硬证据 |
+| 连拍 `screencap` 拖住 SurfaceAnimation | 同一次收起里两扇停在 392×480 的中间尺寸不动，`onAnimationEnd` 后没有 resize | `exec-out screencap` 会冻结渲染几帧，抽帧验证最多留 3 帧，或改用 `dumpsys` 读 bounds |
+
+### 自动化
+
+- `:app:testDebugUnitTest --tests '*MiniDock*' --tests '*OutsideTap*'` → `BUILD SUCCESSFUL`，
+  `MiniDockAllocatorTest 5/0/0`、`MiniDockLayoutTest 9/0/0`、`ModuleSettingsSnapshotTest 1/0/0`、
+  `OutsideTapActionLinkTest 8/0/0`、`OutsideTapGestureEngineTest 7/0/0`（合计 30，0 失败）。
+- `tools/check-kotlin-file-size.ps1` → `gate_exit=0`（203 个 Kotlin 文件 45376 行；
+  `OutsideTapCloseHookInstaller.kt` 908 行，未进基线、未触硬上限）。
+- 冻结区 → `freeze_hits=0`。
+
+### 遗留
+
+1. `switchStateAll` 的第二次并发请求仍会打 `init animation info fail`（见 21.10 遗留 2），
+   本轮未动，下一轮加 `isAnimatingSwitchToZoom` 前置静默。
+2. 「多扇 mini 在位时点窗外可点区域变窄」未解（21.10 遗留 1），本轮验证绕开了它：
+   两扇/三扇收起都统一用 `input tap 620 2450`（小窗下方）。
