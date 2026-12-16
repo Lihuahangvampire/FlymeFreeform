@@ -821,3 +821,67 @@ V-15/V-16 仍待手指验证。
 这两行同时证实了 §21.7 的间隙修正：`_sd70_tp140_gp70` —— 系统侧边限制 70px、
 顶边 140px、实际间隙 70px（此前自拟 8dp≈28px）；落点 `l872 = 1240 − 70 − 298` 正是
 「右上角、贴系统边距」。
+
+## §21.9 迷你浮窗「填空」（commit `38cca49`）
+
+用户 2026-12-17 现场：「完成一次多窗口收起迷你小窗后，如果下次再打开小窗，想要收起，
+他会直接将之前的整体下移，然后排布，我想要的效果是填空。」
+
+### 根因（本仓缺陷，不是上游）
+
+`MiniDockHook.retarget` 把 `getAllFlexibleTasksByFlag(1, true)` 取到的**全部**迷你窗
+无差别计入占位，而正在被重算的那一扇也在其中：它把自己当成障碍，于是把自己挤到下一格。
+真机日志可见同一批里旧浮窗从 `l872` 被改写成 `l504`，新窗再被挤到 `l136` ——
+用户看到的「整体下移/左移」。
+
+### 改法
+
+1. `MiniDockLayout.isAlreadyDocked(visibleWidth, miniWidth)`：可见宽等于原厂迷你宽（±5%，
+   本机 298px）即判为「已经停靠」。命中时 `retarget` 原地返回并打
+   `ZOOM_MINI_DOCK_KEEP_l…_t…`，不参与找空位。
+2. 占位表按左上角去重，并剔除本扇自己的框（全屏小窗的可见框可能正压在某个迷你窗上）。
+3. 记账键由对象身份改为字符串（Task 身份哈希）：6 参 `getDefaultMiniRect` 与 4 参
+   `getDefaultMulitMiniRect` 两个重载会给出不同参数对象，旧键会让同一扇记两账、越排越左。
+
+### 真机自动验证（同一台 378f0d32，ColorOS 16）
+
+命令序列（每步之间 850ms，第一次 swipe 若未出菜单会重试，以
+`dumpsys window windows | grep -c FlymeFreeformCornerOverlay` ≥ 8 为准）：
+
+```
+input swipe 1220 2720 1080 2580 250   # 呼出扇形菜单
+input tap 856 2255                    # 槽 1：波点音乐
+input tap 620 160                     # 点窗外 → 收成迷你
+input swipe ...  ; input tap 1116 2169 # 槽 2：SukiSU
+input tap 620 160
+input swipe ...  ; input tap 699 2454  # 槽 3：便签
+input tap 620 160
+am force-stop com.sukisu.ultra         # 人为挖一个洞（中间那格）
+input swipe ...  ; input tap 1116 2169 # 槽 2 再来一次，看是否填空
+input tap 620 160
+```
+
+| 步 | 关键日志（pid 9548） | 结果 |
+| --- | --- | --- |
+| 第 1 扇 | `ZOOM_MINI_DOCK_l872_t140_…_o0_i1` | 右上角 872 |
+| 第 2 扇 | `KEEP_l872_t140` + `ZOOM_MINI_DOCK_l504_…_o1_i1` | 旧的没动，新的填第二格 |
+| 第 3 扇 | `l136_…_o2` + `l504_…_o1` + `KEEP_l504` | 旧的没动，新的填第三格 |
+| force-stop 中间 | 屏上剩 136 / 872，中间 504 空出 | 洞形成 |
+| 第 4 扇 | `KEEP_l136_t140` + `ZOOM_MINI_DOCK_l504_…_o3_i1` | **填回中间空洞**，136/872 不动 |
+
+截图：`fill_e2.png`（2 扇：波点 872 + SukiSU 504）、`fill_e4b.png`（3 扇：
+笔记 136 / SukiSU 504 / 波点 872）、`fill_hole1.png`（挖洞后第 4 扇回到 504）。
+
+### 自动化覆盖
+
+- 单测新增 `MiniDockLayoutTest.已停靠的浮窗判据认原厂迷你宽`（4 断言）；
+  `MiniDockAllocatorTest` 5 例随键类型改为字符串；合计 14 例全绿。
+- 行数门禁 `gate=0`；冻结区 `git diff --name-only 80daefc..HEAD` 命中 0 条。
+
+### 附：一次 system_server 崩溃的排除结论
+
+第 2 扇收起瞬间（03:15:06.101）出现过 system_server 重启，崩溃栈为
+`ActivityTaskSupervisor$TaskInfoHelper.accept` 的 `TaskInfo.capturedLink` 空指针，
+发生在 `WindowAnimator → dispatchTaskInfoChanged → fillTaskInfo`，**栈内没有本模块任何帧**，
+属 ColorOS V16 自身的动画路径空指针。修复后同样路径（03:30、03:32、03:33 共 4 轮）
+未再复现。

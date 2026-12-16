@@ -56,3 +56,5 @@
 | 第九批 db9d249 | 迷你浮窗间隙改取原厂 `getLeftRightLimitInMini`；`collapseAllToMini` 延迟 450ms + 窗数校验，修「开第二扇时第一扇被误收」 | `hook/zoom/MiniDockHook.kt`、`hook/OutsideTapCloseHookInstaller.kt` |
 
 | 第十批 b428851 | 扇形菜单位于前台时跳过「点窗外」判定（穿透触摸误收）；真机 adb 复现并对照验证 | `hook/ModuleOverlayState.kt`、`hook/OutsideTapCloseHookInstaller.kt`、`platform/coloros/ColorOsFreeformCoordinator.kt` |
+
+| 第十一批 38cca49 | 迷你浮窗「填空」：已停靠的浮窗原地不动（`KEEP_l…`），新窗填第一个空位；占位去重 + 剔除本扇；记账键改字符串。真机 4 轮验证：872 → 504 → 136，挖洞后新窗回到 504 | `hook/zoom/MiniDockHook.kt`、`config/MiniDockLayout.kt`、`config/MiniDockAllocator.kt`；单测 14 例全绿 |
