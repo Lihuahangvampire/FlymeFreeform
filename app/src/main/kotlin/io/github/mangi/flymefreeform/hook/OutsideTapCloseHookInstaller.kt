@@ -498,6 +498,126 @@ internal class OutsideTapCloseHookInstaller(
                 return
             }
             if (snapshot.isEmpty()) return
+            // 让 MiniDockHook 接管这一批落点：原厂只给右上角一个位置，多扇会叠在一起。
+            if (expected >= 2) clearStuckSwitchFlag(snapshot)
+            MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
+            // @author bomo 多扇优先走原厂「全部切到迷你」通道（switchStateAll(2)）：
+            // 它按 FlexibleAnimationInfo 的 startRect→finishRect / startScale→finishScale
+            // 由一个动画器统一做**位移 + 缩放**补间，视觉上是「从原位置缩小移动过去」。
+            // 而逐扇 changeFullToMiniWindow 的入场动画只在目标点从 0.3 放大淡入
+            // （FlexibleTaskController#createFlexibleStartEnterAnimation 纯 Scale+Alpha），
+            // 多扇并发还会互相压着 —— 用户反馈「直接消失然后重排」「太突兀」就是它。
+            if (expected >= 2 && switchAllToMini(controller, expected)) return
+            collapseEachOne(controller, snapshot)
+        }
+
+        /**
+         * 走原厂 `switchStateAll(2, reason)`。
+         *
+         * 该方法有两处会静默不动（`isAnimatingSwitchToZoom` / 屏幕方向变化中，
+         * 以及 `initSwitchAnimationInfosIfNeed` 失败），所以调用后再校验一次：
+         * 450ms 后小窗还在就退回逐扇路径，避免「点了没反应」。
+         */
+        private fun switchAllToMini(controller: Any, expected: Int): Boolean {
+            val invoked =
+                runCatching {
+                    controller.javaClass
+                        .getDeclaredMethod("switchStateAll", Int::class.javaPrimitiveType!!, String::class.java)
+                        .apply { isAccessible = true }
+                        .invoke(controller, 2, SWITCH_ALL_REASON)
+                }.isSuccess
+            if (!invoked) return false
+            onDiagnostic("OUTSIDE_MINI_SWITCH_ALL_n" + expected)
+            // 原厂这条通道的动画是 350ms 补间 + SurfaceAnimation 线程收尾，期间任务仍是「全屏小窗」(flag 0)，
+            // 只有动画结束后还残留全屏小窗才说明请求被前置条件挡掉了（isAnimatingSwitchToZoom / 转屏 /
+            // initSwitchAnimationInfosIfNeed 失败）。所以判定必须放在动画之后，且按 flag 0 计数
+            // —— 早先按「柔性任务总数」判，动画未完就误判成没生效，又补了一遍逐扇收起，
+            // 结果多出两次 350ms 原地放大淡入（用户看到的「已经缩小移动过去了，又弹一下」）。
+            mainHandler.postDelayed(
+                Runnable {
+                    runCatching {
+                        val pending = fullFreeformCount(controller)
+                        if (pending > 0) {
+                            onDiagnostic("OUTSIDE_MINI_SWITCH_ALL_FALLBACK_n" + pending)
+                            val again = currentSnapshot(controller)
+                            if (again.isEmpty()) return@Runnable
+                            MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
+                            collapseEachOne(controller, again)
+                        }
+                    }
+                },
+                SWITCH_ALL_VERIFY_DELAY_MS,
+            )
+            return true
+        }
+
+        /**
+         * 清掉残留的「正在切迷你」标记（flexibleCustomTransitionType 1024）。
+         *
+         * `switchStateAll` 在 onAnimationStart 里给每个 task 加上这个标记，本该在收尾时移除；
+         * 但 MiniDockHook 让已就位的迷你窗不参与补间，中途被打断的那一扇就可能留下残标。
+         * 下一次 `initSwitchAnimationInfosIfNeed` 一看到它就整批 return false
+         * （日志 `switchStateAll current is switching to mini` + `init animation info fail`），
+         * 后续收起全部退化成逐扇「原地放大」，正是用户嫌突兀的那种。
+         * 只清这一位，不动其它标记。
+         */
+        private fun clearStuckSwitchFlag(snapshot: List<Any>) {
+            var cleared = 0
+            snapshot.forEach { task ->
+                runCatching {
+                    val wrapper = task.javaClass.getMethod("getWrapper").invoke(task) ?: return@forEach
+                    val ext = wrapper.javaClass.getMethod("getExtImpl").invoke(wrapper) ?: return@forEach
+                    val method =
+                        ext.javaClass.methods.firstOrNull {
+                            it.name == "removeFlexibleCustomTransitionType" && it.parameterCount == 1
+                        } ?: return@forEach
+                    method.isAccessible = true
+                    if (method.parameterTypes[0] == Long::class.javaPrimitiveType) {
+                        method.invoke(ext, 1024L)
+                        method.invoke(ext, 2097152L)
+                    } else {
+                        method.invoke(ext, 1024)
+                        method.invoke(ext, 2097152)
+                    }
+                    // 同一批里 `interruptZoomToMini` 也会残留：上一轮 init 失败时
+                    // onAnimationEnd 整批没跑，清标记的收尾也被跳过，之后每次都被
+                    // `switchStateAll interruptZoomToMini for Second switchStateAll` 挡回。
+                    ext.javaClass.methods.firstOrNull {
+                        it.name == "setInterruptZoomToMini" && it.parameterCount == 1
+                    }?.let { setter ->
+                        setter.isAccessible = true
+                        if (setter.parameterTypes[0] == Boolean::class.javaPrimitiveType) {
+                            setter.invoke(ext, false)
+                        }
+                    }
+                    cleared++
+                }
+            }
+            if (cleared > 0) onDiagnostic("OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n$cleared")
+        }
+
+        private fun currentSnapshot(controller: Any): List<Any> {
+            val tasks = flexibleTasksField.get(controller) ?: return emptyList()
+            return synchronized(tasks) {
+                (tasks as? Iterable<*>)?.filterNotNull()?.toList().orEmpty()
+            }
+        }
+
+        /** 还处于「全屏小窗」(flag 0) 的任务数；取不到 API 时返回 -1（未知，不触发回退）。 */
+        private fun fullFreeformCount(controller: Any): Int =
+            runCatching {
+                val method =
+                    controller.javaClass.getDeclaredMethod(
+                        "getAllFlexibleTasksByFlag",
+                        Int::class.javaPrimitiveType!!,
+                        Boolean::class.javaPrimitiveType!!,
+                    )
+                method.isAccessible = true
+                (method.invoke(controller, 0, true) as? Collection<*>)?.size ?: 0
+            }.getOrDefault(-1)
+
+        /** 逐扇 `changeFullToMiniWindow`（单扇，或 switchStateAll 被挡时的回退）。 */
+        private fun collapseEachOne(controller: Any, snapshot: List<Any>) {
             val method =
                 runCatching {
                     controller.javaClass.getDeclaredMethod("changeFullToMiniWindow", taskClass)
@@ -506,8 +626,6 @@ internal class OutsideTapCloseHookInstaller(
                     onDiagnostic("OUTSIDE_MINI_NO_METHOD")
                     return
                 }
-            // 让 MiniDockHook 接管这一批落点：原厂只给右上角一个位置，多扇会叠在一起。
-            MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
             var done = 0
             snapshot.forEach { task ->
                 runCatching { method.invoke(controller, task); done++ }
@@ -702,9 +820,20 @@ internal class OutsideTapCloseHookInstaller(
         const val FAILURE_LOG_INTERVAL_MS = 10_000L
         const val MULTI_CLOSE_DELAY_MS = 450L
 
+        /**
+         * `switchStateAll(2, …)` 的生效校验延迟。
+         *
+         * 原厂动画 350ms，再加 SurfaceAnimation 线程的收尾与 resize 提交，700ms 才稳；
+         * 提前校验会把「正在动画」误判成「没动」，多补一遍逐扇收起，观感变成二次弹出。
+         */
+        const val SWITCH_ALL_VERIFY_DELAY_MS = 700L
+
         /** 「小窗快捷回收 → 迷你浮窗」时给 MiniDockHook 的接管时间窗（覆盖逐扇 350ms 动画）。 */
         /** 收起时间窗：4 扇 mini 动画约 0.4s，900ms 足够，窗口越短越不容易误伤「恢复」路径。 */
         const val MINI_DOCK_WINDOW_MS = 900L
+
+        /** 交给原厂 `switchStateAll` 的 reason（仅用于系统日志/DCS 归因，不参与判断）。 */
+        const val SWITCH_ALL_REASON = "flymefreeform_collapse_all"
     }
 }
 
