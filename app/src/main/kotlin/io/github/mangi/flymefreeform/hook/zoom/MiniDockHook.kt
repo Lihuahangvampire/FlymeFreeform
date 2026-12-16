@@ -132,6 +132,7 @@ internal class MiniDockHook(
             "ZOOM_MINI_DOCK_l" + docked.left + "_t" + docked.top +
                 "_vw" + visualWidth + "_vh" + visualHeight +
                 "_r" + ratio + "_s" + scale +
+                "_sd" + metrics.sideLimit + "_tp" + metrics.topLimit + "_gp" + metrics.gapPx +
                 "_o" + occupied.size + "_i" + MiniDockWindow.allocated(),
         )
         return result
@@ -154,12 +155,14 @@ internal class MiniDockHook(
                 .coerceAtLeast(0.5f)
         val side = OemReflect.callNoArg(display, "getLeftRightLimitInMini") as? Int ?: 0
         val top = OemReflect.callNoArg(display, "getTopBottomLimitInMini") as? Int ?: 0
+        // 间距照抄原厂 `getDefaultMiniRect`：落点 `left = position.x - limitBetwScreen - visBoundsWidth`，
+        // 即相邻两扇的间隙就是 getLeftRightLimitInMini()，不是我们自拟的 dp（8dp 太挤，用户 2026-12-17 反馈）。
         return MiniDockLayout.Metrics(
             screenWidth = width,
             screenHeight = height,
             sideLimit = side.coerceAtLeast(0),
             topLimit = top.coerceAtLeast(0),
-            gapPx = (GAP_DP * density).roundToInt(),
+            gapPx = if (side > 0) side else (GAP_DP * density).roundToInt(),
         )
     }
 

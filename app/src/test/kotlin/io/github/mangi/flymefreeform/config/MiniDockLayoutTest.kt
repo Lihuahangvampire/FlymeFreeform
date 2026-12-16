@@ -115,6 +115,18 @@ internal class MiniDockLayoutTest {
         assertEquals(60, box.top)
     }
 
+    @Test
+    fun `相邻两扇的可见间隙正好等于 gapPx`() {
+        // 用户 2026-12-17：间隙太近，「感觉不是系统的安排」。原厂 `getDefaultMiniRect` 的间隙
+        // 就是 `getLeftRightLimitInMini()`，这里断言 gap 原样体现在两扇之间。
+        val sys = metrics.copy(gapPx = metrics.sideLimit)
+        val first = MiniDockLayout.dock(anchor, visibleWidth, visibleHeight, emptyList(), sys)
+        val second =
+            MiniDockLayout.dock(anchor, visibleWidth, visibleHeight, listOf(visibleOf(first)), sys)
+        assertEquals(sys.gapPx, first.left - (second.left + visibleWidth))
+        assertEquals(first.top, second.top)
+    }
+
     private fun visibleOf(box: MiniDockLayout.Box, width: Int = visibleWidth, height: Int = visibleHeight) =
         MiniDockLayout.Box(box.left, box.top, box.left + width, box.top + height)
 }

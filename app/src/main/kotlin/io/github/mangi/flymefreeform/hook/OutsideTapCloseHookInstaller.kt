@@ -476,14 +476,28 @@ internal class OutsideTapCloseHookInstaller(
         fun collapseAllToMini(listener: Any) {
             if (!environmentAllowed()) return
             val controller = controllerField.get(listener) ?: return
+            val expected = flexibleTaskCount(controller)
+            if (expected <= 0) return
+            // 开新窗那一下的点击同样落在窗外（用户 2026-12-17：开第二扇，第一扇当场就被收了）。
+            // 与 closeIfStillValid 同一手法：延迟一拍，窗数变了就判为「这一下是去开新窗」，撤回。
+            mainHandler.postDelayed(
+                Runnable {
+                    runCatching { collapseNow(controller, expected) }
+                        .onFailure { onDiagnostic("OUTSIDE_MINI_FAILED") }
+                },
+                MULTI_CLOSE_DELAY_MS,
+            )
+        }
+
+        private fun collapseNow(controller: Any, expected: Int) {
             val tasks = flexibleTasksField.get(controller) ?: return
             val snapshot =
-                synchronized(tasks) {
-                    (tasks as? Iterable<*>)?.filterNotNull()?.toList().orEmpty()
-                }
+                synchronized(tasks) { (tasks as? Iterable<*>)?.filterNotNull()?.toList().orEmpty() }
+            if (snapshot.size != expected) {
+                onDiagnostic("OUTSIDE_MINI_SKIP_LAUNCH_n" + expected)
+                return
+            }
             if (snapshot.isEmpty()) return
-            // 让 MiniDockHook 接管这一批落点：原厂只给右上角一个位置，多扇会叠在一起。
-            MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
             val method =
                 runCatching {
                     controller.javaClass.getDeclaredMethod("changeFullToMiniWindow", taskClass)
@@ -492,12 +506,12 @@ internal class OutsideTapCloseHookInstaller(
                     onDiagnostic("OUTSIDE_MINI_NO_METHOD")
                     return
                 }
+            // 让 MiniDockHook 接管这一批落点：原厂只给右上角一个位置，多扇会叠在一起。
+            MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
             var done = 0
             snapshot.forEach { task ->
-                runCatching {
-                    method.invoke(controller, task)
-                    done++
-                }.onFailure { onDiagnostic("OUTSIDE_MINI_FAILED") }
+                runCatching { method.invoke(controller, task); done++ }
+                    .onFailure { onDiagnostic("OUTSIDE_MINI_FAILED") }
             }
             onDiagnostic("OUTSIDE_MINI_DONE_n" + done)
         }
@@ -687,7 +701,8 @@ internal class OutsideTapCloseHookInstaller(
         const val MULTI_CLOSE_DELAY_MS = 450L
 
         /** 「小窗快捷回收 → 迷你浮窗」时给 MiniDockHook 的接管时间窗（覆盖逐扇 350ms 动画）。 */
-        const val MINI_DOCK_WINDOW_MS = 1_600L
+        /** 收起时间窗：4 扇 mini 动画约 0.4s，900ms 足够，窗口越短越不容易误伤「恢复」路径。 */
+        const val MINI_DOCK_WINDOW_MS = 900L
     }
 }
 
