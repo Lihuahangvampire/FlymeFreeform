@@ -722,3 +722,43 @@ commit：`8722cbe`（功能 + 单测）
    `FlexibleWindowManagerService.isMinimizedTask` 两条路径先反编译定入口；
 3. 「小窗关闭手势」里的「单击/双击小白条」两档：`handleSwipeUpToMiniEnabled` 是死开关，
    需先确认 SystemUI `NavigationBarView` 与 `DisplayPolicy.mNaviBarFrame` 哪条可挂。
+
+### 21.6 修订（同上日，接 V-15 现场反馈）
+
+用户 2026-12-17 现场：尺寸正常，但 4 扇散成 2×2「四宫格」，整体在屏幕中段。
+
+根因（两处，都在 8722cbe 引入）：
+
+1. **占位宽取错**：用了 `bounds.width() × finishScale`（本机 1240 × 0.45 ≈ 558px），
+   而原厂自己造迷你窗用的是 `getCurrentRatioMiniVisualWidth(ratio)`
+   （`FlexibleTaskController` 第 2931–2937 行）。558 一行只放得下 2 扇 → 换行成 2×2；
+   首扇 `left = 1240 - 60 - 558 = 622`，正好屏幕中段。
+2. **同批窗看不到彼此**：`collapseAllToMini` 是循环调用，几扇动画几乎同时启动，
+   第 2 扇算落点时第 1 扇还在动画里，`getAllFlexibleTasksByFlag(1, true)` 取不到 → 算出同一格。
+
+修法（commit `f874974`）：
+
+- 占位尺寸改用 `OplusZoomDisplay.getCurrentRatioMiniVisualWidth(bounds.height / bounds.width)`，
+  与原厂同一口径；
+- 新增 `config/MiniDockAllocator.kt`：按 Task 身份记账，本批已分配的格当障碍；
+  同一扇被反复问（动画目标 + finalize）时复用首次位置，不漂。
+  **等价于「一扇收好再收下一扇」，但没有 1.5s 串行等待**；
+- 诊断日志加 `_vw/_vh/_r/_i`，可直接核对是否与系统同尺寸、本批已分配几扇。
+
+方案对比（三个候选，结论：B）：
+
+| 维度 | A 只改尺寸 | B 尺寸 + 记账（采用） | C 真串行 |
+| --- | --- | --- | --- |
+| 同批第 2 扇能否看到第 1 扇 | 看不到 | 看得到 | 看得到 |
+| 4 扇结果 | 仍叠一片 | 右上角一行从右往左 | 同 B |
+| 耗时 | 0.4s | 0.4s | 约 1.5s |
+| 中途手势 | 无影响 | 无影响 | 队列可能只收一半 |
+| 同一扇反复问 | 位置可能漂 | 复用首次 | 位置可能漂 |
+
+C 单独不成立的原因：本机 `getDefaultMulitMiniRect` 只有一个右上角位置 + 25px 微移，
+系统不会自己排开，排布算法这一层绕不开。
+
+自动验证：`MiniDock` 单测全过（含新增 5 例：四扇依次往左、同一扇不漂、系统占位参与避让、
+reset 重来、四扇不重叠）；`assembleDebug BUILD SUCCESSFUL in 14s`；`gate=0`；
+`adb logcat | grep MINI_DOCK` → `ZOOM_MINI_DOCK_INSTALLED_n2`（新 pid 14829）。
+V-15 仍待手指验证，判定口径不变（看日志里 `_l` 是否等距递减、`_vw` 是否约 300 而非 558）。
