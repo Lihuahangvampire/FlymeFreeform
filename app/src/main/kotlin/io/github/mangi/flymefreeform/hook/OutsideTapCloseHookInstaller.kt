@@ -17,6 +17,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.gesture.OutsideTapGestureEngine
+import io.github.mangi.flymefreeform.hook.zoom.MiniDockWindow
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
@@ -481,6 +482,8 @@ internal class OutsideTapCloseHookInstaller(
                     (tasks as? Iterable<*>)?.filterNotNull()?.toList().orEmpty()
                 }
             if (snapshot.isEmpty()) return
+            // 让 MiniDockHook 接管这一批落点：原厂只给右上角一个位置，多扇会叠在一起。
+            MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
             val method =
                 runCatching {
                     controller.javaClass.getDeclaredMethod("changeFullToMiniWindow", taskClass)
@@ -682,6 +685,9 @@ internal class OutsideTapCloseHookInstaller(
         const val SCALE_TOLERANCE = 0.02f
         const val FAILURE_LOG_INTERVAL_MS = 10_000L
         const val MULTI_CLOSE_DELAY_MS = 450L
+
+        /** 「小窗快捷回收 → 迷你浮窗」时给 MiniDockHook 的接管时间窗（覆盖逐扇 350ms 动画）。 */
+        const val MINI_DOCK_WINDOW_MS = 1_600L
     }
 }
 

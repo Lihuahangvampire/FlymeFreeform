@@ -14,6 +14,7 @@ import io.github.mangi.flymefreeform.hook.zoom.EdgeDragFullScreenHook
 import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatCascadeHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleLimitHook
+import io.github.mangi.flymefreeform.hook.zoom.MiniDockHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomCenterHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomMultiWindowHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomLandscapeSideHook
@@ -75,6 +76,8 @@ internal class SystemServerHookInstaller(
         step("ZOOM_MULTI") { ZoomMultiWindowHook(module, configuration).install(classLoader) }
         // @author bomo 小窗叠放错开：同一处改 Rect 的 y，只在上限 ≥ 2 时介入。
         step("FLOAT_CASCADE") { FloatCascadeHook(module, configuration).install(classLoader) }
+        // @author bomo 迷你浮窗停靠：收成迷你窗时按「右上角起、从右往左」落位（只改坐标）。
+        step("MINI_DOCK") { MiniDockHook(module, configuration).install(classLoader) }
         // @author bomo 贴边浮标个数：getter 改返回值 + 加浮标入口改缓存字段，两条路任一生效。
         step("FLOAT_HANDLE_LIMIT") { FloatHandleLimitHook(module, configuration).install(classLoader) }
         // @author bomo 长按静音的回收事件源：任务被移除 / 浮动退场各投一次。
