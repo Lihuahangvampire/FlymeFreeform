@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.MiniDockAllocator
 import io.github.mangi.flymefreeform.config.MiniDockLayout
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
@@ -29,10 +30,18 @@ import kotlin.math.roundToInt
  * - `getDefaultMulitMiniRect(...)`：**只有右上角一个位置**，第二扇重叠时才 `top += 25 / left -= 25`。
  * 本机（多窗机型）走后者，所以几扇窗会堆在同一个点上。
  *
+ * ## 占位尺寸必须用原厂迷你窗宽
+ *
+ * 第一版按 `bounds.width() × finishScale` 当占位宽（本机 ≈ 558px），一行只放得下 2 扇，
+ * 于是 4 扇排成 2×2、整体被推到屏幕中段（用户 2026-12-17 现场：四宫格、尺寸正常但位置不对）。
+ * 原厂自己造迷你窗位置时用的是 `getCurrentRatioMiniVisualWidth(ratio)`
+ * （`FlexibleTaskController` 第 2931–2937 行），这里改成同一个口径。
+ *
  * ## 只在「我们自己触发收起」时生效
  *
  * 用 [MiniDockWindow] 开一个时间窗，窗内才算，避免影响用户手动拖到底部小三角、系统自己
- * 收起等原生路径（那些路径原厂落点本来就对）。
+ * 收起等原生路径（那些路径原厂落点本来就对）。窗内还按 Task 身份记账（[MiniDockAllocator]），
+ * 让同批几扇彼此避让 —— 相当于「一扇一扇收」，但没有延迟。
  */
 internal class MiniDockHook(
     private val module: XposedModule,
@@ -92,10 +101,12 @@ internal class MiniDockHook(
             report("ZOOM_MINI_DOCK_GATE_inactive")
             return raw
         }
-        val metrics = metrics(scale) ?: return raw
-        val visibleWidth = (curr.width() * scale).roundToInt()
-        val visibleHeight = (curr.height() * scale).roundToInt()
-        if (visibleWidth <= 0 || visibleHeight <= 0) return raw
+        val display = zoomDisplay() ?: return raw
+        val metrics = metrics(display) ?: return raw
+        val ratio = curr.height().toFloat() / curr.width().coerceAtLeast(1)
+        val visualWidth = miniVisualWidth(display, ratio) ?: (curr.width() * scale).roundToInt()
+        val visualHeight = (visualWidth * ratio).roundToInt()
+        if (visualWidth <= 0 || visualHeight <= 0) return raw
 
         val occupied = ArrayList<MiniDockLayout.Box>()
         // 原厂已经算好的「其它迷你窗」列表（可见坐标），直接复用。
@@ -105,59 +116,59 @@ internal class MiniDockHook(
         occupied += existingMiniWindows(controller, scale)
 
         val anchor = MiniDockLayout.Box(curr.left, curr.top, curr.right, curr.bottom)
+        val key = safeArgs.firstOrNull { it != null } ?: curr
         val docked =
-            MiniDockLayout.dock(
-                anchor = anchor,
-                visibleWidth = visibleWidth,
-                visibleHeight = visibleHeight,
-                occupied = occupied,
-                metrics = metrics,
-            )
+            MiniDockWindow.allocate(key, occupied, visualWidth, visualHeight) { taken ->
+                MiniDockLayout.dock(
+                    anchor = anchor,
+                    visibleWidth = visualWidth,
+                    visibleHeight = visualHeight,
+                    occupied = taken,
+                    metrics = metrics,
+                )
+            }
         result.set(docked.left, docked.top, docked.left + curr.width(), docked.top + curr.height())
         report(
             "ZOOM_MINI_DOCK_l" + docked.left + "_t" + docked.top +
-                "_w" + visibleWidth + "_h" + visibleHeight +
-                "_s" + scale + "_o" + occupied.size,
+                "_vw" + visualWidth + "_vh" + visualHeight +
+                "_r" + ratio + "_s" + scale +
+                "_o" + occupied.size + "_i" + MiniDockWindow.allocated(),
         )
         return result
     }
 
-    /** 原厂屏幕参数：优先 `OplusZoomDisplay` 的真实值，拿不到才退化成屏幕比例。 */
-    private fun metrics(scale: Float): MiniDockLayout.Metrics? {
-        val loader = classLoader ?: return null
-        val display =
-            runCatching {
-                val clazz = loader.loadClass(ZOOM_DISPLAY_CLASS)
-                val getInstance = clazz.getDeclaredMethod("getInstance").apply { isAccessible = true }
-                getInstance.invoke(null)
-            }.getOrNull()
+    /** 原厂迷你窗可见宽（与 `FlexibleTaskController` 第 2931 行同一口径）。 */
+    private fun miniVisualWidth(display: Any?, ratio: Float): Int? {
+        if (display == null) return null
+        val width = OemReflect.call(display, "getCurrentRatioMiniVisualWidth", ratio) as? Int
+        return width?.takeIf { it > 0 }
+    }
+
+    /** 原厂屏幕参数；拿不到返回 null（此时连锚点都没意义，直接不动）。 */
+    private fun metrics(display: Any?): MiniDockLayout.Metrics? {
         val width = OemReflect.callNoArg(display, "getScreenWidth") as? Int
         val height = OemReflect.callNoArg(display, "getScreenHeight") as? Int
+        if (width == null || width <= 0 || height == null || height <= 0) return null
         val density =
             runCatching { Resources.getSystem().displayMetrics.density }.getOrDefault(1f)
                 .coerceAtLeast(0.5f)
-        val gap = (GAP_DP * density).roundToInt()
-        if (width != null && height != null && width > 0 && height > 0) {
-            val side = OemReflect.callNoArg(display, "getLeftRightLimitInMini") as? Int ?: 0
-            val top = OemReflect.callNoArg(display, "getTopBottomLimitInMini") as? Int ?: 0
-            return MiniDockLayout.Metrics(
-                screenWidth = width,
-                screenHeight = height,
-                sideLimit = side.coerceAtLeast(0),
-                topLimit = top.coerceAtLeast(0),
-                gapPx = gap,
-            )
-        }
-        val displayMetrics = runCatching { Resources.getSystem().displayMetrics }.getOrNull()
-            ?: return null
-        if (displayMetrics.widthPixels <= 0 || displayMetrics.heightPixels <= 0) return null
+        val side = OemReflect.callNoArg(display, "getLeftRightLimitInMini") as? Int ?: 0
+        val top = OemReflect.callNoArg(display, "getTopBottomLimitInMini") as? Int ?: 0
         return MiniDockLayout.Metrics(
-            screenWidth = displayMetrics.widthPixels,
-            screenHeight = displayMetrics.heightPixels,
-            sideLimit = (displayMetrics.widthPixels * FALLBACK_SIDE_RATIO).roundToInt(),
-            topLimit = (displayMetrics.heightPixels * FALLBACK_TOP_RATIO).roundToInt(),
-            gapPx = gap,
+            screenWidth = width,
+            screenHeight = height,
+            sideLimit = side.coerceAtLeast(0),
+            topLimit = top.coerceAtLeast(0),
+            gapPx = (GAP_DP * density).roundToInt(),
         )
+    }
+
+    private fun zoomDisplay(): Any? {
+        val loader = classLoader ?: return null
+        return runCatching {
+            val clazz = loader.loadClass(ZOOM_DISPLAY_CLASS)
+            clazz.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
+        }.getOrNull()
     }
 
     /** 已经停在迷你态的窗（flag = 1），换算成可见坐标当占位。 */
@@ -178,7 +189,12 @@ internal class MiniDockHook(
             val width = (bounds.width() * scale).roundToInt()
             val height = (bounds.height() * scale).roundToInt()
             if (width <= 0 || height <= 0) return@mapNotNull null
-            MiniDockLayout.Box(bounds.left, bounds.top, bounds.left + width, bounds.top + height)
+            MiniDockLayout.Box(
+                bounds.left,
+                bounds.top,
+                minOf(bounds.left + width, bounds.right),
+                minOf(bounds.top + height, bounds.bottom),
+            )
         }
     }
 
@@ -199,29 +215,38 @@ internal class MiniDockHook(
 
         /** 相邻迷你浮窗的间距（dp）。 */
         const val GAP_DP = 8f
-
-        /** 拿不到 `OplusZoomDisplay` 时的安全边距比例（屏宽 4.8% / 屏高 5%）。 */
-        const val FALLBACK_SIDE_RATIO = 0.048f
-        const val FALLBACK_TOP_RATIO = 0.05f
     }
 }
 
 /**
- * 「这次收起是我们发起的」时间窗。
+ * 「这次收起是我们发起的」时间窗 + 本批落点记账。
  *
  * 不能用 ThreadLocal：原厂的 `getDefaultMiniRect` 会在动画/事务线程上被调用，
  * 与发起收起的输入线程不是同一个。
  */
 internal object MiniDockWindow {
     private val until = AtomicLong(0)
+    private val allocator = MiniDockAllocator()
 
     fun arm(durationMs: Long) {
+        allocator.reset()
         until.set(SystemClock.uptimeMillis() + durationMs)
     }
 
     fun disarm() {
         until.set(0)
+        allocator.reset()
     }
 
     fun active(): Boolean = SystemClock.uptimeMillis() <= until.get()
+
+    fun allocate(
+        key: Any,
+        occupied: List<MiniDockLayout.Box>,
+        visibleWidth: Int,
+        visibleHeight: Int,
+        compute: (List<MiniDockLayout.Box>) -> MiniDockLayout.Box,
+    ): MiniDockLayout.Box = allocator.allocate(key, occupied, visibleWidth, visibleHeight, compute)
+
+    fun allocated(): Int = allocator.size()
 }
