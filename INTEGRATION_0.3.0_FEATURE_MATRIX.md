@@ -50,3 +50,5 @@
 | 全表 | 表 2「缺失 74 项」逐项复核 | PLAN_0_3_1 表 2 | 20 项有证据、18 项仍缺、5 项部分、1 项待上游参数 | `AUDIT_0_3_1_TABLE2.md` | 本轮文档批次；18 项缺口排入下一轮入口 |
 
 | 第七批 43b4880 | 小窗多开：钩 moveAllZoomTaskToBack，仅拦 enterZoomWindow 的非空参数调用，hideZoomWindow(null) 放行 | 反编译 oplus-services.jar 定位 | C16 待 V-11 手指验证 |
+
+| 第八批 8722cbe | 迷你浮窗停靠：钩 getDefaultMiniRect(6)/getDefaultMulitMiniRect(4)，仅在本模块收起的时间窗内改写落点；算法 = 右上角起、从右往左、排满换行 | 反编译 FlexibleTaskController L4289/L11268/L11465 | C16 待 V-15 手指验证 | `hook/zoom/MiniDockHook.kt`、`config/MiniDockLayout.kt` |

@@ -657,3 +657,68 @@ moveAllZoomTaskToBack(rootTask);   // 除新窗以外，同 rootTask 的其它�
 1. 用 V-11 的结论决定是否要「每个应用可多开」的第二层开关；
 2. 报告 §18.1 的居中结论仍只在 C16 竖屏成立，V-08 待 C17 机型；
 3. 表 2 缺口 18 项按 AUDIT_0_3_1_TABLE2.md 的 P0→P3 顺序继续。
+
+## §21 本轮增量（2026-12-17，迷你浮窗停靠）
+
+### 21.1 修了什么
+
+用户现场（C16，4 扇小窗一次收回）：快捷回收选「收成迷你浮窗」后，几扇全部叠在屏幕中间，
+而不是像系统那样从右向左排到屏幕上方。
+
+根因（反编译 `oplus-services.jar` → `FlexibleTaskController`）：
+
+- `startFullToMiniAnim`（第 4289 行）在多窗模式下走 `getDefaultMulitMiniRect`（第 11465 行），
+  该方法**只有一个右上角位置**：`left = screenWidth - leftRightLimit - visWidth`，第二扇重叠时
+  才 `top += 25 / left -= 25`；
+- 单窗机型走的 `getDefaultMiniRect`（第 11268 行）才是「候选取点 + 从右往左 + 排满换行」；
+- 我们逐扇调 `changeFullToMiniWindow` 时，上一扇尚未落到 mini 态，`allMiniBounds` 常常是空的，
+  于是每扇都回到「自己原来的 launch bounds」附近 → 视觉上全在中间。
+
+做法：新增 `hook/zoom/MiniDockHook.kt`，钩住原厂**唯一决定迷你窗落点**的两个方法
+`getDefaultMiniRect(6 参)` 与 `getDefaultMulitMiniRect(4 参)`，只改返回值坐标；动画、状态机、
+`OplusFlexibleDCSManager` 上报、caption 全部仍由原厂执行 —— 即「接系统通道，只替换落点」。
+
+- 落点算法抽成纯函数 `config/MiniDockLayout.kt`：右上角起、同一行从右往左、排满换行，
+  已停靠的迷你窗（`getAllFlexibleTasksByFlag(1, true)`）作为占位避开，间距 8dp；
+- 生效范围由 `MiniDockWindow` 时间窗（1600ms）限定，只在 `collapseAllToMini` 里 arm，
+  不影响用户手动拖动收起、系统自身收起等原生路径；
+- 屏幕参数取 `OplusZoomDisplay.getScreenWidth/getScreenHeight/getLeftRightLimitInMini/
+  getTopBottomLimitInMini`，拿不到才退化为「屏宽 4.8% / 屏高 5%」的安全边距。
+
+commit：`8722cbe`（功能 + 单测）
+
+### 21.2 自动验证
+
+| 项 | 命令 | 结果 |
+| --- | --- | --- |
+| 单测 | `gradlew :app:testDebugUnitTest --tests "*MiniDockLayoutTest*"` | `BUILD SUCCESSFUL in 55s`，7 例全过 |
+| 编译 | `gradlew :app:assembleDebug` | `BUILD SUCCESSFUL in 17s`，`build=0` |
+| 行数门禁 | `tools\check-kotlin-file-size.ps1` | `gate=0`（OutsideTapCloseHookInstaller 747） |
+| 钩子注册 | `adb logcat -d \| grep MINI_DOCK` | `ZOOM_MINI_DOCK_INSTALLED_n2`（两个方法都钩住） |
+| 系统稳定 | `adb logcat -d \| grep "FATAL EXCEPTION IN SYSTEM PROCESS"` | 无输出 |
+| 冻结区 | `git diff --name-only 80daefc..HEAD \| Select-String ...` | `freeze_hits=0` |
+
+### 21.3 无法自动验证（新增一条）
+
+编号 V-15 / 涉及项：迷你浮窗停靠落点 / 为什么验不了：shell 侧没有任何能造出 zoom 小窗再收起的
+入口（`am start --windowingMode` 落全屏、`cmd window` 无 zoom 子命令、扇形菜单只能手指触发），
+而落点必须在真机开了 2 扇以上小窗后点窗外才能观察。
+前置：OnePlus PHK110 + ColorOS 16（SDK 36）+ 小窗页「小窗快捷回收 = 收成迷你浮窗」+ 最多小窗数 4。
+步骤：① 扇形菜单开 3 扇小窗 ② `adb logcat -c` ③ 点窗外空白 ④
+`adb logcat -d | grep -E "OUTSIDE_MINI_DONE|ZOOM_MINI_DOCK"`。
+预期：三扇依次落在**右上角同一行**，从右往左，间距 8dp；日志出现
+`OUTSIDE_MINI_DONE_n3` 与 `ZOOM_MINI_DOCK_l<左>_t<顶>_...`（三个不同 left）。
+失败判定：仍叠在屏幕中间（无 `ZOOM_MINI_DOCK_` 日志 = 钩子没进；有日志但 left 相同 = 占位列表没取到）。
+关联 commit `8722cbe`。预计 2 分钟。
+
+### 21.4 本轮挂起
+
+无。`MiniBubble`（第 4 档迷你气泡）仍未接通道，等 V-15 结论后再决定是否并做。
+
+### 21.5 下一轮入口
+
+1. 按 V-15 结论调 `MiniDockLayout`（间距 / 行数 / 是否要贴左）；
+2. 接「迷你气泡」档：`OplusFlexibleDCSManager.startMinimize(info,"8")` 与
+   `FlexibleWindowManagerService.isMinimizedTask` 两条路径先反编译定入口；
+3. 「小窗关闭手势」里的「单击/双击小白条」两档：`handleSwipeUpToMiniEnabled` 是死开关，
+   需先确认 SystemUI `NavigationBarView` 与 `DisplayPolicy.mNaviBarFrame` 哪条可挂。
