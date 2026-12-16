@@ -58,3 +58,5 @@
 | 第十批 b428851 | 扇形菜单位于前台时跳过「点窗外」判定（穿透触摸误收）；真机 adb 复现并对照验证 | `hook/ModuleOverlayState.kt`、`hook/OutsideTapCloseHookInstaller.kt`、`platform/coloros/ColorOsFreeformCoordinator.kt` |
 
 | 第十一批 38cca49 | 迷你浮窗「填空」：已停靠的浮窗原地不动（`KEEP_l…`），新窗填第一个空位；占位去重 + 剔除本扇；记账键改字符串。真机 4 轮验证：872 → 504 → 136，挖洞后新窗回到 504 | `hook/zoom/MiniDockHook.kt`、`config/MiniDockLayout.kt`、`config/MiniDockAllocator.kt`；单测 14 例全绿 |
+
+| 第十二批 0fe5d5f | 收起动画改走原厂 `switchStateAll(2, reason)`：多扇统一做 startRect→finishRect 位移 + startScale→finishScale 缩放；生效校验放 700ms 后并按 flag 0 判残留；清 1024/2097152/interruptZoomToMini 残标。真机 3 轮：3 扇统一动画一次到位 872/504/136，无二次原地弹入 | `hook/OutsideTapCloseHookInstaller.kt`；单测 30 例全绿（MiniDock 14 + OutsideTap 16） |

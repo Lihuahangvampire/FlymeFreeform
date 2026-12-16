@@ -885,3 +885,100 @@ input tap 620 160
 发生在 `WindowAnimator → dispatchTaskInfoChanged → fillTaskInfo`，**栈内没有本模块任何帧**，
 属 ColorOS V16 自身的动画路径空指针。修复后同样路径（03:30、03:32、03:33 共 4 轮）
 未再复现。
+
+## §21.10 收起动画改走原厂 switchStateAll(2)（0fe5d5f）
+
+### 症状
+
+用户：「这种直接消失，然后重排的感觉有点太突兀了，我想使用系统的那种缩小移动到对应位置」。
+
+### 两条通道的差别（反编译实证）
+
+`jadx-flex3\...\FlexibleTaskController.java`：
+
+- 旧路径 `changeFullToMiniWindow` → `startFullToMiniAnim` → 收尾 `resetFlexibleTaskAfterChangeAnim(flag=19)`
+  里 `t.setAlpha(leash,0f).hide(leash)`，再 `moveToFront("toggle-flexible-window-by-app")`
+  → `lambda$moveTaskToFront$35`（L4340–4460）用 `createFlexibleStartEnterAnimation(scale,targetBounds,alpha)`
+  （L4463）：**只有 ScaleAnimation(0.3→1.0) + AlphaAnimation(0→1)，基准点是 targetBounds，
+  没有任何位移**。多扇各做各的，实测 `onAnimationStart` 时间戳 09.537 / 09.740 / 09.989，
+  间隔 200–250ms，三个 350ms 动画互相压着 —— 就是「消失后一个个弹出来」。
+- 系统「全部收起」通道 `switchStateAll(2, reason)`（L10391）→ `mAnimator.startFlexibleTaskToMiniAnimations`
+  （L10782），每个 task 带 `FlexibleAnimationInfo{startRect,startScale,finishRect,finishScale}`，
+  由一个动画器统一做**位移 + 缩放**补间，`onAnimationEnd` 里 `task.resize(finishRect,2,false)`。
+
+### 改法（`hook/OutsideTapCloseHookInstaller.kt`）
+
+1. `collapseNow`：`expected >= 2` 时先跑 `switchAllToMini`，单扇保持旧路径。
+2. `switchAllToMini`：反射 `switchStateAll(int,String)` 传 `(2,"flymefreeform_collapse_all")`，
+   打 `OUTSIDE_MINI_SWITCH_ALL_n…`；700ms 后按 `getAllFlexibleTasksByFlag(0,true)` 数量判残留，
+   `>0` 才打 `OUTSIDE_MINI_SWITCH_ALL_FALLBACK_n…` 并回退逐扇。
+3. `clearStuckSwitchFlag`：调 `removeFlexibleCustomTransitionType(1024/2097152)` 与
+   `setInterruptZoomToMini(false)`。不清的话下一次 `initSwitchAnimationInfosIfNeed` 直接
+   `return false`（日志 `switchStateAll current is switching to mini` /
+   `switchStateAll interruptZoomToMini for Second switchStateAll` / `init animation info fail`），
+   整批退回「原地放大」，等于白改。
+
+### 三处踩坑（都已在代码注释里写清原因）
+
+| 坑 | 现象 | 结论 |
+| --- | --- | --- |
+| 回退判定放 450ms 且按「柔性任务总数」判 | 动画还没结束就判成没生效，多补一遍逐扇 → 日志里 `switchStateAll onAnimationEnd` 之后又冒出两次 `startFlexibleChangeAnimation`，观感是「已经缩小移动过去了，又在原地弹一下」 | 延迟改 700ms，判据改 flag 0 |
+| 残标未清 | 第二轮起每次都 `init animation info fail`，只剩 1 扇有动画、其余瞬移 | 调 `removeFlexibleCustomTransitionType` + 清 interrupt |
+| 锁屏时测手势只有 `LAUNCHER_CORNER_INPUT_CLAIMED` 不出菜单 | 机器人误判「模块坏了」，实际 `dumpsys window policy` 里 `mIsShowing=true`、焦点是 `NotificationShade` | 复现脚本必须先确认 `mCurrentFocus=...Launcher` 且 keyguard `showing=false` |
+
+### 真机验证（OnePlus PHK110 / C16 / 1240×2772，pid 12709）
+
+命令序列：`input swipe 1220 2720 1080 2580 250` → `input tap 856 2255 / 1116 2169 / 699 2454`
+→ `input tap 620 2450`（窗外且不在 mini 上）。
+
+第 1 轮（3 扇）关键输出：
+
+```
+OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n3
+ZOOM_MINI_DOCK_l872_t140_vw298_vh530_…_o0_i1
+ZOOM_MINI_DOCK_l504_t140_…_o1_i2
+ZOOM_MINI_DOCK_l136_t140_…_o2_i3
+switchStateAll onAnimationStart currentState:1 ,nextState:2   ×3
+switchStateAll onAnimationEnd   currentState:1 ,nextState:2   ×3
+ZOOM_MINI_DOCK_KEEP_l504 / KEEP_l872 / KEEP_l136
+```
+
+第 2 轮（再来 2 扇，屏上已有 3 扇 mini）：
+
+```
+OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n3
+switchStateAll onAnimationStart ×2 → onAnimationEnd ×2
+ZOOM_MINI_DOCK_l504 / l136
+```
+
+单扇路径（清空后只开 1 扇）：
+
+```
+ZOOM_MINI_DOCK_l872_…_o1_i1
+OUTSIDE_MINI_DONE_n1
+startFlexibleChangeAnimation animRect=Rect(872,140-1170,669)
+```
+
+截图：`anim_p3.png`（3 扇收起到位 136/504/872）、`anim_p5.png`（第二轮收到 136/504/872）。
+过程帧 `anim_n1.png`（250ms：两扇都在缩小位移中）、`anim_n2.png`（550ms：已到位）。
+
+### 自动化
+
+- `:app:testDebugUnitTest --tests '*MiniDock*' --tests '*OutsideTap*'` → BUILD SUCCESSFUL，
+  `MiniDockAllocatorTest 5/0/0`、`MiniDockLayoutTest 9/0/0`、`ModuleSettingsSnapshotTest 1/0/0`、
+  `OutsideTapActionLinkTest 8/0/0`、`OutsideTapGestureEngineTest 7/0/0`。
+- `tools/check-kotlin-file-size.ps1` → `gate_exit=0`（`OutsideTapCloseHookInstaller.kt` 901 行，<1500 硬上限）。
+- 冻结区 `git diff --name-only 80daefc..HEAD | Select-String 'CornerRadialOverlayView|MorePanelUi|MoreSlotRender|Radial|PayPanelPage|RadialCatalogRelay|PinnedAppsScreen|PinnedAppRows'` → `freeze_hits=0`。
+
+### 遗留 / 下一轮入口
+
+1. **多扇 mini 存在时「点窗外」的可用区域变窄**：task 的可见框都在 y=140–670，系统把
+   `statusBarBottom` 与左右各 84px 系统手势区都从 outside 区域里挖掉，可点区只剩
+   「小窗下方 y≈2400–2500」和「x 84–136 的竖条」。实测 `input tap 620 2450` 可用，
+   `620 125 / 40 1200` 不可用。不是本轮回归（`allFlexibleTaskBounds` 一直用可见框），
+   但下一轮应把「点小窗下方全屏区域」做成显式入口（对应第 4 档「穿透/回收」联动）。
+2. **`switchStateAll` 的第二次并发请求仍会打 `init animation info fail`**：来自系统内部
+   紧随其后的第二次调用（第一次动画已 start 3 条并正常 end），对本模块无副作用，
+   但日志会误导排查，下一轮加一次 `isAnimatingSwitchToZoom` 前置静默。
+3. 「收成迷你气泡」（第 4 档）仍未接 `startMinimize`/`isMinimizedTask` 通道；
+   「单击/双击小白条」仅规划未实现（`handleSwipeUpToMiniEnabled` 仍是死开关）。
