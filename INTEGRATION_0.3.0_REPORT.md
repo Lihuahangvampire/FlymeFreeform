@@ -788,3 +788,36 @@ V-15 仍待手指验证，判定口径不变（看日志里 `_l` 是否等距递
 且 shared_prefs mtime 未变（覆盖安装不丢设置）；`ZOOM_MINI_DOCK_INSTALLED_n2`（新 pid 7456）。
 冻结区 `git diff --name-only 80daefc..HEAD` 命中 0 条。
 V-15/V-16 仍待手指验证。
+
+### 21.8 修订三（扇形菜单期间的穿透点击被误判）
+
+用户 2026-12-17 现场：「呼出小窗后，没点击到应用上（不选应用的场景）就被识别点击窗外了，
+就收起来了。这次位置是对的。」
+
+根因：角区浮层 `FlymeFreeformCornerOverlay` 是 **system_server 进程内** addView 的全屏
+`FLAG_NOT_TOUCHABLE` overlay，只有环区（菜单图形）可触摸；环区之外的触摸会**穿透**到
+下面的窗口，包括小窗的标题输入层，于是 `FlexibleTaskController.onPointerEvent` 收到这次
+触摸并按「点小窗外部」处理。原厂 `hasMenuShowing`（`hasFlexibleTaskMenuShow`）只认原厂
+三点菜单，认不到模块自己的浮层。
+
+做法（commit `b428851`）：新增 `hook/ModuleOverlayState`（同进程 `@Volatile` 标志），
+`ColorOsFreeformCoordinator` 在 `windowManager.addView` 后置 true、`removeOverlay` 置 false；
+`OutsideTapCloseHookInstaller.isOutsideEligibleRegion` 命中即跳过。为守住行数基线，
+同时把 Coordinator 里多行 `Log.i` 压成单行（1076 → 1075 行）。
+
+**真机自动验证（首次把「小窗 + 菜单」场景跑通）**
+
+复现路径（全部 adb，可重复）：
+
+1. `input swipe 1220 2720 1080 2580 250` —— 从右下角向内上滑呼出扇形菜单；
+2. `input tap 856 2255` —— 点环区第一个应用槽，开出 zoom 小窗（波点音乐）；
+3. 菜单打开时 `input tap 620 200`（窗外、菜单外）→ 期望不动作。
+
+| 场景 | 关键日志 | 小窗 |
+| --- | --- | --- |
+| 菜单打开 + 点窗外 (620,200) | 只有 `OVERLAY_REMOVE path=onDismissRequested`，**无** `OUTSIDE_MINI_DONE` | 保留 |
+| 菜单关闭 + 点同一点 | `OUTSIDE_MINI_DONE_n1` + `ZOOM_MINI_DOCK_l872_t140_vw298_vh530_r1.7774193_s0.24011_sd70_tp140_gp70_o0_i1` | 收成 mini 于右上角 |
+
+这两行同时证实了 §21.7 的间隙修正：`_sd70_tp140_gp70` —— 系统侧边限制 70px、
+顶边 140px、实际间隙 70px（此前自拟 8dp≈28px）；落点 `l872 = 1240 − 70 − 298` 正是
+「右上角、贴系统边距」。
