@@ -514,9 +514,20 @@ internal class OutsideTapCloseHookInstaller(
         /**
          * 走原厂 `switchStateAll(2, reason)`。
          *
-         * 该方法有两处会静默不动（`isAnimatingSwitchToZoom` / 屏幕方向变化中，
-         * 以及 `initSwitchAnimationInfosIfNeed` 失败），所以调用后再校验一次：
-         * 450ms 后小窗还在就退回逐扇路径，避免「点了没反应」。
+         * 该方法有几处会静默不动（`isAnimatingSwitchToZoom` / 屏幕方向变化中，
+         * 以及 `initSwitchAnimationInfosIfNeed` 失败），所以调用后要校验一次。
+         *
+         * 判据必须是「**成功条件**」而不是「失败痕迹」：查 `getAllFlexibleTasksByFlag(1)`
+         * 里已经就位的迷你窗数量，`>= expected` 才算成功。
+         *
+         * 早先查的是「flag 0 是否还有残留」，两个坑叠在一起就多出一次整体刷新：
+         * 1) `switchStateAll` 的位移补间是 600ms（duration=300 × 2 段 + SurfaceAnimation 收尾），
+         *    700ms 时 `onAnimationEnd` 里的 `task.resize` 才刚开始提交（实测 30.64–30.83 才算完），
+         *    flag 0 仍非空；
+         * 2) 于是误判成「没生效」，又补了一遍 `changeFullToMiniWindow`，
+         *    而 `resetFlexibleTaskAfterChangeAnim(…,2,19)` 只有这一处调用（L4319），
+         *    收尾必走 `moveToFront` → `startFlexibleChangeAnimation` 的 350ms 原地放大。
+         *    表现就是「已经缩小滑过去了，落定后又整体再刷新一下」。
          */
         private fun switchAllToMini(controller: Any, expected: Int): Boolean {
             val invoked =
@@ -528,22 +539,16 @@ internal class OutsideTapCloseHookInstaller(
                 }.isSuccess
             if (!invoked) return false
             onDiagnostic("OUTSIDE_MINI_SWITCH_ALL_n" + expected)
-            // 原厂这条通道的动画是 350ms 补间 + SurfaceAnimation 线程收尾，期间任务仍是「全屏小窗」(flag 0)，
-            // 只有动画结束后还残留全屏小窗才说明请求被前置条件挡掉了（isAnimatingSwitchToZoom / 转屏 /
-            // initSwitchAnimationInfosIfNeed 失败）。所以判定必须放在动画之后，且按 flag 0 计数
-            // —— 早先按「柔性任务总数」判，动画未完就误判成没生效，又补了一遍逐扇收起，
-            // 结果多出两次 350ms 原地放大淡入（用户看到的「已经缩小移动过去了，又弹一下」）。
             mainHandler.postDelayed(
                 Runnable {
                     runCatching {
-                        val pending = fullFreeformCount(controller)
-                        if (pending > 0) {
-                            onDiagnostic("OUTSIDE_MINI_SWITCH_ALL_FALLBACK_n" + pending)
-                            val again = currentSnapshot(controller)
-                            if (again.isEmpty()) return@Runnable
-                            MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
-                            collapseEachOne(controller, again)
-                        }
+                        val docked = flexibleTaskCountByFlag(controller, 1)
+                        if (docked >= 0 && docked >= expected) return@Runnable
+                        onDiagnostic("OUTSIDE_MINI_SWITCH_ALL_FALLBACK_n" + docked)
+                        val again = currentSnapshot(controller)
+                        if (again.isEmpty()) return@Runnable
+                        MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
+                        collapseEachOne(controller, again)
                     }
                 },
                 SWITCH_ALL_VERIFY_DELAY_MS,
@@ -603,8 +608,8 @@ internal class OutsideTapCloseHookInstaller(
             }
         }
 
-        /** 还处于「全屏小窗」(flag 0) 的任务数；取不到 API 时返回 -1（未知，不触发回退）。 */
-        private fun fullFreeformCount(controller: Any): Int =
+        /** 指定 flag 的柔性任务数；取不到 API 时返回 -1（未知，不据此回退）。 */
+        private fun flexibleTaskCountByFlag(controller: Any, flag: Int): Int =
             runCatching {
                 val method =
                     controller.javaClass.getDeclaredMethod(
@@ -613,7 +618,7 @@ internal class OutsideTapCloseHookInstaller(
                         Boolean::class.javaPrimitiveType!!,
                     )
                 method.isAccessible = true
-                (method.invoke(controller, 0, true) as? Collection<*>)?.size ?: 0
+                (method.invoke(controller, flag, true) as? Collection<*>)?.size ?: 0
             }.getOrDefault(-1)
 
         /** 逐扇 `changeFullToMiniWindow`（单扇，或 switchStateAll 被挡时的回退）。 */
@@ -823,10 +828,12 @@ internal class OutsideTapCloseHookInstaller(
         /**
          * `switchStateAll(2, …)` 的生效校验延迟。
          *
-         * 原厂动画 350ms，再加 SurfaceAnimation 线程的收尾与 resize 提交，700ms 才稳；
-         * 提前校验会把「正在动画」误判成「没动」，多补一遍逐扇收起，观感变成二次弹出。
+         * 实测这条通道的完整时长：位移补间 600ms（29.920 → 30.579 onAnimationEnd），
+         * 之后每扇 `task.resize` 提交到 30.83 才算完。留 200ms 余量取 1000ms。
+         * 提前校验会把「正在动画」误判成「没动」，多补一遍逐扇收起，
+         * 观感变成「滑过去落定后又整体刷新一次」。
          */
-        const val SWITCH_ALL_VERIFY_DELAY_MS = 700L
+        const val SWITCH_ALL_VERIFY_DELAY_MS = 1000L
 
         /** 「小窗快捷回收 → 迷你浮窗」时给 MiniDockHook 的接管时间窗（覆盖逐扇 350ms 动画）。 */
         /** 收起时间窗：4 扇 mini 动画约 0.4s，900ms 足够，窗口越短越不容易误伤「恢复」路径。 */
