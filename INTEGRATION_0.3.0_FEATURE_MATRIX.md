@@ -52,3 +52,5 @@
 | 第七批 43b4880 | 小窗多开：钩 moveAllZoomTaskToBack，仅拦 enterZoomWindow 的非空参数调用，hideZoomWindow(null) 放行 | 反编译 oplus-services.jar 定位 | C16 待 V-11 手指验证 |
 
 | 第八批 8722cbe | 迷你浮窗停靠：钩 getDefaultMiniRect(6)/getDefaultMulitMiniRect(4)，仅在本模块收起的时间窗内改写落点；算法 = 右上角起、从右往左、排满换行 | 反编译 FlexibleTaskController L4289/L11268/L11465 | C16 待 V-15 手指验证 | `hook/zoom/MiniDockHook.kt`、`config/MiniDockLayout.kt` |
+
+| 第九批 db9d249 | 迷你浮窗间隙改取原厂 `getLeftRightLimitInMini`；`collapseAllToMini` 延迟 450ms + 窗数校验，修「开第二扇时第一扇被误收」 | `hook/zoom/MiniDockHook.kt`、`hook/OutsideTapCloseHookInstaller.kt` |

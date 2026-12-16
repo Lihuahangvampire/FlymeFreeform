@@ -762,3 +762,29 @@ C 单独不成立的原因：本机 `getDefaultMulitMiniRect` 只有一个右上
 reset 重来、四扇不重叠）；`assembleDebug BUILD SUCCESSFUL in 14s`；`gate=0`；
 `adb logcat | grep MINI_DOCK` → `ZOOM_MINI_DOCK_INSTALLED_n2`（新 pid 14829）。
 V-15 仍待手指验证，判定口径不变（看日志里 `_l` 是否等距递减、`_vw` 是否约 300 而非 558）。
+
+### 21.7 修订二（用户现场第二轮：间隙 + 误收）
+
+用户 2026-12-17 二次现场：位置对了，但「小窗之间的间隙太近了，感觉不是系统的安排」；
+且「开第二个小窗的时候就收起迷你窗了，有时候会突然收起来，而且是混乱的」。
+
+**间隙**：原来 gap 自拟 8dp（约 28px）。反查原厂 `FlexibleTaskController.getDefaultMiniRect`
+第 11278–11279 / 11309 行：`padding = limitBetwScreen - 2`，落点
+`left = position.x - limitBetwScreen - visBoundsWidth` —— 相邻两扇的间隙就是
+`getLeftRightLimitInMini()`，与贴边距同一值。改为 `gapPx = getLeftRightLimitInMini()`，
+拿不到才退回 8dp。这样「间隙」与系统完全同源，不再是我自拟的数值。
+日志补 `_sd/_tp/_gp`，可直接核对系统侧边限制与实际 gap。
+
+**误收**：`collapseAllToMini` 原先在 pointer UP 之后同步直收，没有任何「这一下是不是在开新窗」
+的保护；而开第二扇小窗的那一下抬手同样落在窗外，于是第一扇当场被收成 mini。
+改为与 `closeIfStillValid` 同一手法：延迟 `MULTI_CLOSE_DELAY_MS`（450ms）一拍，
+期间窗数变化即判为「这一下去开新窗」并撤回（`OUTSIDE_MINI_SKIP_LAUNCH_n<原窗数>`）；
+真正执行时才 `MiniDockWindow.arm`，时间窗由 1600ms 缩到 900ms，减少误伤「从 mini 恢复」的路径。
+
+自动验证：`MiniDockLayoutTest` 8 例（新增「相邻两扇可见间隙 == gapPx」）、
+`MiniDockAllocatorTest` 5 例、`OutsideTapActionLinkTest` 8 例全部 0 失败；
+`assembleDebug BUILD SUCCESSFUL in 19s`；行数门禁 exit 0（`OutsideTapCloseHookInstaller` 762 行，
+不在基线内、硬上限 1500 以内）；`install -r` lastUpdateTime 2026-12-17 02:12:48
+且 shared_prefs mtime 未变（覆盖安装不丢设置）；`ZOOM_MINI_DOCK_INSTALLED_n2`（新 pid 7456）。
+冻结区 `git diff --name-only 80daefc..HEAD` 命中 0 条。
+V-15/V-16 仍待手指验证。
