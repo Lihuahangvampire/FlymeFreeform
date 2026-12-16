@@ -108,15 +108,38 @@ internal class MiniDockHook(
         val visualHeight = (visualWidth * ratio).roundToInt()
         if (visualWidth <= 0 || visualHeight <= 0) return raw
 
-        val occupied = ArrayList<MiniDockLayout.Box>()
-        // 原厂已经算好的「其它迷你窗」列表（可见坐标），直接复用。
-        safeArgs.firstOrNull { it is List<*> }?.let { list ->
-            (list as List<*>).forEach { item -> (item as? Rect)?.let { occupied += it.toBox() } }
+        val task =
+            safeArgs.filterNotNull().firstOrNull { arg ->
+                arg !is Rect && arg !is Number && arg !is Boolean && arg !is List<*>
+            }
+        val ctl = controller ?: return raw
+        val selfVisible = task?.let { visibleBoxOf(ctl, it, scale) }
+        // 这扇如果**已经**停在迷你态（可见宽 == 原厂迷你宽），说明系统在给已有浮窗重算落点。
+        // 必须原样留在原地：否则它自己会被算进占位、把自己挤到下一格，连带整排左移/下移
+        // —— 用户 2026-12-17 现场：「旧的不许被整体下移，要填空」。
+        if (selfVisible != null && MiniDockLayout.isAlreadyDocked(selfVisible.width, visualWidth)) {
+            result.offsetTo(selfVisible.left, selfVisible.top)
+            report("ZOOM_MINI_DOCK_KEEP_l" + selfVisible.left + "_t" + selfVisible.top)
+            return result
         }
-        occupied += existingMiniWindows(controller, scale)
+
+        // 占位：原厂列表 + 实际停在迷你态的窗，去重后使用（同一框算两次只是数字虚高，
+        // 但会让日志 `_o` 抖动、难以判读，且叠算会挤掉本该空着的格）。
+        val occupied = ArrayList<MiniDockLayout.Box>()
+        fun addOccupied(box: MiniDockLayout.Box) {
+            if (box.width <= 0 || box.height <= 0) return
+            if (occupied.any { sameCorner(it, box) }) return
+            // 本扇自己的框不算占位（全屏小窗的可见框可能正好压在某个迷你窗上）。
+            if (selfVisible != null && sameCorner(selfVisible, box)) return
+            occupied += box
+        }
+        safeArgs.firstOrNull { it is List<*> }?.let { list ->
+            (list as List<*>).forEach { item -> (item as? Rect)?.let { addOccupied(it.toBox()) } }
+        }
+        existingMiniWindows(controller, scale).forEach(::addOccupied)
 
         val anchor = MiniDockLayout.Box(curr.left, curr.top, curr.right, curr.bottom)
-        val key = safeArgs.firstOrNull { it != null } ?: curr
+        val key = keyOf(task, curr)
         val docked =
             MiniDockWindow.allocate(key, occupied, visualWidth, visualHeight) { taken ->
                 MiniDockLayout.dock(
@@ -186,22 +209,55 @@ internal class MiniDockHook(
             ) ?: return emptyList()
         val tasks = runCatching { method.invoke(controller, 1, true) as? List<*> }.getOrNull()
             ?: return emptyList()
-        return tasks.mapNotNull { task ->
-            val bounds = OemReflect.callNoArg(task, "getBounds") as? Rect ?: return@mapNotNull null
-            if (bounds.isEmpty) return@mapNotNull null
-            val width = (bounds.width() * scale).roundToInt()
-            val height = (bounds.height() * scale).roundToInt()
-            if (width <= 0 || height <= 0) return@mapNotNull null
-            MiniDockLayout.Box(
-                bounds.left,
-                bounds.top,
-                minOf(bounds.left + width, bounds.right),
-                minOf(bounds.top + height, bounds.bottom),
-            )
-        }
+        return tasks.mapNotNull { task -> task?.let { visibleBoxOf(controller, it, scale) } }
+    }
+
+    /**
+     * 一扇迷你窗在屏幕上的可见矩形。
+     *
+     * 必须优先用原厂 `getFlexibleTaskVisibleBounds(task)`：mini 窗的 `getBounds()` 已经是
+     * 可见尺寸（不是 launch 尺寸），再乘 scale 会缩成一小块 → 落点算法以为第一格是空的，
+     * 新窗压到已有浮窗上，系统再自己挪旧的 → 用户看到「整体下移」
+     * （2026-12-17 现场：收第二批时整排被推下去，期望「填空」）。
+     */
+    private fun visibleBoxOf(controller: Any, task: Any, scale: Float): MiniDockLayout.Box? {
+        val precise =
+            runCatching {
+                OemReflect.method(controller.javaClass, "getFlexibleTaskVisibleBounds", task.javaClass)
+                    ?.invoke(controller, task) as? Rect
+            }.getOrNull()
+        if (precise != null && !precise.isEmpty) return precise.toBox()
+        val bounds = OemReflect.callNoArg(task, "getBounds") as? Rect ?: return null
+        if (bounds.isEmpty) return null
+        val width = (bounds.width() * scale).roundToInt()
+        val height = (bounds.height() * scale).roundToInt()
+        if (width <= 0 || height <= 0) return null
+        return MiniDockLayout.Box(
+            bounds.left,
+            bounds.top,
+            minOf(bounds.left + width, bounds.right),
+            minOf(bounds.top + height, bounds.bottom),
+        )
     }
 
     private fun Rect.toBox() = MiniDockLayout.Box(left, top, right, bottom)
+
+    /** 左上角是否同一格（同一扇窗重复计入时用）。 */
+    private fun sameCorner(a: MiniDockLayout.Box, b: MiniDockLayout.Box): Boolean =
+        kotlin.math.abs(a.left - b.left) <= 2 && kotlin.math.abs(a.top - b.top) <= 2
+
+    /**
+     * 本批记账的稳定键。
+     *
+     * 不能用 `args.firstOrNull()` 直接当键：系统对同一扇窗会经由
+     * `getDefaultMiniRect`（6 参）与 `getDefaultMulitMiniRect`（4 参）两条路径重复问，
+     * 参数第 0 位在个别分支是 `Rect`，键会漂移 → 同一扇窗被记两账、越排越靠左。
+     */
+    private fun keyOf(task: Any?, curr: Rect): String =
+        when {
+            task != null -> "task" + System.identityHashCode(task)
+            else -> "rect" + System.identityHashCode(curr)
+        }
 
     private fun report(code: String) {
         if (reported.getOrPut(code) { AtomicBoolean(false) }.compareAndSet(false, true)) {
@@ -244,7 +300,7 @@ internal object MiniDockWindow {
     fun active(): Boolean = SystemClock.uptimeMillis() <= until.get()
 
     fun allocate(
-        key: Any,
+        key: String,
         occupied: List<MiniDockLayout.Box>,
         visibleWidth: Int,
         visibleHeight: Int,

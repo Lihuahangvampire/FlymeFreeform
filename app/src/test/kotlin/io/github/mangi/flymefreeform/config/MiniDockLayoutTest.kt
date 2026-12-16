@@ -127,6 +127,16 @@ internal class MiniDockLayoutTest {
         assertEquals(first.top, second.top)
     }
 
+    @Test
+    fun `已停靠的浮窗判据认原厂迷你宽`() {
+        // 用户 2026-12-17：「下一次收起会把之前的整体下移」，期望填空。
+        // 判据命中时 hook 会原地返回，这扇窗不再参与找空位。
+        assertTrue("可见宽等于原厂迷你宽 → 已在迷你态", MiniDockLayout.isAlreadyDocked(298, 298))
+        assertTrue("±5% 内的抖动仍算同一扇", MiniDockLayout.isAlreadyDocked(305, 298))
+        assertTrue("全屏小窗的可见宽（1240）→ 不是迷你态", !MiniDockLayout.isAlreadyDocked(1240, 298))
+        assertTrue("拿不到迷你宽时不能误判", !MiniDockLayout.isAlreadyDocked(298, 0))
+    }
+
     private fun visibleOf(box: MiniDockLayout.Box, width: Int = visibleWidth, height: Int = visibleHeight) =
         MiniDockLayout.Box(box.left, box.top, box.left + width, box.top + height)
 }

@@ -44,10 +44,10 @@ internal class MiniDockAllocatorTest {
         val d = FakeTask("d")
         val step = visualWidth + metrics.gapPx
 
-        val first = allocator.allocate(a, emptyList(), visualWidth, visualHeight, compute())
-        val second = allocator.allocate(b, emptyList(), visualWidth, visualHeight, compute())
-        val third = allocator.allocate(c, emptyList(), visualWidth, visualHeight, compute())
-        val fourth = allocator.allocate(d, emptyList(), visualWidth, visualHeight, compute())
+        val first = allocator.allocate(a.name, emptyList(), visualWidth, visualHeight, compute())
+        val second = allocator.allocate(b.name, emptyList(), visualWidth, visualHeight, compute())
+        val third = allocator.allocate(c.name, emptyList(), visualWidth, visualHeight, compute())
+        val fourth = allocator.allocate(d.name, emptyList(), visualWidth, visualHeight, compute())
 
         val rightmost = metrics.screenWidth - metrics.sideLimit - visualWidth
         assertEquals(rightmost, first.left)
@@ -63,9 +63,9 @@ internal class MiniDockAllocatorTest {
         val a = FakeTask("a")
         val b = FakeTask("b")
 
-        val firstA = allocator.allocate(a, emptyList(), visualWidth, visualHeight, compute())
-        allocator.allocate(b, emptyList(), visualWidth, visualHeight, compute())
-        val againA = allocator.allocate(a, emptyList(), visualWidth, visualHeight, compute())
+        val firstA = allocator.allocate(a.name, emptyList(), visualWidth, visualHeight, compute())
+        allocator.allocate(b.name, emptyList(), visualWidth, visualHeight, compute())
+        val againA = allocator.allocate(a.name, emptyList(), visualWidth, visualHeight, compute())
 
         assertEquals("第二次问必须回第一次的位置", firstA.left, againA.left)
         assertEquals(firstA.top, againA.top)
@@ -85,7 +85,7 @@ internal class MiniDockAllocatorTest {
                 ),
             )
         val box =
-            allocator.allocate(FakeTask("a"), takenBySystem, visualWidth, visualHeight, compute())
+            allocator.allocate("a", takenBySystem, visualWidth, visualHeight, compute())
         assertEquals(
             "右上角已被系统占用，本扇要让到左边一格",
             metrics.screenWidth - metrics.sideLimit - visualWidth - (visualWidth + metrics.gapPx),
@@ -96,9 +96,9 @@ internal class MiniDockAllocatorTest {
     @Test
     fun `reset 后重新从右上角开始`() {
         val allocator = MiniDockAllocator()
-        allocator.allocate(FakeTask("a"), emptyList(), visualWidth, visualHeight, compute())
+        allocator.allocate("a", emptyList(), visualWidth, visualHeight, compute())
         allocator.reset()
-        val box = allocator.allocate(FakeTask("b"), emptyList(), visualWidth, visualHeight, compute())
+        val box = allocator.allocate("b", emptyList(), visualWidth, visualHeight, compute())
         assertEquals(metrics.screenWidth - metrics.sideLimit - visualWidth, box.left)
         assertEquals(1, allocator.size())
     }
@@ -108,7 +108,7 @@ internal class MiniDockAllocatorTest {
         val allocator = MiniDockAllocator()
         val boxes =
             (1..4).map { index ->
-                allocator.allocate(FakeTask("t$index"), emptyList(), visualWidth, visualHeight, compute())
+                allocator.allocate("t$index", emptyList(), visualWidth, visualHeight, compute())
             }
         boxes.forEachIndexed { i, left ->
             boxes.drop(i + 1).forEach { right ->

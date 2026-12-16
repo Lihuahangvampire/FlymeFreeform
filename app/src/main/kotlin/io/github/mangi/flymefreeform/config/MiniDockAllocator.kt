@@ -1,6 +1,6 @@
 package io.github.mangi.flymefreeform.config
 
-import java.util.IdentityHashMap
+import java.util.HashMap
 
 /**
  * @author bomo 一批「收成迷你浮窗」里的落点记账。
@@ -14,14 +14,15 @@ import java.util.IdentityHashMap
  * - 记账（本类）：模块自己记住「这一批已经分配了哪些格」，后面算的时候当障碍 ——
  *   **结果与串行一致，但没有等待**。
  *
- * 同一扇窗会被原厂反复问（动画目标一次、finalize 一次），所以按对象身份去重：
- * 问到第二次直接回第一次的结果，避免同一扇窗越排越往左。
+ * 同一扇窗会被原厂反复问（动画目标一次、finalize 一次），所以按**稳定键**去重：
+ * 问到第二次直接回第一次的结果，避免同一扇窗越排越往左。键用字符串（Task 身份哈希），
+ * 不用 `IdentityHashMap` 直接吃参数对象 —— 6 参/4 参两个重载可能给出不同对象。
  */
 internal class MiniDockAllocator {
 
     private data class Slot(val launch: MiniDockLayout.Box, val visible: MiniDockLayout.Box)
 
-    private val assigned = IdentityHashMap<Any, Slot>()
+    private val assigned = HashMap<String, Slot>()
 
     /** 一批收起开始：清空上一批的账。 */
     fun reset() {
@@ -31,13 +32,13 @@ internal class MiniDockAllocator {
     /**
      * 取本扇的落点。
      *
-     * @param key 窗的身份（Task 对象）
+     * @param key 窗的稳定身份（见 MiniDockHook#keyOf）
      * @param occupied 原厂已经给出的占位（可见坐标）
      * @param visibleWidth / visibleHeight 本扇的可见尺寸
      * @param compute 传入「占位 + 本批已分配」后算落点（`MiniDockLayout.dock`）
      */
     fun allocate(
-        key: Any,
+        key: String,
         occupied: List<MiniDockLayout.Box>,
         visibleWidth: Int,
         visibleHeight: Int,

@@ -36,6 +36,16 @@ internal object MiniDockLayout {
     )
 
     /**
+     * 这扇窗是否**已经**停在迷你态（判据：当前可见宽等于原厂迷你宽）。
+     *
+     * 用来区分两种调用：「系统在给一扇已经在屏上的浮窗重算落点」与「这扇刚被收起来、要找空位」。
+     * 前者必须原地不动 —— 否则它会把自己算进占位、把自己挤到下一格，
+     * 用户看到的就是旧浮窗被整体挪走（2026-12-17 现场）。
+     */
+    fun isAlreadyDocked(visibleWidth: Int, miniWidth: Int): Boolean =
+        miniWidth > 0 && kotlin.math.abs(visibleWidth - miniWidth) <= maxOf(4, miniWidth / 20)
+
+    /**
      * 给一扇窗找落点：**从右上角开始，同一行从右往左排，排满换下一行**。
      *
      * @param anchor 该窗当前的 bounds（尺寸原样保留，只改左上角）
