@@ -499,15 +499,20 @@ internal class OutsideTapCloseHookInstaller(
             }
             if (snapshot.isEmpty()) return
             // 让 MiniDockHook 接管这一批落点：原厂只给右上角一个位置，多扇会叠在一起。
-            if (expected >= 2) clearStuckSwitchFlag(snapshot)
+            clearStuckSwitchFlag(snapshot)
             MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
-            // @author bomo 多扇优先走原厂「全部切到迷你」通道（switchStateAll(2)）：
+            // @author bomo 优先走原厂「全部切到迷你」通道（switchStateAll(2)）：
             // 它按 FlexibleAnimationInfo 的 startRect→finishRect / startScale→finishScale
             // 由一个动画器统一做**位移 + 缩放**补间，视觉上是「从原位置缩小移动过去」。
             // 而逐扇 changeFullToMiniWindow 的入场动画只在目标点从 0.3 放大淡入
             // （FlexibleTaskController#createFlexibleStartEnterAnimation 纯 Scale+Alpha），
             // 多扇并发还会互相压着 —— 用户反馈「直接消失然后重排」「太突兀」就是它。
-            if (expected >= 2 && switchAllToMini(controller, expected)) return
+            //
+            // **单扇也必须走这条**：早先只想让多扇走，单扇留给逐扇路径，结果单扇收起是
+            // 「先 hide 掉、再从目标点 0.3 放大淡入」，用户 2026-12-17 描述为
+            // 「消失然后右上角弹出来」。flag==19 的 resetFlexibleTaskAfterChangeAnim
+            // 无条件先 setAlpha(0).hide()，所以逐扇路径给不出位移动画，只能整体绕开。
+            if (switchAllToMini(controller, expected)) return
             collapseEachOne(controller, snapshot)
         }
 
