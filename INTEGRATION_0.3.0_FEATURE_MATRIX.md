@@ -62,3 +62,5 @@
 | 第十二批 0fe5d5f | 收起动画改走原厂 `switchStateAll(2, reason)`：多扇统一做 startRect→finishRect 位移 + startScale→finishScale 缩放；生效校验放 700ms 后并按 flag 0 判残留；清 1024/2097152/interruptZoomToMini 残标。真机 3 轮：3 扇统一动画一次到位 872/504/136，无二次原地弹入 | `hook/OutsideTapCloseHookInstaller.kt`；单测 30 例全绿（MiniDock 14 + OutsideTap 16） |
 
 | 第十三批 f40465e | 修「滑过去落定后又整体刷新一次」：`switchStateAll` 生效校验从「flag 0 有无残留」改为「`getAllFlexibleTasksByFlag(1)` 已到位数量 >= expected」，延迟 700→1000ms；不再误判后补一遍逐扇 `changeFullToMiniWindow`（该路径唯一收尾必带 350ms 原地放大）。真机：2 扇 504/872、3 扇 136/504/872 一次到位，日志全程无 `updateFlexibleWindowTask resize` / `startFlexibleChangeAnimation` | `hook/OutsideTapCloseHookInstaller.kt`；单测 30 例全绿；`gate_exit=0`；`freeze_hits=0` |
+
+| 第十四批 130a94d | 单扇收起改走 `switchStateAll`：去掉 `expected>=2` 门槛，消除逐扇路径「flag 19 先 hide 再从 0.3 放大」的「消失后弹出」。真机单扇 startRect 原位→finishRect 872 有位移，两扇 504/872 回归正常，均无 resize 与二次弹入 | `hook/OutsideTapCloseHookInstaller.kt`；单测 30 例全绿；`gate_exit=0`；`freeze_hits=0` |

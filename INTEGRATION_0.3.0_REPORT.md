@@ -1082,3 +1082,72 @@ startFlexibleChangeAnimation animRect=Rect(872,140-1170,669)
    本轮未动，下一轮加 `isAnimatingSwitchToZoom` 前置静默。
 2. 「多扇 mini 在位时点窗外可点区域变窄」未解（21.10 遗留 1），本轮验证绕开了它：
    两扇/三扇收起都统一用 `input tap 620 2450`（小窗下方）。
+
+---
+
+## 21.12 单扇收起「消失后弹出」修复（`130a94d`）
+
+### 症状（用户原话）
+
+> 1.单开一个，它是消失然后右上角弹出来的　2.两扇是滑过去的　3.这个是可以的
+
+### 根因：单扇被留在了逐扇路径上
+
+21.11 之后 `switchStateAll` 已经能用，但 `collapseNow` 里还留着 `expected >= 2` 的门槛，
+单扇继续走 `collapseEachOne` → `changeFullToMiniWindow`。这条路径的收尾固定是
+`resetFlexibleTaskAfterChangeAnim(task, record, info, 2, 19)`（L5529）：
+
+```
+setAlpha(leash, 0f).hide(leash).apply()        ← 先整窗藏掉
+task.moveToFront("toggle-flexible-window-by-app")
+  → lambda$moveTaskToFront$35                  ← 350ms ScaleAnimation(0.3 → 1.0) + Alpha(0 → 1)
+```
+
+动画基准点就是目标 mini 框，**没有任何位移**。所以单扇的观感必然是
+「先消失 → 再从右上角弹出来」。这条路径本身给不出位移动画，只能整体绕开。
+
+### 改法
+
+去掉 `expected >= 2` 门槛：`clearStuckSwitchFlag` + `MiniDockWindow.arm` +
+`switchAllToMini` 对单扇同样执行，逐扇 `collapseEachOne` 只作为 1000ms 校验失败后的兜底。
+
+### 真机验证（PHK110 / ColorOS 16 / 1240×2772，system_server pid 2776）
+
+单扇（波点，点窗外 `input tap 620 2450`）：
+
+```
+20.515  OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n1
+20.521  ZOOM_MINI_DOCK_l872_t140_vw298_vh530_r1.7774193_s0.24011299_sd70_tp140_gp70_o0_i1
+20.522  onAnimationStart Task=559
+        startRect=Rect(123,334-1363,2538)  finishRect=Rect(872,140-2112,2344)
+20.523  switchStateAll onAnimationStart
+21.187  switchStateAll onAnimationEnd
+21.215  onAnimationEnd Task=559
+```
+
+→ 有 `startRect`（原位）到 `finishRect`（右上角）的位移，落点 872；无 resize、无二次弹入。
+
+两扇回归（`tap 1021 405` 把上一扇还原成小窗，再开 SukiSU，然后点窗外）：
+
+```
+17.128  OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n2
+17.140  ZOOM_MINI_DOCK_l504_..._o1_i2
+17.143  onAnimationStart Task=560 startRect=Rect(246,509-1486,2713) finishRect=Rect(872,140-2112,2344)
+17.143  onAnimationStart Task=559 startRect=Rect(123,334-1363,2538) finishRect=Rect(504,140-1744,2344)
+17.806  switchStateAll onAnimationEnd
+17.823  switchStateAll onAnimationEnd
+```
+
+→ 落点 504 / 872，无 resize、无第二段。
+
+### 已知副作用
+
+单扇若遇到 `switchStateAll` 前置被挡（`isAnimatingSwitchToZoom` / 转屏 / init 失败），
+现在要等 1000ms 校验失败才回退逐扇，观感是「点了一下，1 秒后才收」。
+比「消失再弹出」可接受，下一轮可对单扇把校验窗口缩到 800ms。
+
+### 自动化
+
+- 单测 30 例全绿（5 个文件，0 失败）。
+- `gate_exit=0`（203 文件 45381 行；`OutsideTapCloseHookInstaller.kt` 913 行）。
+- `freeze_hits=0`。
