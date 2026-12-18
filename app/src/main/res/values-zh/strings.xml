@@ -99,6 +99,14 @@
     <string name="outside_tap_action_default">默认（不可点）</string>
     <string name="outside_tap_action_passthrough">穿透（可点）</string>
     <string name="outside_tap_action_mini">收成迷你浮窗</string>
+    <string name="window_gesture_outside_single_title">单击窗外</string>
+    <string name="window_gesture_outside_single_summary">点在所有小窗以外的位置时执行。两个位置都选「无动作」时，窗外点击直接落到下方应用</string>
+    <string name="window_gesture_outside_single_deferred_summary">双击也配了动作，单击会先等约 0.3 秒确认不是双击再执行</string>
+    <string name="window_gesture_outside_double_title">双击窗外</string>
+    <string name="window_gesture_outside_double_summary">连续两次点在窗外时执行。配了动作后，单击会延迟确认，第一下不会先触发单击的功能</string>
+    <string name="window_gesture_action_none">无动作</string>
+    <string name="window_gesture_action_close">关闭小窗</string>
+    <string name="window_gesture_action_mini">收成迷你浮窗</string>
     <string name="handle_swipe_up_to_mini_title">快速上滑切换为迷你窗</string>
     <string name="handle_swipe_up_to_mini_summary">在普通小窗底部横条快速向上滑，切换为迷你小窗</string>
     <string name="mini_long_press_mute_title">长按迷你窗 / 侧边小条静音</string>

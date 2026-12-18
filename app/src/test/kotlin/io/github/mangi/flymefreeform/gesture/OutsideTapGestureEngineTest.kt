@@ -1,96 +1,144 @@
 package io.github.mangi.flymefreeform.gesture
 
-import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+/**
+ * @author bomo 手势位模型（2026-12-19）下的分类器单测。
+ *
+ * 与旧版的差别：`finish` 返回 [TapKind] 而不是布尔；双击位配了动作时单击会被挂起，
+ * 由 `consumePendingSingle` 在双击超时后取走。
+ */
 class OutsideTapGestureEngineTest {
     private val task = Any()
 
     @Test
-    fun singleTapClosesAfterCapturedShortTap() {
-        val engine = engine(OutsideTapCloseMode.SingleTap)
+    fun singleTapFiresImmediatelyWhenDoubleSlotIsIdle() {
+        val engine = engine(deferred = false)
         engine.begin(task, 1, 100f, 200f, 10L, captured = true)
 
-        assertTrue(engine.finish(task, 1, 102f, 202f, 100L, 500L, 8f, 300L, 40f))
+        assertEquals(
+            TapKind.Single,
+            engine.finish(task, 1, 102f, 202f, 100L, 500L, 8f, 300L, 40f),
+        )
+        assertFalse(engine.hasPendingSingle())
     }
 
     @Test
-    fun failedCaptureDoesNotClose() {
-        val engine = engine(OutsideTapCloseMode.SingleTap)
+    fun failedCaptureDoesNotFire() {
+        val engine = engine(deferred = false)
         engine.begin(task, 1, 100f, 200f, 10L, captured = false)
 
-        assertFalse(engine.finish(task, 1, 100f, 200f, 100L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, engine.finish(task, 1, 100f, 200f, 100L, 500L, 8f, 300L, 40f))
     }
 
     @Test
-    fun doubleTapClosesOnlyOnNearbySecondTap() {
-        val engine = engine(OutsideTapCloseMode.DoubleTap)
+    fun deferredSingleIsHeldUntilTimeout() {
+        val engine = engine(deferred = true)
+        engine.begin(task, 1, 0f, 0f, 0L, captured = true)
+
+        assertEquals(TapKind.None, engine.finish(task, 1, 0f, 0f, 50L, 500L, 8f, 300L, 40f))
+        assertTrue(engine.hasPendingSingle())
+        assertEquals(task, engine.consumePendingSingle())
+        assertFalse(engine.hasPendingSingle())
+        assertNull(engine.consumePendingSingle())
+    }
+
+    @Test
+    fun secondTapBecomesDoubleAndCancelsDeferredSingle() {
+        val engine = engine(deferred = true)
         engine.begin(task, 1, 100f, 200f, 10L, captured = true)
-        assertFalse(engine.finish(task, 1, 100f, 200f, 50L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, engine.finish(task, 1, 100f, 200f, 50L, 500L, 8f, 300L, 40f))
 
         engine.begin(task, 1, 110f, 205f, 100L, captured = true)
-        assertTrue(engine.finish(task, 1, 110f, 205f, 130L, 500L, 8f, 300L, 40f))
+        assertEquals(
+            TapKind.Double,
+            engine.finish(task, 1, 110f, 205f, 130L, 500L, 8f, 300L, 40f),
+        )
+        assertFalse(engine.hasPendingSingle())
+        assertNull(engine.consumePendingSingle())
     }
 
     @Test
     fun doubleTapTimeoutStartsANewPair() {
-        val engine = engine(OutsideTapCloseMode.DoubleTap)
+        val engine = engine(deferred = true)
         engine.begin(task, 1, 0f, 0f, 0L, captured = true)
-        assertFalse(engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 100L, 40f))
+        assertEquals(TapKind.None, engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 100L, 40f))
+        // 第一击的挂起由定时器取走
+        assertEquals(task, engine.consumePendingSingle())
 
         engine.begin(task, 1, 0f, 0f, 200L, captured = true)
-        assertFalse(engine.finish(task, 1, 0f, 0f, 210L, 500L, 8f, 100L, 40f))
+        assertEquals(TapKind.None, engine.finish(task, 1, 0f, 0f, 210L, 500L, 8f, 100L, 40f))
+        assertTrue(engine.hasPendingSingle())
     }
 
     @Test
-    fun distantSecondTapAndCancelDoNotClose() {
-        val engine = engine(OutsideTapCloseMode.DoubleTap)
+    fun distantSecondTapIsNotADoubleTap() {
+        val engine = engine(deferred = true)
         engine.begin(task, 1, 0f, 0f, 0L, captured = true)
-        assertFalse(engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 300L, 40f))
+        engine.consumePendingSingle()
 
         engine.begin(task, 1, 100f, 100f, 20L, captured = true)
-        assertFalse(engine.finish(task, 1, 100f, 100f, 30L, 500L, 8f, 300L, 40f))
-
-        engine.begin(task, 1, 100f, 100f, 40L, captured = true)
-        engine.interrupt()
-        assertFalse(engine.finish(task, 1, 100f, 100f, 50L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, engine.finish(task, 1, 100f, 100f, 30L, 500L, 8f, 300L, 40f))
+        assertTrue(engine.hasPendingSingle())
     }
 
     @Test
-    fun movementMultiTouchAndLongPressCancelClose() {
-        val moving = engine(OutsideTapCloseMode.SingleTap)
+    fun interruptDropsPendingSingle() {
+        val engine = engine(deferred = true)
+        engine.begin(task, 1, 0f, 0f, 0L, captured = true)
+        assertEquals(TapKind.None, engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 300L, 40f))
+
+        engine.interrupt()
+        assertFalse(engine.hasPendingSingle())
+        assertNull(engine.consumePendingSingle())
+    }
+
+    @Test
+    fun movementMultiTouchAndLongPressCancel() {
+        val moving = engine(deferred = false)
         moving.begin(task, 1, 0f, 0f, 0L, captured = true)
         moving.move(task, 1, 1, 20f, 0f, 8f)
-        assertFalse(moving.finish(task, 1, 20f, 0f, 50L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, moving.finish(task, 1, 20f, 0f, 50L, 500L, 8f, 300L, 40f))
 
-        val multiTouch = engine(OutsideTapCloseMode.SingleTap)
+        val multiTouch = engine(deferred = false)
         multiTouch.begin(task, 1, 0f, 0f, 0L, captured = true)
         multiTouch.move(task, 1, 2, 0f, 0f, 8f)
-        assertFalse(multiTouch.finish(task, 1, 0f, 0f, 50L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, multiTouch.finish(task, 1, 0f, 0f, 50L, 500L, 8f, 300L, 40f))
 
-        val longPress = engine(OutsideTapCloseMode.SingleTap)
+        val longPress = engine(deferred = false)
         longPress.begin(task, 1, 0f, 0f, 0L, captured = true)
-        assertFalse(longPress.finish(task, 1, 0f, 0f, 501L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, longPress.finish(task, 1, 0f, 0f, 501L, 500L, 8f, 300L, 40f))
     }
 
     @Test
-    fun taskAndModeChangesClearPendingDoubleTap() {
-        val engine = engine(OutsideTapCloseMode.DoubleTap)
+    fun taskChangeClearsPendingDoubleTap() {
+        val engine = engine(deferred = true)
         engine.begin(task, 1, 0f, 0f, 0L, captured = true)
-        assertFalse(engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 300L, 40f))
 
         val otherTask = Any()
         engine.begin(otherTask, 1, 0f, 0f, 20L, captured = true)
-        assertFalse(engine.finish(otherTask, 1, 0f, 0f, 30L, 500L, 8f, 300L, 40f))
-
-        engine.updateMode(OutsideTapCloseMode.SingleTap)
-        engine.updateMode(OutsideTapCloseMode.DoubleTap)
-        engine.begin(otherTask, 1, 0f, 0f, 40L, captured = true)
-        assertFalse(engine.finish(otherTask, 1, 0f, 0f, 50L, 500L, 8f, 300L, 40f))
+        assertEquals(TapKind.None, engine.finish(otherTask, 1, 0f, 0f, 30L, 500L, 8f, 300L, 40f))
+        // 换窗之后第二击不再算双击，只剩新的挂起单击
+        assertTrue(engine.hasPendingSingle())
+        assertEquals(otherTask, engine.consumePendingSingle())
     }
 
-    private fun engine(mode: OutsideTapCloseMode) =
-        OutsideTapGestureEngine().also { it.updateMode(mode) }
+    @Test
+    fun disablingRegionStopsFiring() {
+        val engine = engine(deferred = false)
+        engine.updateMode(false, false)
+        engine.begin(task, 1, 0f, 0f, 0L, captured = true)
+
+        assertEquals(TapKind.None, engine.finish(task, 1, 0f, 0f, 10L, 500L, 8f, 300L, 40f))
+        assertFalse(engine.hasPendingSingle())
+    }
+
+    private fun engine(deferred: Boolean) =
+        OutsideTapGestureEngine().also { it.updateMode(true, deferred) }
 }

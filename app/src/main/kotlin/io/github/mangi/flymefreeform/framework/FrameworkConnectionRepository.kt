@@ -25,6 +25,7 @@ import io.github.mangi.flymefreeform.config.OutsideTapAction
 import io.github.mangi.flymefreeform.config.withOutsideTapAction
 import io.github.mangi.flymefreeform.config.withOutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
+import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.config.PinnedComponentCodec
 import io.github.mangi.flymefreeform.config.SidePinnedApps
@@ -250,9 +251,7 @@ internal class FrameworkConnectionRepository(
     fun setHoverDismissTimeoutMs(millis: Int) =
         updateSettings { it.copy(hoverDismissTimeoutMs = ModulePreferences.coerceHoverDismissTimeoutMs(millis)) }
 
-    /** 联动写入：窗外手势与快捷回收互斥，规则见 config/OutsideTapAction.kt 的扩展函数。 */
-    fun setOutsideTapCloseMode(mode: OutsideTapCloseMode) = updateSettings { it.withOutsideTapCloseMode(mode) }
-    fun setOutsideTapAction(action: OutsideTapAction) = updateSettings { it.withOutsideTapAction(action) }
+    /** 手势位模型的写入口见 `WindowGestureSettings.kt`（本文件已顶到行数门禁基线）。 */
 
     fun setHandleSwipeUpToMiniEnabled(enabled: Boolean) =
         updateSettings { it.copy(handleSwipeUpToMiniEnabled = enabled) }
@@ -688,7 +687,7 @@ internal class FrameworkConnectionRepository(
         }
     }
 
-    private fun updateSettings(transform: (ModuleSettingsSnapshot) -> ModuleSettingsSnapshot) {
+    internal fun updateSettings(transform: (ModuleSettingsSnapshot) -> ModuleSettingsSnapshot) {
         worker.execute {
             val connection = activeConnection ?: return@execute
             val previous = mutableState.value

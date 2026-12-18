@@ -23,6 +23,18 @@ internal object ModulePreferences {
 
     /** 窗外单击去向（「小窗快捷回收」）。 */
     const val KEY_OUTSIDE_TAP_ACTION = "outside_tap_action_v1"
+
+    /**
+     * @author bomo 「手势位 → 功能」模型（2026-12-19）。上面两个键从此只读，用于一次性迁移。
+     *
+     * 旧模型把一次点击的动作拆在「关闭手势」和「快捷回收」两条下拉里，靠互相压值保证互斥，
+     * 表达不出「单击收迷你 + 双击关闭」这类组合。新模型给每个手势位单独一个键。
+     */
+    const val KEY_WINDOW_GESTURE_OUTSIDE_SINGLE = "window_gesture_outside_single_v1"
+    const val KEY_WINDOW_GESTURE_OUTSIDE_DOUBLE = "window_gesture_outside_double_v1"
+
+    /** 迁移标记：写过新键之后置 true，旧键从此不再参与计算。 */
+    const val KEY_WINDOW_GESTURE_MIGRATED = "window_gesture_migrated_v1"
     const val KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED = "handle_swipe_up_to_mini_enabled"
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"

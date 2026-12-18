@@ -42,6 +42,7 @@ import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.OutsideTapAction
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.SuggestionKind
+import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
@@ -722,19 +723,29 @@ internal fun SuggestionCard(
 @Composable
 internal fun WindowInteractionCard(
     state: FrameworkConnectionState,
-    onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
-    onOutsideTapActionChange: (OutsideTapAction) -> Unit,
-    onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
+    onWindowGestureOutsideSingleChange: (WindowGestureAction) -> Unit,
+    onWindowGestureOutsideDoubleChange: (WindowGestureAction) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
     onAutoDockEnabledChange: (Boolean) -> Unit,
     onNavigateToAutoDockApps: () -> Unit,
 ) {
-    val modes = OutsideTapCloseMode.entries
-    val actions = OutsideTapAction.entries
-    val actionBlocksCloseGesture = state.settings.outsideTapAction != OutsideTapAction.Default
-    val closeGestureBlocksAction =
-        state.settings.outsideTapCloseMode == OutsideTapCloseMode.SingleTap ||
-            state.settings.outsideTapCloseMode == OutsideTapCloseMode.DoubleTap
+    // @author bomo 手势位模型（2026-12-19）：只列已有执行通道的三档，
+    // MiniBubble（通道未接）与 Home（小白条待接）不暴露，避免出现点了没反应的选项。
+    val gestureOptions =
+        listOf(
+            WindowGestureAction.None,
+            WindowGestureAction.Close,
+            WindowGestureAction.MiniFloat,
+        )
+    val gestureLabels =
+        listOf(
+            stringResource(R.string.window_gesture_action_none),
+            stringResource(R.string.window_gesture_action_close),
+            stringResource(R.string.window_gesture_action_mini),
+        )
+    val single = state.settings.windowGestureOutsideSingle
+    val double = state.settings.windowGestureOutsideDouble
+    val doubleArmed = double != WindowGestureAction.None
     val longPressActions =
         listOf(
             ModulePreferences.LONG_PRESS_ACTION_OFF,
@@ -745,53 +756,32 @@ internal fun WindowInteractionCard(
         item {
             CouiPick(
                 icon = Icons.Rounded.TouchApp,
-                title = stringResource(R.string.outside_tap_close_title),
-                summary = stringResource(R.string.outside_tap_close_summary),
-                entries =
-                    listOf(
-                        stringResource(R.string.outside_tap_mode_disabled),
-                        stringResource(R.string.outside_tap_mode_single),
-                        stringResource(R.string.outside_tap_mode_double),
-                    ),
-                selectedIndex = modes.indexOf(state.settings.outsideTapCloseMode),
-                enabled = state.canChangeSettings && !actionBlocksCloseGesture,
+                title = stringResource(R.string.window_gesture_outside_single_title),
+                summary =
+                    if (doubleArmed) {
+                        stringResource(R.string.window_gesture_outside_single_deferred_summary)
+                    } else {
+                        stringResource(R.string.window_gesture_outside_single_summary)
+                    },
+                entries = gestureLabels,
+                selectedIndex = gestureOptions.indexOf(single).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
                 onSelectedIndexChange = { index ->
-                    modes.getOrNull(index)?.let(onOutsideTapCloseModeChange)
+                    gestureOptions.getOrNull(index)?.let(onWindowGestureOutsideSingleChange)
                 },
             )
         }
         item {
             CouiPick(
                 icon = Icons.Rounded.TouchApp,
-                title = stringResource(R.string.outside_tap_action_title),
-                summary =
-                    if (closeGestureBlocksAction) {
-                        stringResource(R.string.outside_tap_action_blocked_by_gesture)
-                    } else {
-                        stringResource(R.string.outside_tap_action_summary)
-                    },
-                entries =
-                    listOf(
-                        stringResource(R.string.outside_tap_action_default),
-                        stringResource(R.string.outside_tap_action_passthrough),
-                        stringResource(R.string.outside_tap_action_mini),
-                    ),
-                selectedIndex =
-                    actions.indexOf(state.settings.outsideTapAction).coerceIn(0, 2),
-                enabled = state.canChangeSettings && !closeGestureBlocksAction,
-                onSelectedIndexChange = { index ->
-                    actions.getOrNull(index)?.let(onOutsideTapActionChange)
-                },
-            )
-        }
-        item {
-            CouiSwitch(
-                icon = Icons.Rounded.SwipeUp,
-                title = stringResource(R.string.handle_swipe_up_to_mini_title),
-                summary = stringResource(R.string.handle_swipe_up_to_mini_summary),
-                checked = state.settings.handleSwipeUpToMiniEnabled,
-                onCheckedChange = onHandleSwipeUpToMiniEnabledChange,
+                title = stringResource(R.string.window_gesture_outside_double_title),
+                summary = stringResource(R.string.window_gesture_outside_double_summary),
+                entries = gestureLabels,
+                selectedIndex = gestureOptions.indexOf(double).coerceAtLeast(0),
                 enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index ->
+                    gestureOptions.getOrNull(index)?.let(onWindowGestureOutsideDoubleChange)
+                },
             )
         }
         item {

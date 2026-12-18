@@ -6,8 +6,7 @@ import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModuleCategory
-import io.github.mangi.flymefreeform.config.OutsideTapAction
-import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
+import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
@@ -36,9 +35,8 @@ internal fun LazyListScope.zoomTab(
     onZoomLaunchInterAppChange: (Boolean) -> Unit,
     onZoomLandscapeSideChange: (Int) -> Unit,
     onFloatHandleMaxChange: (Int) -> Unit,
-    onOutsideTapCloseModeChange: (OutsideTapCloseMode) -> Unit,
-    onOutsideTapActionChange: (OutsideTapAction) -> Unit,
-    onHandleSwipeUpToMiniEnabledChange: (Boolean) -> Unit,
+    onWindowGestureOutsideSingleChange: (WindowGestureAction) -> Unit,
+    onWindowGestureOutsideDoubleChange: (WindowGestureAction) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
     onAutoDockEnabledChange: (Boolean) -> Unit,
     onNavigateToAutoDockApps: () -> Unit,
@@ -109,9 +107,8 @@ internal fun LazyListScope.zoomTab(
     item(key = "window_interaction") {
         WindowInteractionCard(
             state = cardState,
-            onOutsideTapCloseModeChange = onOutsideTapCloseModeChange,
-            onOutsideTapActionChange = onOutsideTapActionChange,
-            onHandleSwipeUpToMiniEnabledChange = onHandleSwipeUpToMiniEnabledChange,
+            onWindowGestureOutsideSingleChange = onWindowGestureOutsideSingleChange,
+            onWindowGestureOutsideDoubleChange = onWindowGestureOutsideDoubleChange,
             onMiniLongPressActionChange = onMiniLongPressActionChange,
             onAutoDockEnabledChange = onAutoDockEnabledChange,
             onNavigateToAutoDockApps = onNavigateToAutoDockApps,

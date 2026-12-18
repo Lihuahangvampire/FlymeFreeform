@@ -1,0 +1,18 @@
+package io.github.mangi.flymefreeform.framework
+
+import io.github.mangi.flymefreeform.config.WindowGestureAction
+
+/**
+ * @author bomo 手势位模型的写入口（2026-12-19）。
+ *
+ * 单独成文件是因为 `FrameworkConnectionRepository.kt` 已经顶到行数门禁基线（只许变瘦），
+ * 每加一个 setter 都要先从这里挪两行出去。这两个写入口配合 `ModuleSettingsSnapshot` 里
+ * 的 `effectiveWindowGestureOutside*` 使用，不再需要旧模型的联动压值。
+ */
+internal fun FrameworkConnectionRepository.setWindowGestureOutsideSingle(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureOutsideSingle = action) }
+}
+
+internal fun FrameworkConnectionRepository.setWindowGestureOutsideDouble(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureOutsideDouble = action) }
+}

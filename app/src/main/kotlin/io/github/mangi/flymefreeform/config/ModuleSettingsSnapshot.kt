@@ -75,6 +75,15 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 窗外单击去向（「小窗快捷回收」）。 */
     val outsideTapAction: OutsideTapAction =
         ModulePreferences.DEFAULT_OUTSIDE_TAP_ACTION,
+
+    /**
+     * @author bomo 「手势位 → 功能」模型（2026-12-19）：窗外单击 / 窗外双击各自绑定的功能。
+     *
+     * [outsideTapCloseMode] / [outsideTapAction] 上面两个旧字段只保留给迁移与兼容读取，
+     * 生效判定一律走 [effectiveWindowGestureOutsideSingle] / [...Double]。
+     */
+    val windowGestureOutsideSingle: WindowGestureAction = WindowGestureAction.Close,
+    val windowGestureOutsideDouble: WindowGestureAction = WindowGestureAction.None,
     val handleSwipeUpToMiniEnabled: Boolean =
         ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
@@ -269,6 +278,34 @@ internal data class ModuleSettingsSnapshot(
                     outsideTapCloseMode == OutsideTapCloseMode.DoubleTap -> OutsideTapAction.Default
                 else -> outsideTapAction
             }
+
+    /**
+     * @author bomo 窗外单击 / 双击的**生效**动作（系统大类总闸关闭时一律 [WindowGestureAction.None]）。
+     *
+     * 未接入通道的档位（[WindowGestureAction.MiniBubble]）按 [WindowGestureAction.None] 处理：
+     * 宁可什么都不做，也不要扩了触摸区却不响应 —— 那会变成「点窗外没反应、下方应用也被吃掉」。
+     */
+    val effectiveWindowGestureOutsideSingle: WindowGestureAction
+        get() =
+            windowGestureOutsideSingle
+                .takeIf { categorySystemEnabled && it.isReachable }
+                ?: WindowGestureAction.None
+
+    val effectiveWindowGestureOutsideDouble: WindowGestureAction
+        get() =
+            windowGestureOutsideDouble
+                .takeIf { categorySystemEnabled && it.isReachable }
+                ?: WindowGestureAction.None
+
+    /** 窗外是否还需要接住点击（两个位置全 [WindowGestureAction.None] 时直接穿透）。 */
+    val windowGestureNeedsOutsideRegion: Boolean
+        get() =
+            effectiveWindowGestureOutsideSingle != WindowGestureAction.None ||
+                effectiveWindowGestureOutsideDouble != WindowGestureAction.None
+
+    /** 双击位配了动作时，单击必须等双击超时才能执行，否则双击第一下就会误触。 */
+    val windowGestureSingleDeferred: Boolean
+        get() = effectiveWindowGestureOutsideDouble != WindowGestureAction.None
 
     /** @author bomo 数量上限是否生效（受小窗大类总闸约束；0 = 跟随系统即不干预）。 */
     val zoomLimitActive: Boolean
@@ -536,6 +573,16 @@ internal data class ModuleSettingsSnapshot(
             .putInt(ModulePreferences.KEY_MORE_PANEL_OFFSET_Y_DP, ModulePreferences.coerceMorePanelOffsetYDp(morePanelOffsetYDp))
             .putInt(ModulePreferences.KEY_OUTSIDE_TAP_CLOSE_MODE, outsideTapCloseMode.storedValue)
             .putInt(ModulePreferences.KEY_OUTSIDE_TAP_ACTION, outsideTapAction.storedValue)
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_SINGLE,
+                windowGestureOutsideSingle.storedValue,
+            )
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_DOUBLE,
+                windowGestureOutsideDouble.storedValue,
+            )
+            // @author bomo 只要写过新键就置位：之后读取一律走新模型，旧键不再参与计算。
+            .putBoolean(ModulePreferences.KEY_WINDOW_GESTURE_MIGRATED, true)
             .putBoolean(ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED, handleSwipeUpToMiniEnabled)
             .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
             .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
@@ -746,6 +793,33 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.DEFAULT_OUTSIDE_TAP_ACTION.storedValue,
                     ),
                 )
+            // @author bomo 旧双档 → 新手势位矩阵：新键没落过盘时按旧键推一次，
+            // 之后模块一旦保存过设置（writeTo 会置 migrated）就不再读旧键。
+            val gestureMigrated =
+                preferences.getBoolean(ModulePreferences.KEY_WINDOW_GESTURE_MIGRATED, false)
+            val legacyGesture = migrateLegacyOutsideTap(outsideTapCloseMode, outsideTapAction)
+            val windowGestureOutsideSingle =
+                if (gestureMigrated) {
+                    WindowGestureAction.fromStoredValue(
+                        preferences.getInt(
+                            ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_SINGLE,
+                            WindowGestureAction.Close.storedValue,
+                        ),
+                    )
+                } else {
+                    legacyGesture.first
+                }
+            val windowGestureOutsideDouble =
+                if (gestureMigrated) {
+                    WindowGestureAction.fromStoredValue(
+                        preferences.getInt(
+                            ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_DOUBLE,
+                            WindowGestureAction.None.storedValue,
+                        ),
+                    )
+                } else {
+                    legacyGesture.second
+                }
             val handleSwipeUpToMiniEnabled =
                 preferences.getBoolean(
                     ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
@@ -910,6 +984,8 @@ internal data class ModuleSettingsSnapshot(
                 pinnedComponents = pins,
                 outsideTapCloseMode = outsideTapCloseMode,
             outsideTapAction = outsideTapAction,
+                windowGestureOutsideSingle = windowGestureOutsideSingle,
+                windowGestureOutsideDouble = windowGestureOutsideDouble,
                 handleSwipeUpToMiniEnabled = handleSwipeUpToMiniEnabled,
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(

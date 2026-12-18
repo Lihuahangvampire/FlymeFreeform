@@ -16,7 +16,9 @@ import android.view.ViewConfiguration
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
+import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.gesture.OutsideTapGestureEngine
+import io.github.mangi.flymefreeform.gesture.TapKind
 import io.github.mangi.flymefreeform.hook.zoom.MiniDockWindow
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
@@ -98,7 +100,7 @@ internal class OutsideTapCloseHookInstaller(
                 .intercept { chain ->
                     val listener = chain.thisObject
                     val event = chain.getArg(0) as? MotionEvent
-                    val closeCandidate =
+                    val hit =
                         if (listener != null && event != null) {
                             try {
                                 access.beforeOriginal(listener, event, configuration.snapshot)
@@ -115,16 +117,10 @@ internal class OutsideTapCloseHookInstaller(
                             null
                         }
                     val result = chain.proceed()
-                    if (listener != null && closeCandidate != null) {
+                    if (listener != null && hit != null) {
                         try {
-                            // 一次抬手只做一个动作：快捷回收选「收成 mini 浮窗」时不再走关闭手势。
-                            val action =
-                                configuration.snapshot.effectiveOutsideTapAction
-                            if (action == io.github.mangi.flymefreeform.config.OutsideTapAction.MiniFloat) {
-                                access.collapseAllToMini(listener)
-                            } else {
-                                access.closeIfStillValid(listener, closeCandidate)
-                            }
+                            // @author bomo 手势位模型：命中哪个位置由引擎给出，做什么由配置决定。
+                            access.applyOutsideTap(listener, hit, configuration.snapshot)
                         } catch (exception: ReflectiveOperationException) {
                             logFailure("OUTSIDE_TAP_CLOSE_REFLECTION_FAILED", exception)
                         } catch (exception: RuntimeException) {
@@ -238,7 +234,7 @@ internal class OutsideTapCloseHookInstaller(
                     onFailure("OUTSIDE_TAP_REGION_REFRESH_FAILED", exception)
                 }
             }
-            if (!environmentAllowed() || !settings.enabled || settings.effectiveOutsideTapCloseMode == OutsideTapCloseMode.Disabled) {
+            if (!environmentAllowed() || !settings.enabled || !settings.windowGestureNeedsOutsideRegion) {
                 synchronized(protectedTasks) { protectedTasks.clear() }
             }
         }
@@ -251,15 +247,12 @@ internal class OutsideTapCloseHookInstaller(
             synchronized(captions) { captions[caption] = Unit }
             val task = captionTaskField.get(caption) ?: return clearProtection(caption)
             val controller = captionControllerField.get(caption) ?: return clearProtection(caption)
-            val mode =
-                if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapCloseMode
-                else OutsideTapCloseMode.Disabled
-            val action =
-                if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapAction
-                else io.github.mangi.flymefreeform.config.OutsideTapAction.Default
-            // 关闭手势关掉、但快捷回收选了「收成 mini 浮窗」时，仍然需要这块触摸区来接住窗外点击。
+            // @author bomo 手势位模型（2026-12-19）：两个窗外位置全选「无动作」时不扩区，
+            // 窗外点击原样落到下方应用（等价于旧「穿透（可点）」档）。
+            val needsRegion =
+                settings.enabled && environmentAllowed() && settings.windowGestureNeedsOutsideRegion
             if (
-                (mode == OutsideTapCloseMode.Disabled && !action.needsOutsideRegion) ||
+                !needsRegion ||
                     !isOrdinaryZoom(controller, task) ||
                     hasMenuShowing.invokeUnwrapped(controller) == true
             ) {
@@ -393,35 +386,36 @@ internal class OutsideTapCloseHookInstaller(
             listener: Any,
             event: MotionEvent,
             settings: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot,
-        ): Any? =
+        ): OutsideTapHit? =
             synchronized(engines) {
                 val engine = engines.getOrPut(listener) { OutsideTapGestureEngine() }
-                val mode =
-                    if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapCloseMode
-                    else OutsideTapCloseMode.Disabled
-                val action =
-                    if (settings.enabled && environmentAllowed()) settings.effectiveOutsideTapAction
-                    else io.github.mangi.flymefreeform.config.OutsideTapAction.Default
-                // 快捷回收需要接住窗外点击时，即使关闭手势是「禁用」也要按单击来识别这次抬手。
-                val tapMode =
-                    if (mode == OutsideTapCloseMode.Disabled && action.needsOutsideRegion) {
-                        OutsideTapCloseMode.SingleTap
+                val active = settings.enabled && environmentAllowed()
+                val single =
+                    if (active) {
+                        settings.effectiveWindowGestureOutsideSingle
                     } else {
-                        mode
+                        WindowGestureAction.None
                     }
-                engine.updateMode(tapMode)
-                if (tapMode == OutsideTapCloseMode.Disabled) return@synchronized null
+                val double =
+                    if (active) {
+                        settings.effectiveWindowGestureOutsideDouble
+                    } else {
+                        WindowGestureAction.None
+                    }
+                val needsRegion = single.needsOutsideRegion || double.needsOutsideRegion
+                engine.updateMode(needsRegion, double.needsOutsideRegion)
+                if (!needsRegion) return@synchronized null
                 val controller = controllerField.get(listener) ?: run {
                     engine.interrupt()
                     return@synchronized null
                 }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN ->
-                        beginOutsideTap(engine, controller, event, tapMode)
+                        beginOutsideTap(engine, controller, event)
                     MotionEvent.ACTION_MOVE ->
                         updateOutsideTap(engine, controller, event)
                     MotionEvent.ACTION_UP ->
-                        finishOutsideTap(engine, controller, event)
+                        finishOutsideTap(engine, listener, controller, event, settings, single)
                     MotionEvent.ACTION_POINTER_DOWN,
                     MotionEvent.ACTION_CANCEL,
                     -> {
@@ -431,6 +425,60 @@ internal class OutsideTapCloseHookInstaller(
                     else -> null
                 }
             }
+
+        /**
+         * @author bomo 命中手势位之后的分派入口（在原厂 `onPointerEvent` 之后调用）。
+         *
+         * 一次抬手只做一个动作；动作取自该手势位当前配置，取快照而不是捕获值，
+         * 这样设置页刚改完、这一次点击就用新值。
+         */
+        fun applyOutsideTap(
+            listener: Any,
+            hit: OutsideTapHit,
+            settings: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot,
+        ) {
+            val active = settings.enabled && environmentAllowed()
+            val action =
+                if (active) {
+                    when (hit.kind) {
+                        TapKind.Double -> settings.effectiveWindowGestureOutsideDouble
+                        else -> settings.effectiveWindowGestureOutsideSingle
+                    }
+                } else {
+                    WindowGestureAction.None
+                }
+            dispatch(listener, hit.task, action)
+        }
+
+        /** 执行一个手势位绑定的功能。 */
+        private fun dispatch(listener: Any, task: Any, action: WindowGestureAction) {
+            when (action) {
+                WindowGestureAction.Close -> closeIfStillValid(listener, task)
+                WindowGestureAction.MiniFloat -> collapseAllToMini(listener)
+                WindowGestureAction.None,
+                WindowGestureAction.Home,
+                WindowGestureAction.MiniBubble,
+                -> onDiagnostic("OUTSIDE_TAP_ACTION_UNWIRED_" + action.name)
+            }
+        }
+
+        /** 单击延迟确认到点：取到挂起的点击才执行，被第二击吃掉就什么都不做。 */
+        private fun runDeferredSingle(
+            listener: Any,
+            engine: OutsideTapGestureEngine,
+            settings: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot,
+        ) {
+            val task = engine.consumePendingSingle() ?: return
+            runCatching {
+                val action =
+                    if (settings.enabled && environmentAllowed()) {
+                        settings.effectiveWindowGestureOutsideSingle
+                    } else {
+                        WindowGestureAction.None
+                    }
+                dispatch(listener, task, action)
+            }.onFailure { onDiagnostic("OUTSIDE_TAP_DEFERRED_FAILED") }
+        }
 
         fun interrupt(listener: Any) {
             synchronized(engines) { engines[listener]?.interrupt() }
@@ -696,11 +744,9 @@ internal class OutsideTapCloseHookInstaller(
             engine: OutsideTapGestureEngine,
             controller: Any,
             event: MotionEvent,
-            mode: OutsideTapCloseMode,
-        ): Any? {
+        ): OutsideTapHit? {
             if (
-                mode == OutsideTapCloseMode.Disabled ||
-                    isCanRespondEvent.invokeUnwrapped(controller) != true ||
+                isCanRespondEvent.invokeUnwrapped(controller) != true ||
                     event.pointerCount != 1 ||
                     event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER ||
                     !event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)
@@ -743,7 +789,7 @@ internal class OutsideTapCloseHookInstaller(
             engine: OutsideTapGestureEngine,
             controller: Any,
             event: MotionEvent,
-        ): Any? {
+        ): OutsideTapHit? {
             val task = getTopZoomTask.invokeUnwrapped(controller) ?: run {
                 engine.interrupt()
                 return null
@@ -766,9 +812,12 @@ internal class OutsideTapCloseHookInstaller(
 
         private fun finishOutsideTap(
             engine: OutsideTapGestureEngine,
+            listener: Any,
             controller: Any,
             event: MotionEvent,
-        ): Any? {
+            settings: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot,
+            single: WindowGestureAction,
+        ): OutsideTapHit? {
             if (event.pointerCount == 0) {
                 engine.interrupt()
                 return null
@@ -781,9 +830,10 @@ internal class OutsideTapCloseHookInstaller(
                 engine.interrupt()
                 return null
             }
-            val configuration = viewConfiguration(controller)
+            val touch = viewConfiguration(controller)
             val pointerIndex = event.actionIndex
-            val shouldClose =
+            val doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong()
+            val kind =
                 engine.finish(
                     task = task,
                     pointerId = event.getPointerId(pointerIndex),
@@ -791,11 +841,26 @@ internal class OutsideTapCloseHookInstaller(
                     y = event.getRawY(pointerIndex),
                     eventTime = event.eventTime,
                     longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong(),
-                    touchSlop = configuration.scaledTouchSlop.toFloat(),
-                    doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout().toLong(),
-                    doubleTapSlop = configuration.scaledDoubleTapSlop.toFloat(),
+                    touchSlop = touch.scaledTouchSlop.toFloat(),
+                    doubleTapTimeout = doubleTapTimeout,
+                    doubleTapSlop = touch.scaledDoubleTapSlop.toFloat(),
                 )
-            return task.takeIf { shouldClose }
+            return when (kind) {
+                TapKind.Double -> OutsideTapHit(TapKind.Double, task)
+                TapKind.Single -> OutsideTapHit(TapKind.Single, task)
+                // 双击位有动作时单击被挂起：排一个双击超时的定时器，到点取走才算单击。
+                TapKind.None -> {
+                    if (single.needsOutsideRegion && engine.hasPendingSingle()) {
+                        mainHandler.postDelayed(
+                            Runnable {
+                                synchronized(engines) { runDeferredSingle(listener, engine, settings) }
+                            },
+                            doubleTapTimeout,
+                        )
+                    }
+                    null
+                }
+            }
         }
 
         private fun isOrdinaryZoom(controller: Any, task: Any): Boolean =
@@ -882,6 +947,17 @@ internal class OutsideTapCloseHookInstaller(
 private data class ProtectedTouchableRegion(
     val task: Any,
     val region: Region,
+)
+
+/**
+ * @author bomo 一次抬手命中的手势位（2026-12-19 手势位模型）。
+ *
+ * 只承载「命中了哪个位置、对哪扇窗」，具体执行什么由调用方查配置决定 ——
+ * 这样 `beforeOriginal` 不必知道动作细节，拦截点与原厂 `onPointerEvent` 的时序也不用改。
+ */
+private data class OutsideTapHit(
+    val kind: TapKind,
+    val task: Any,
 )
 
 /** 与 requiredField 相同的层次查找，但字段缺失时返回 null，便于兼容改名。 */

@@ -11,6 +11,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
+import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideDouble
+import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideSingle
 import io.github.mangi.flymefreeform.ui.FlymeFreeformNavHost
 import io.github.mangi.flymefreeform.ui.PendingNavigation
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -88,10 +90,12 @@ class MainActivity : ComponentActivity() {
                     onInnerSpinDampingChange = repository::setInnerSpinDampingPercent,
                     onInnerSpinDepthEffectChange = repository::setInnerSpinDepthEffect,
                     onHoverDismissTimeoutChange = repository::setHoverDismissTimeoutMs,
-                    onOutsideTapCloseModeChange = repository::setOutsideTapCloseMode,
-                    onOutsideTapActionChange = repository::setOutsideTapAction,
-                    onHandleSwipeUpToMiniEnabledChange =
-                        repository::setHandleSwipeUpToMiniEnabled,
+                    onWindowGestureOutsideSingleChange = { action ->
+                        repository.setWindowGestureOutsideSingle(action)
+                    },
+                    onWindowGestureOutsideDoubleChange = { action ->
+                        repository.setWindowGestureOutsideDouble(action)
+                    },
                     onMiniLongPressActionChange = repository::setMiniLongPressAction,
                     onAutoDockEnabledChange = repository::setAutoDockEnabled,
                     onAutoDockPackagesChange = repository::setAutoDockPackages,

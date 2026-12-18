@@ -99,6 +99,14 @@
 <string name="outside_tap_action_default">Default (not clickable)</string>
 <string name="outside_tap_action_passthrough">Pass-through (clickable)</string>
 <string name="outside_tap_action_mini">Collapse to mini window</string>
+    <string name="window_gesture_outside_single_title">Single tap outside</string>
+    <string name="window_gesture_outside_single_summary">Runs when you tap anywhere outside the windows. With both positions set to "No action", outside taps go straight to the app below</string>
+    <string name="window_gesture_outside_single_deferred_summary">Double tap also has an action, so a single tap waits about 0.3 s to confirm it is not a double tap</string>
+    <string name="window_gesture_outside_double_title">Double tap outside</string>
+    <string name="window_gesture_outside_double_summary">Runs on two quick taps outside the windows. Once it has an action, single taps are deferred so the first tap never fires the single-tap action</string>
+    <string name="window_gesture_action_none">No action</string>
+    <string name="window_gesture_action_close">Close window</string>
+    <string name="window_gesture_action_mini">Collapse to mini window</string>
     <string name="handle_swipe_up_to_mini_title">Swipe up quickly to switch to mini window</string>
     <string name="handle_swipe_up_to_mini_summary">Swipe up quickly on the bottom bar of a normal freeform window to turn it into a mini window</string>
     <string name="mini_long_press_mute_title">Long press a mini window or edge handle to mute</string>
