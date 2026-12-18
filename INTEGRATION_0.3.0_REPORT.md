@@ -1328,3 +1328,96 @@ task.moveToFront("toggle-flexible-window-by-app")
 
 - 迷你气泡（`MiniBubble`）与 `Home` 通道仍未接；小白条（B2）未开始。
 - `switchStateAll` 二次并发仍会打 `init animation info fail`，未加前置静默。
+
+## §21.15 手势体系一次性收口：小白条通道 + 迷你气泡 + 回桌面 + 并发静默（第十八批，2026-12-19）
+
+用户要求「剩下的不用一个一个停，全部做完，明天验收」，本批把 0.3.0 手势线上剩下的四件事一次落地：
+B2 小白条单击/双击、B4 迷你气泡、B5 回桌面、B6 `switchStateAll` 并发静默；同时把「双击关闭会连带关掉迷你浮窗」
+（上一批 `a653b00`）变成开关。
+
+### 一、动作位从三档扩到五档（`WindowGestureAction`）
+
+`None(0) / Close(1) / MiniFloat(2) / MiniBubble(3) / Home(4)`，`isReachable` 恒 `true`。
+上一版 `MiniBubble`、`Home` 标的是「不可达」占位（防止下拉里出现过不了迁移的选项），本批四条通道都接上，
+这个"可达性"约束失去意义，整条删掉 —— 界面五档全暴露。迁移单测随即改写：
+`miniBubbleIsPreservedAndNowReachable`、`reachableGestureStaysEffective`、
+`homeOnlyOnHandleStillKeepsOutsideRegionOff` 取代原先两个「不可达」断言。
+
+两个新键：`window_gesture_handle_single_v1` / `window_gesture_handle_double_v1`，默认 `0`（无动作）——
+与未装模块时的横条行为一致，用户得自己开。小白条不是窗外，所以另起一组键，语义不复用。
+
+### 二、B5 回桌面
+
+- 窗外路径：`dispatch` 增 `Home -> goHome(listener)`，反射 `mContext` 起
+  `ACTION_MAIN + CATEGORY_HOME + FLAG_ACTIVITY_NEW_TASK`；日志 `OUTSIDE_HOME_DONE / NO_CONTEXT / FAILED`。
+- 小白条路径：SystemUI 侧就地起 HOME（`NavHandleTapHook.goHome()`），不绕广播 —— 横条本来就在
+  SystemUI 里，多跳一次 system_server 只会多 30ms 和一条失败可能。
+
+### 三、B4 迷你气泡
+
+走反编译确认过的菜单通道：`notifyFlexibleTaskEvent(taskId, 2002, null)`，`case 2002` 里是
+`startMinimize(zoomInfo,"2") -> exitFloatWindow(task,"7") -> ExitFlexibleTaskToFloatStrategy(source=2)`。
+和「收成迷你浮窗」（`switchStateAll(2)`，走落点分配器）是两条完全不同的系统分支：气泡是系统自己的贴边浮标，
+位置由系统摆，不经过我们的 `MiniDockAllocator`。
+
+### 四、B6 并发静默
+
+`switchAllToMini` 开头加 `isSwitchingToZoom(controller)` 前置判断，为真打 `OUTSIDE_MINI_SWITCH_BUSY` 直接返回，
+不再让第二批 `switchStateAll` 撞进 `initSwitchAnimationInfosIfNeed` 打 `init animation info fail` 并互相踩状态。
+
+### 五、B2 小白条（本批最麻烦的一环）
+
+旁听而非拦截：`NavHandleTapHook` 在 SystemUI 里挂 `OplusNavigationHandle#handleValidTouchEvent(MotionEvent)`，
+只读事件、不改返回值，所以系统本身的横条手势（上滑回桌面、横滑切换）完全不受影响。
+识别逻辑抽成纯逻辑类 `gesture/NavHandleGestureEngine.kt`（`begin / finish / interrupt / consumePendingSingle /
+hasPendingSingle / reset`），`slop` 与 `doubleTapTimeout` 都从 `ViewConfiguration` 取，不走自己拍的数字。
+判定规则和窗外那套一致：双击位有动作时单击挂起 `doubleTapTimeout`，超时由 `consumePendingSingle` 补发。
+
+SystemUI → system_server 的传递用了模块私有广播。这里连踩两个坑：
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| SystemUI 打了 `NAV_TAP_SINGLE_MiniFloat`，system_server 一条没收到 | 照抄 `SideSwipeHook` 用了 `intent.setPackage(模块包)`，而接收端是 system_server 里用 system context 注册的运行时 receiver，包名是 `android`，`setPackage` 把它整个过滤掉 | 去掉 `setPackage`（运行时 receiver 不受隐式广播限制，action 是模块私有串） |
+| 收到了但 `NAV_TAP_UNTRUSTED_UID_-1` | `BroadcastReceiver#getSentFromUid` 反射拿不到真实 uid | 改在注册时用发送方权限当门槛：`registerReceiver(receiver, filter, "android.permission.STATUS_BAR_SERVICE", null, RECEIVER_EXPORTED)`（`dumpsys package com.android.systemui` 确认该权限 granted=true，第三方应用没有）；uid 校验放宽为「取到且不在白名单才拒，-1 放行」 |
+
+### 六、真机验证（OnePlus PHK110 / C16，`378f0d32`）
+
+| 项 | 计划日志 | 结果 |
+|---|---|---|
+| B5 回桌面 | `OUTSIDE_HOME_DONE` / `NAV_TAP_HOME_DONE` | 通过：焦点回 Launcher，小窗保留原位 |
+| B2 单击小白条收迷你 | `NAV_TAP_SINGLE_MiniFloat` → `NAV_TAP_RECEIVED_MiniFloat` → `OUTSIDE_MINI_CLEAR_SWITCH_FLAG_n1` | 通过：波点收成右上角迷你浮窗（298×530 @872） |
+| B2 双击识别与广播 | `NAV_TAP_DOUBLE_MiniBubble` → `NAV_TAP_RECEIVED_MiniBubble` | 通过 |
+| B4 迷你气泡 | `OUTSIDE_BUBBLE_DONE_n1` | 通过（修完 `taskIdOf` 后）：全屏电话小窗收成侧边气泡 |
+
+B4 第一次失败打的是 `OUTSIDE_BUBBLE_DONE_n0`，`runCatching` 把异常吞了所以看不出是哪一环。拆开诊断后定位到
+`taskIdOf`：`Task.mTaskId` 是 private 字段，`getField` 只找 public，一直抛 `NoSuchFieldException` 走到
+`getTaskInfo()` 回落，而回落路径同样取不到 —— 改成 `getDeclaredField("mTaskId").apply { isAccessible = true }` 后一次通过。
+
+B6 的真机覆盖没做成：要把「收迷你浮窗」挂到某个手势位、再在 1000ms 校验窗内二次触发，而单击固有 300ms 挂起 +
+双击 300ms 判定把两次有效触发挤不进同一个窗口；已经收完之后再点，`flexibleTaskCount == 0` 会先短路，
+到不了 `isSwitchingToZoom`。这条只做到代码级 + 单测级，留作已知未覆盖项。
+
+### 七、行数门禁踩坑
+
+本批新增让两个基线内文件同时超标（`ui/SettingsCards.kt` 977 > 基线 938、
+`config/ModuleSettingsSnapshot.kt` 1326 > 基线 1279），门禁直接 FAIL。处理是拆文件而不是加基线：
+
+- `WindowInteractionCard` 整体搬到 `ui/WindowInteractionCard.kt`，`SettingsCards.kt` 按行区间裁剪到 **804 行**。
+- `ModuleSettingsSnapshot` 里 7 个手势位派生属性搬到 `config/WindowGestureEffective.kt`，写成 `internal` 扩展属性
+  （public 会报「exposes internal receiver type」），三个引用方各加单名 import。
+
+复跑 `gate_exit=0`，`SettingsCards.kt` 804、`ModuleSettingsSnapshot.kt` 1255。
+
+### 八、界面
+
+「窗口交互」卡从两行扩到四行：单击窗外 / 双击窗外 / 单击小白条 / 双击小白条，每行五档下拉
+（无动作、关闭小窗、收成迷你浮窗、收成迷你气泡、回桌面）。「同时关闭迷你浮窗」开关的出现条件从
+「某个窗外位选关闭」扩到「四个手势位任一选关闭」。新增文案 6 条（`window_gesture_handle_single/double_title|summary`、
+`window_gesture_action_bubble`、`window_gesture_action_home`），中英双份。
+
+### 九、自动化与门禁
+
+- 单测：新增 `gesture/NavHandleGestureEngineTest.kt` 9 例；改写的迁移/快照断言 3 例；定向 77 例、全量
+  `testDebugUnitTest` 均 BUILD SUCCESSFUL。
+- `gate_exit=0`；冻结区 `git diff --name-only 80daefc..HEAD` 命中 0 条。
+- `hook/OutsideTapCloseHookInstaller.kt` 1255 行（超 700，不在基线，未阻断）。
