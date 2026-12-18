@@ -1151,3 +1151,106 @@ task.moveToFront("toggle-flexible-window-by-app")
 - 单测 30 例全绿（5 个文件，0 失败）。
 - `gate_exit=0`（203 文件 45381 行；`OutsideTapCloseHookInstaller.kt` 913 行）。
 - `freeze_hits=0`。
+
+
+---
+
+## §21.13 窗外手势重构为「手势位 → 功能」模型（2026-12-19，`3f25460`）
+
+### 症状与需求
+
+用户 2026-12-19：
+
+> 「我发现我在开小窗时双击窗外，小窗会变小变大来回两三次。」
+>
+> 「目前我想改变一下这个点击的设计逻辑，将其改为让交互方式选功能，你先将现在的交互方式及功能梳理一下，
+> 然后加上单击及双击小白条，你先给一个完整的修改方案。」
+
+方案经用户拍板：单击延迟可接受、小白条要「回桌面」、死开关选 A（删掉界面项）。
+
+### 旧模型的问题
+
+旧实现把「一次窗外点击做什么」拆在两条独立下拉里：
+
+- `OutsideTapCloseMode{Disabled, SingleTap, DoubleTap}` → 键 `outside_tap_close_mode_v1`
+- `OutsideTapAction{Default, PassThrough, MiniFloat, MiniBubble}` → 键 `outside_tap_action_v1`
+
+两者共用同一块窗外触摸区，靠 `withOutsideTapCloseMode` / `withOutsideTapAction` 两个扩展函数
+互相压值来保证互斥。由此带来三个结构性问题：
+
+1. **表达力不足**：无法表达「单击收迷你 + 双击关闭」，因为关闭手势一开就要求回收档回 `Default`。
+2. **兜底路径制造 bug**：`Disabled + 需要接住窗外点击` 时，`beforeOriginal` 把识别模式强制成
+   `SingleTap`，一次双击等于两次 collapse 请求 → 「变小变大来回两三次」（§下条已修）。
+3. **死开关**：`handle_swipe_up_to_mini_enabled`（「快速上滑切换为迷你窗」）从未被任何 hook 读取，
+   界面上却一直摆着一个能拨的开关。
+
+### 新模型
+
+`WindowGestureAction{None(0), Close(1), MiniFloat(2), MiniBubble(3), Home(4)}`，
+每个手势位独立绑定一个功能。已落地两个位置：
+
+| 手势位 | 键 | 默认 | 可选 |
+|---|---|---|---|
+| 窗外单击 | `window_gesture_outside_single_v1` | Close | 无动作 / 关闭小窗 / 收成迷你浮窗 |
+| 窗外双击 | `window_gesture_outside_double_v1` | None | 同上 |
+
+- 两个位置全 `None` → 不扩触摸区，窗外点击原样落到下方应用（等价旧「穿透（可点）」档，
+  因此 `PassThrough` 档自然消失）。
+- `MiniBubble` 的通道（`startMinimize` / `isMinimizedTask`）未接，`isReachable=false`：
+  存储值保留，生效判定按 `None`、UI 不暴露 —— 宁可什么都不做，也不要「扩了区却不响应」。
+- 小白条两个位置（`window_gesture_handle_single_v1` / `_handle_double_v1`）待 B2 通道验证后
+  再加，本轮不引入空壳字段。
+
+### 迁移
+
+`migrateLegacyOutsideTap(closeMode, action)` 一次性换算，`writeTo` 无条件置
+`window_gesture_migrated_v1 = true`，此后旧键只读不再参与生效判定：
+
+| closeMode | action | 旧行为 | outsideSingle | outsideDouble |
+|---|---|---|---|---|
+| SingleTap | Default | 单击关闭 | Close | None |
+| DoubleTap | Default | 双击关闭 | None | Close |
+| Disabled | MiniFloat | 单击收迷你 | MiniFloat | None |
+| Disabled | MiniBubble | 单击收气泡（未接） | MiniBubble | None |
+| Disabled | Default/PassThrough | 不做动作 | None | None |
+
+### 单击延迟
+
+双击位配了动作时，单击不能当场判定（否则双击第一下就先关了窗）。引擎改为：
+
+- `finish` 返回 `TapKind{None, Single, Double}`；
+- 双击位空闲时，单击立即返回 `Single`（零延迟）；
+- 双击位有动作时，第一击返回 `None` 并把 task 存进邮箱，hook 排一个
+  `ViewConfiguration.getDoubleTapTimeout()`（300ms）的定时器，到点 `consumePendingSingle()`
+  取到才执行；期间第二击命中 → 返回 `Double`、清空邮箱，定时器取到 null 即作废。
+
+### 真机验证（OnePlus PHK110 / ColorOS 16）
+
+- 单击（双击位配「关闭小窗」）：`GESTURE_DOWN 02:51:14.805` →
+  `OUTSIDE_MINI_CLEAR_SWITCH_FLAG 02:51:15.550`，间隔 **745ms** = 300（双击超时）+ 450（多开延迟），
+  `switchStateAll` 一次到位。
+- 双击：仅 `OUTSIDE_CLOSE_ALL_DONE_n1` + 一次 `exitFlexibleTask`，
+  **无** `ZOOM_MINI_DOCK`、**无** `switchStateAll` —— 第一击没有误触发单击的「收迷你」。
+- 界面：「窗口交互」两条旧下拉已换成「单击窗外 / 双击窗外」，「快速上滑切换为迷你窗」已消失。
+
+### 踩坑
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 行数门禁 `FAIL：基线文件比登记时更长` | `FrameworkConnectionRepository.kt` 已 1002 行在基线内，只许变小 | 写入口拆到 `framework/WindowGestureSettings.kt`，`updateSettings` 由 `private` 改 `internal` |
+| 编辑时误删 `setHandleSwipeUpToMiniEnabled` 的函数体 | `Edit` 的 `old_string` 跨了注释与下一个函数 | 立刻回读该段并补回，编译通过后继续 |
+| 扩展函数的 `repository::setXxx` 方法引用不解析 | 库内无该成员，需 bound reference 到扩展函数 | 改成 lambda `{ repository.setXxx(it) }` |
+
+### 自动化
+
+- 单测 **40 例全绿**（6 个文件）：`WindowGestureMigrationTest` 7、`OutsideTapGestureEngineTest` 10、
+  `MiniDockAllocatorTest` 5、`MiniDockLayoutTest` 9、`OutsideTapActionLinkTest` 8、
+  `ModuleSettingsSnapshotTest` 1。
+- `gate_exit=0`。
+- `freeze_hits=0`（`git diff --name-only 80daefc..HEAD` 无冻结区文件）。
+
+### 遗留
+
+- 小白条两个位置与 `Home` 动作通道未接（B2）。
+- `MiniBubble` 通道未接（`WindowGestureAction.MiniBubble` 已有存储值）。
+- 旧键 `outside_tap_close_mode_v1` / `outside_tap_action_v1` 仍写入（供回滚），迁移标记置位后不再读取。
