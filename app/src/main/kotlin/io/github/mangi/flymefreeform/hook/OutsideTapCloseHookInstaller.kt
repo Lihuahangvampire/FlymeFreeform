@@ -166,6 +166,9 @@ internal class OutsideTapCloseHookInstaller(
     ) {
         private val controllerField = listenerClass.requiredField("this$0")
         private var multiSkipLogged = false
+
+        /** 收起动作的幂等时间窗终点（uptimeMillis）。见 collapseNow 注释。 */
+        private var collapsingUntil = 0L
         private val mainHandler = Handler(Looper.getMainLooper())
         private val contextField = controllerClass.requiredField("mContext")
         private val flexibleTasksField = controllerClass.requiredField("mFlexibleTasks")
@@ -490,6 +493,25 @@ internal class OutsideTapCloseHookInstaller(
         }
 
         private fun collapseNow(controller: Any, expected: Int) {
+            val now = SystemClock.uptimeMillis()
+            // @author bomo 幂等门禁（修「双击窗外，小窗变小变大来回两三次」，2026-12-19）：
+            // 关闭手势关掉、快捷回收选了「收成迷你」时，`beforeOriginal` 会把识别模式强制成
+            // SingleTap（见 tapMode 兜底），因此一次双击 = 两次 collapse 请求，各排一个 450ms
+            // 的 collapseNow。第一刀把窗口收成 mini 后，第二刀进来时守卫是
+            // `snapshot.size != expected`，而 snapshot 取自 `mFlexibleTasks` ——
+            // **迷你窗也算柔性任务**，size 依旧相等，守卫放行，于是对已经 flag 1 的窗口再发
+            // 一次 switchStateAll(2)，系统在「已经是迷你」的任务上重跑切换，视觉就是来回。
+            if (now < collapsingUntil) {
+                onDiagnostic("GESTURE_COLLAPSE_SKIP_DUPLICATE")
+                return
+            }
+            // 第二道：已经没有全屏小窗时，收起请求本身就是过期的。
+            // 取不到 API 返回 -1，此时保持旧行为不拦。
+            val fullCount = flexibleTaskCountByFlag(controller, 0)
+            if (fullCount == 0) {
+                onDiagnostic("GESTURE_COLLAPSE_SKIP_NO_FULL")
+                return
+            }
             val tasks = flexibleTasksField.get(controller) ?: return
             val snapshot =
                 synchronized(tasks) { (tasks as? Iterable<*>)?.filterNotNull()?.toList().orEmpty() }
@@ -498,6 +520,8 @@ internal class OutsideTapCloseHookInstaller(
                 return
             }
             if (snapshot.isEmpty()) return
+            // 到这里才真正开始收：开门禁，窗口要覆盖 450ms 调度 + 600ms 位移补间 + resize 收尾。
+            collapsingUntil = now + COLLAPSE_DEDUPE_WINDOW_MS
             // 让 MiniDockHook 接管这一批落点：原厂只给右上角一个位置，多扇会叠在一起。
             clearStuckSwitchFlag(snapshot)
             MiniDockWindow.arm(MINI_DOCK_WINDOW_MS)
@@ -846,6 +870,12 @@ internal class OutsideTapCloseHookInstaller(
 
         /** 交给原厂 `switchStateAll` 的 reason（仅用于系统日志/DCS 归因，不参与判断）。 */
         const val SWITCH_ALL_REASON = "flymefreeform_collapse_all"
+
+        /**
+         * 收起幂等窗：450ms 调度 + 600ms 位移补间 + resize 收尾（实测到 830ms）+ 余量。
+         * 取 900ms —— 双击两击上限 300ms，第二刀必然落在窗内；再长会误伤「连着两次有意收起」。
+         */
+        const val COLLAPSE_DEDUPE_WINDOW_MS = 900L
     }
 }
 
