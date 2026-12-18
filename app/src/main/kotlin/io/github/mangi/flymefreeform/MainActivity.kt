@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.framework.setCloseIncludesMini
+import io.github.mangi.flymefreeform.framework.setWindowGestureHandleDouble
+import io.github.mangi.flymefreeform.framework.setWindowGestureHandleSingle
 import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideSingle
 import io.github.mangi.flymefreeform.ui.FlymeFreeformNavHost
@@ -96,6 +98,12 @@ class MainActivity : ComponentActivity() {
                     },
                     onWindowGestureOutsideDoubleChange = { action ->
                         repository.setWindowGestureOutsideDouble(action)
+                    },
+                    onWindowGestureHandleSingleChange = { action ->
+                        repository.setWindowGestureHandleSingle(action)
+                    },
+                    onWindowGestureHandleDoubleChange = { action ->
+                        repository.setWindowGestureHandleDouble(action)
                     },
                     onCloseIncludesMiniChange = { enabled ->
                         repository.setCloseIncludesMini(enabled)

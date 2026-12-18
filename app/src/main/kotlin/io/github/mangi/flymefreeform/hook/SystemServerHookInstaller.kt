@@ -36,6 +36,11 @@ internal class SystemServerHookInstaller(
         module.log(priority, TAG, code, throwable)
     }
 
+    /** @author bomo 小白条点击的落地实现持有者，见 [ensureNavHandleBridge]。 */
+    @Volatile
+    private var outsideTap: OutsideTapCloseHookInstaller? = null
+    private var navHandleBridgeReady = false
+
     fun install(classLoader: ClassLoader) {
         installResourcesFallback()
         // @author bomo 配置热生效：App 改完设置推过来的整份快照得有人接（详见 ConfigPushReceiver）。
@@ -45,7 +50,9 @@ internal class SystemServerHookInstaller(
         // @author bomo 必须早于协调器：角区按下的第一条流就要被吞掉，否则系统手势已经起势。
         step("SYSTEM_GESTURE_SUPPRESS") { SystemGestureSuppressor(module).install(classLoader) }
         step("OUTSIDE_TAP_CLOSE") {
-            OutsideTapCloseHookInstaller(module, configuration, environment).install(classLoader)
+            OutsideTapCloseHookInstaller(module, configuration, environment)
+                .also { outsideTap = it }
+                .install(classLoader)
         }
         step("HANDLE_SWIPE_UP") {
             HandleSwipeUpHookInstaller(module, configuration, environment).install(classLoader)
@@ -170,6 +177,9 @@ internal class SystemServerHookInstaller(
                 module.log(priority, TAG, code, throwable)
             }
         ) {
+            // @author bomo 小白条点击的接收端与配置推送共用同一个 system context，
+            // 拿到上下文就顺路把桥挂上（2026-12-19）。
+            ensureNavHandleBridge(context)
             return
         }
         if (attempt >= MAX_CONTEXT_ATTEMPTS) {
@@ -178,6 +188,26 @@ internal class SystemServerHookInstaller(
         }
         Handler(Looper.getMainLooper())
             .postDelayed({ installConfigPushReceiver(attempt + 1) }, CONTEXT_RETRY_DELAY_MS)
+    }
+
+    /**
+     * @author bomo 挂小白条点击的接收端（2026-12-19）。
+     *
+     * 触摸判定在 SystemUI（那里才有横条 View），动作执行必须回到 system_server，
+     * 两边靠 [io.github.mangi.flymefreeform.config.SharedStateProtocol.ACTION_NAV_HANDLE_TAP] 串起来。
+     */
+    private fun ensureNavHandleBridge(context: android.content.Context) {
+        if (navHandleBridgeReady) return
+        val bridge =
+            ColorOsNavHandleTapBridge(
+                context = context,
+                handler = Handler(Looper.getMainLooper()),
+                configuration = configuration,
+                logger = { priority, code, throwable -> module.log(priority, TAG, code, throwable) },
+                execute = { action -> outsideTap?.onNavHandleTap(action) },
+            )
+        bridge.register()
+        navHandleBridgeReady = true
     }
 
     /**

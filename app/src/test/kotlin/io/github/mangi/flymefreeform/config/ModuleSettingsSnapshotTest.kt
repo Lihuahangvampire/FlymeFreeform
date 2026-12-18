@@ -474,6 +474,30 @@ class ModuleSettingsSnapshotTest {
         )
     }
 
+    /** @author bomo 小白条单击 / 双击：默认无动作，写入回读不变形，受系统大类总闸约束。 */
+    @Test
+    fun navHandleGesturesDefaultToNoneAndRoundTrip() {
+        val defaults = ModuleSettingsSnapshot.readFrom(InMemoryPreferences())
+        assertEquals(WindowGestureAction.None, defaults.windowGestureHandleSingle)
+        assertEquals(WindowGestureAction.None, defaults.windowGestureHandleDouble)
+        assertFalse(defaults.windowGestureHandleSingleDeferred)
+
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(
+            windowGestureHandleSingle = WindowGestureAction.MiniFloat,
+            windowGestureHandleDouble = WindowGestureAction.Home,
+        ).writeTo(preferences.edit()).commit()
+
+        val restored = ModuleSettingsSnapshot.readFrom(preferences)
+        assertEquals(WindowGestureAction.MiniFloat, restored.windowGestureHandleSingle)
+        assertEquals(WindowGestureAction.Home, restored.windowGestureHandleDouble)
+        assertTrue("双击位有动作时单击必须延迟确认", restored.windowGestureHandleSingleDeferred)
+
+        val gateOff = restored.copy(categorySystemEnabled = false)
+        assertEquals(WindowGestureAction.None, gateOff.effectiveWindowGestureHandleSingle)
+        assertEquals(WindowGestureAction.None, gateOff.effectiveWindowGestureHandleDouble)
+    }
+
     /** @author bomo 即时建议的三级门禁：大类总闸关 / 建议总闸关时任何一类都不许冒。 */
     @Test
     fun suggestionRequiresCategoryAndMasterSwitch() {

@@ -45,6 +45,16 @@ internal object ModulePreferences {
      */
     const val KEY_CLOSE_INCLUDES_MINI = "close_includes_mini_v1"
     const val DEFAULT_CLOSE_INCLUDES_MINI = false
+
+    /**
+     * @author bomo 小白条（底部手势横条）的两个手势位（2026-12-19）。
+     *
+     * 默认 [DEFAULT_WINDOW_GESTURE_HANDLE]＝0（无动作）：装了模块但没进设置页的人，
+     * 点小白条的行为应当和原厂完全一致。
+     */
+    const val KEY_WINDOW_GESTURE_HANDLE_SINGLE = "window_gesture_handle_single_v1"
+    const val KEY_WINDOW_GESTURE_HANDLE_DOUBLE = "window_gesture_handle_double_v1"
+    const val DEFAULT_WINDOW_GESTURE_HANDLE = 0
     const val KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED = "handle_swipe_up_to_mini_enabled"
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"

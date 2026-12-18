@@ -1,0 +1,114 @@
+package io.github.mangi.flymefreeform.gesture
+
+import android.view.ViewConfiguration
+
+/**
+ * @author bomo 小白条（底部手势横条）上的「单击 / 双击」识别（2026-12-19）。
+ *
+ * ## 为什么单独一个引擎
+ *
+ * 窗外点击那套 [OutsideTapGestureEngine] 判的是「点在小窗外面」，位置是它判断的核心；
+ * 小白条这里只判「这一下按在横条上算不算一次点击」，位置只用来否决（滑动了就不是点击）。
+ * 输入量、否决条件、双击语义都不同，硬塞进一个状态机会让两边都难读。
+ *
+ * ## 判据
+ *
+ * - 位移超过 [slopPx]（系统 `ViewConfiguration` 的触摸阈值）→ 这一下是滑动，整条丢弃；
+ * - 按住超过 [longPressMs] → 视为长按，丢弃；
+ * - 两次点击间隔不超过 [doubleTapMs] → 第二下判为 [TapKind.Double]，并吃掉先前那一击；
+ * - 其余情况判 [TapKind.Single]，同时记下时刻，让紧跟着的第二下能合成双击。
+ *
+ * 「单击要不要先等一下」由调用方决定（配了双击动作才等），引擎只负责识别。
+ */
+internal class NavHandleGestureEngine(
+    private val slopPx: Float = DEFAULT_SLOP_DP,
+    private val longPressMs: Long = DEFAULT_LONG_PRESS_MS,
+    private val doubleTapMs: Long = DEFAULT_DOUBLE_TAP_MS,
+) {
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+    private var tracking = false
+
+    private var pendingSingleAt = 0L
+    private var pendingSingle = false
+
+    /** `ACTION_DOWN`：开始记录，并顺手清掉已经过期的挂起单击。 */
+    fun begin(x: Float, y: Float, at: Long) {
+        expirePending(at)
+        downX = x
+        downY = y
+        downAt = at
+        tracking = true
+    }
+
+    /** `ACTION_UP`：是点击就给出判定，否则返回 null。 */
+    fun finish(x: Float, y: Float, at: Long): TapKind? {
+        if (!tracking) return null
+        tracking = false
+        expirePending(at)
+        val dx = x - downX
+        val dy = y - downY
+        if (dx * dx + dy * dy > slopPx * slopPx) return null
+        if (at - downAt > longPressMs) return null
+        if (pendingSingle && at - pendingSingleAt <= doubleTapMs) {
+            pendingSingle = false
+            pendingSingleAt = 0L
+            return TapKind.Double
+        }
+        pendingSingle = true
+        pendingSingleAt = at
+        return TapKind.Single
+    }
+
+    /** 手势被打断（多指、取消）：只清当前这一下，不动已经挂起的那一击。 */
+    fun interrupt() {
+        tracking = false
+    }
+
+    /**
+     * 到点检查：挂起的单击还没被第二击吃掉，就交出去执行。
+     *
+     * 只有「双击位配了动作」的调用方才需要问这一句 —— 那种情况下单击不能当场执行，
+     * 否则双击的第一下会先触发一次单击动作。
+     */
+    fun consumePendingSingle(at: Long): Boolean {
+        if (!pendingSingle) return false
+        if (at - pendingSingleAt < doubleTapMs) return false
+        pendingSingle = false
+        pendingSingleAt = 0L
+        return true
+    }
+
+    fun hasPendingSingle(): Boolean = pendingSingle
+
+    fun reset() {
+        tracking = false
+        pendingSingle = false
+        pendingSingleAt = 0L
+    }
+
+    private fun expirePending(at: Long) {
+        if (pendingSingle && at - pendingSingleAt > doubleTapMs) {
+            pendingSingle = false
+            pendingSingleAt = 0L
+        }
+    }
+
+    companion object {
+        /** 触摸阈值兜底：取不到 ViewConfiguration 时按 8dp 折算（约 24px @3x）。 */
+        const val DEFAULT_SLOP_DP = 8f
+
+        /** 按住多久算长按（竖屏手势导航下按住横条本来就会进多任务预览）。 */
+        const val DEFAULT_LONG_PRESS_MS = 450L
+
+        /** 与系统 `ViewConfiguration.getDoubleTapTimeout()` 一致。 */
+        const val DEFAULT_DOUBLE_TAP_MS = 300L
+
+        fun slopOf(configuration: ViewConfiguration): Float =
+            configuration.scaledTouchSlop.toFloat()
+
+        fun doubleTapOf(configuration: ViewConfiguration): Long =
+            ViewConfiguration.getDoubleTapTimeout().toLong()
+    }
+}

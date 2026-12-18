@@ -110,6 +110,13 @@
     <string name="close_includes_mini_title">Also close mini windows</string>
     <string name="close_includes_mini_summary">When closing, also close the mini windows collapsed along the edge; when off, only the regular open windows are closed and mini windows stay put</string>
     <string name="window_gesture_action_mini">Collapse to mini window</string>
+    <!-- @author bomo navigation handle (bottom bar) single / double tap, 2026-12-19 -->
+    <string name="window_gesture_handle_single_title">Single tap the nav bar</string>
+    <string name="window_gesture_handle_single_summary">Runs when you tap the gesture bar at the bottom of the screen. Swipes and holds never count, and the system swipe-up-to-home is untouched. If double tap has an action too, a single tap waits about 0.3 s</string>
+    <string name="window_gesture_handle_double_title">Double tap the nav bar</string>
+    <string name="window_gesture_handle_double_summary">Runs when you tap the bottom bar twice. Once it has an action, the first tap never fires the single-tap action</string>
+    <string name="window_gesture_action_bubble">Collapse to mini bubble</string>
+    <string name="window_gesture_action_home">Go home</string>
     <string name="handle_swipe_up_to_mini_title">Swipe up quickly to switch to mini window</string>
     <string name="handle_swipe_up_to_mini_summary">Swipe up quickly on the bottom bar of a normal freeform window to turn it into a mini window</string>
     <string name="mini_long_press_mute_title">Long press a mini window or edge handle to mute</string>

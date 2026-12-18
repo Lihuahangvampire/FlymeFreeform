@@ -110,6 +110,13 @@
     <string name="close_includes_mini_title">同时关闭迷你浮窗</string>
     <string name="close_includes_mini_summary">关闭时把已经收在边上的迷你浮窗一起关掉；关闭时只关还开着的普通小窗，迷你浮窗留在原位</string>
     <string name="window_gesture_action_mini">收成迷你浮窗</string>
+    <!-- @author bomo 小白条（底部横条）单击 / 双击，2026-12-19 -->
+    <string name="window_gesture_handle_single_title">单击小白条</string>
+    <string name="window_gesture_handle_single_summary">点一下屏幕底部那条横线时执行。滑动、按住都不算，系统自己的上滑回桌面不受影响。双击也配了动作时，单击会先等约 0.3 秒</string>
+    <string name="window_gesture_handle_double_title">双击小白条</string>
+    <string name="window_gesture_handle_double_summary">连着点两下底部横线时执行。配了动作后，第一下不会先触发单击的功能</string>
+    <string name="window_gesture_action_bubble">收成迷你气泡</string>
+    <string name="window_gesture_action_home">回桌面</string>
     <string name="handle_swipe_up_to_mini_title">快速上滑切换为迷你窗</string>
     <string name="handle_swipe_up_to_mini_summary">在普通小窗底部横条快速向上滑，切换为迷你小窗</string>
     <string name="mini_long_press_mute_title">长按迷你窗 / 侧边小条静音</string>

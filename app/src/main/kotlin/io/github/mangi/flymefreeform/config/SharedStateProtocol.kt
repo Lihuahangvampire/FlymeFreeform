@@ -69,6 +69,18 @@ internal object SharedStateProtocol {
     /** [io.github.mangi.flymefreeform.hook.back.SideSwipeAction] 的 name。 */
     const val EXTRA_SIDE_SWIPE_ACTION = "side_swipe_action"
 
+    /**
+     * @author bomo 小白条点击（2026-12-19）：SystemUI 判出「横条上的单击 / 双击」之后，
+     * 把要执行的动作交给 system_server。
+     *
+     * 分工与侧滑完全相同：横条的触摸只存在于 SystemUI 的 View 里，而关窗 / 收迷你 / 收气泡
+     * 都要动 WMS 里的 Task。回桌面不在此列 —— 那是 SystemUI 自己就能起的 HOME intent。
+     */
+    const val ACTION_NAV_HANDLE_TAP = "io.github.mangi.flymefreeform.action.NAV_HANDLE_TAP"
+
+    /** [io.github.mangi.flymefreeform.config.WindowGestureAction] 的 name。 */
+    const val EXTRA_NAV_HANDLE_ACTION = "nav_handle_action"
+
     /** 起手是否在屏幕左半边：打开面板时据此选分组。 */
     const val EXTRA_GESTURE_LEFT = "gesture_left"
     const val EXTRA_GESTURE_X = "gesture_x"

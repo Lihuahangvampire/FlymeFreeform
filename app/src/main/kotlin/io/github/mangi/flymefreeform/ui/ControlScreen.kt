@@ -101,6 +101,9 @@ internal fun ControlScreen(
     /** @author bomo 手势位模型：窗外单击 / 双击各绑一个功能（2026-12-19）。 */
     onWindowGestureOutsideSingleChange: (WindowGestureAction) -> Unit,
     onWindowGestureOutsideDoubleChange: (WindowGestureAction) -> Unit,
+    /** @author bomo 小白条单击 / 双击各绑一个功能（2026-12-19）。 */
+    onWindowGestureHandleSingleChange: (WindowGestureAction) -> Unit,
+    onWindowGestureHandleDoubleChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     /** @author bomo 长按迷你窗静音（小窗域）。 */
     onMiniLongPressActionChange: (String) -> Unit,
@@ -344,6 +347,10 @@ internal fun ControlScreen(
                                 onWindowGestureOutsideSingleChange,
                             onWindowGestureOutsideDoubleChange =
                                 onWindowGestureOutsideDoubleChange,
+                            onWindowGestureHandleSingleChange =
+                                onWindowGestureHandleSingleChange,
+                            onWindowGestureHandleDoubleChange =
+                                onWindowGestureHandleDoubleChange,
                             onCloseIncludesMiniChange = onCloseIncludesMiniChange,
                             onMiniLongPressActionChange = onMiniLongPressActionChange,
                             onAutoDockEnabledChange = onAutoDockEnabledChange,

@@ -87,6 +87,10 @@ internal data class ModuleSettingsSnapshot(
 
     /** @author bomo 「关闭小窗」是否连带关掉已收起的迷你浮窗（默认否）。 */
     val closeIncludesMini: Boolean = ModulePreferences.DEFAULT_CLOSE_INCLUDES_MINI,
+
+    /** @author bomo 小白条单击 / 双击绑定（默认 0 = 无动作，与未装模块一致）。 */
+    val windowGestureHandleSingle: WindowGestureAction = WindowGestureAction.None,
+    val windowGestureHandleDouble: WindowGestureAction = WindowGestureAction.None,
     val handleSwipeUpToMiniEnabled: Boolean =
         ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
@@ -282,33 +286,7 @@ internal data class ModuleSettingsSnapshot(
                 else -> outsideTapAction
             }
 
-    /**
-     * @author bomo 窗外单击 / 双击的**生效**动作（系统大类总闸关闭时一律 [WindowGestureAction.None]）。
-     *
-     * 未接入通道的档位（[WindowGestureAction.MiniBubble]）按 [WindowGestureAction.None] 处理：
-     * 宁可什么都不做，也不要扩了触摸区却不响应 —— 那会变成「点窗外没反应、下方应用也被吃掉」。
-     */
-    val effectiveWindowGestureOutsideSingle: WindowGestureAction
-        get() =
-            windowGestureOutsideSingle
-                .takeIf { categorySystemEnabled && it.isReachable }
-                ?: WindowGestureAction.None
-
-    val effectiveWindowGestureOutsideDouble: WindowGestureAction
-        get() =
-            windowGestureOutsideDouble
-                .takeIf { categorySystemEnabled && it.isReachable }
-                ?: WindowGestureAction.None
-
-    /** 窗外是否还需要接住点击（两个位置全 [WindowGestureAction.None] 时直接穿透）。 */
-    val windowGestureNeedsOutsideRegion: Boolean
-        get() =
-            effectiveWindowGestureOutsideSingle != WindowGestureAction.None ||
-                effectiveWindowGestureOutsideDouble != WindowGestureAction.None
-
-    /** 双击位配了动作时，单击必须等双击超时才能执行，否则双击第一下就会误触。 */
-    val windowGestureSingleDeferred: Boolean
-        get() = effectiveWindowGestureOutsideDouble != WindowGestureAction.None
+    // 手势位的「生效值」派生在 WindowGestureEffective.kt（同包扩展属性，行数门禁所致）。
 
     /** @author bomo 数量上限是否生效（受小窗大类总闸约束；0 = 跟随系统即不干预）。 */
     val zoomLimitActive: Boolean
@@ -587,6 +565,14 @@ internal data class ModuleSettingsSnapshot(
             // @author bomo 只要写过新键就置位：之后读取一律走新模型，旧键不再参与计算。
             .putBoolean(ModulePreferences.KEY_WINDOW_GESTURE_MIGRATED, true)
             .putBoolean(ModulePreferences.KEY_CLOSE_INCLUDES_MINI, closeIncludesMini)
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_SINGLE,
+                windowGestureHandleSingle.storedValue,
+            )
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_DOUBLE,
+                windowGestureHandleDouble.storedValue,
+            )
             .putBoolean(ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED, handleSwipeUpToMiniEnabled)
             .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
             .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
@@ -824,9 +810,23 @@ internal data class ModuleSettingsSnapshot(
                 } else {
                     legacyGesture.second
                 }
+            // @author bomo 小白条两个手势位：新键，无迁移来源，默认无动作。
+            val windowGestureHandleSingle =
+                WindowGestureAction.fromStoredValue(
+                    preferences.getInt(
+                        ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_SINGLE,
+                        ModulePreferences.DEFAULT_WINDOW_GESTURE_HANDLE,
+                    ),
+                )
+            val windowGestureHandleDouble =
+                WindowGestureAction.fromStoredValue(
+                    preferences.getInt(
+                        ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_DOUBLE,
+                        ModulePreferences.DEFAULT_WINDOW_GESTURE_HANDLE,
+                    ),
+                )
             val handleSwipeUpToMiniEnabled =
-                preferences.getBoolean(
-                    ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
+                preferences.getBoolean(                    ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
                     ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
                 )
             val fillOuterWithRecent =
@@ -995,6 +995,8 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_CLOSE_INCLUDES_MINI,
                         ModulePreferences.DEFAULT_CLOSE_INCLUDES_MINI,
                     ),
+                windowGestureHandleSingle = windowGestureHandleSingle,
+                windowGestureHandleDouble = windowGestureHandleDouble,
                 handleSwipeUpToMiniEnabled = handleSwipeUpToMiniEnabled,
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(

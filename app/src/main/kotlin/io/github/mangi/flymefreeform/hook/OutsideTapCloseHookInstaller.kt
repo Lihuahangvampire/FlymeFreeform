@@ -17,6 +17,11 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.config.OutsideTapCloseMode
 import io.github.mangi.flymefreeform.config.WindowGestureAction
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureHandleDouble
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureHandleSingle
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureOutsideDouble
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureOutsideSingle
+import io.github.mangi.flymefreeform.config.windowGestureNeedsOutsideRegion
 import io.github.mangi.flymefreeform.gesture.OutsideTapGestureEngine
 import io.github.mangi.flymefreeform.gesture.TapKind
 import io.github.mangi.flymefreeform.hook.zoom.MiniDockWindow
@@ -37,6 +42,25 @@ internal class OutsideTapCloseHookInstaller(
 ) {
     private var lastFailureLogAt = -FAILURE_LOG_INTERVAL_MS
 
+    /** hook 建好之后的访问器；小白条点击的接收端要靠它执行动作。 */
+    @Volatile
+    private var access: ColorOsOutsideTapAccess? = null
+
+    /**
+     * @author bomo 小白条点击落地（2026-12-19）：SystemUI 判出点击后经广播回到这里，
+     * 用当前还活着的小窗控制器执行「关闭 / 收迷你浮窗 / 收迷你气泡」。
+     *
+     * 回桌面不经过这里 —— SystemUI 自己能起 HOME intent。
+     */
+    fun onNavHandleTap(action: WindowGestureAction) {
+        val target = access
+        if (target == null) {
+            logDiagnostic("NAV_TAP_NO_ACCESS")
+            return
+        }
+        target.runGlobalAction(action, configuration.snapshot.closeIncludesMini)
+    }
+
     fun install(classLoader: ClassLoader) {
         try {
             val listenerClass = classLoader.loadClass(TOUCH_LISTENER_CLASS)
@@ -49,7 +73,7 @@ internal class OutsideTapCloseHookInstaller(
                 listenerClass.getDeclaredMethod("onPointerEvent", MotionEvent::class.java)
             val updateTouchableRegion =
                 captionClass.getDeclaredMethod("updateTouchableRegion", Region::class.java)
-            val access =
+            val tapAccess =
                 ColorOsOutsideTapAccess(
                     listenerClass = listenerClass,
                     controllerClass = controllerClass,
@@ -65,22 +89,25 @@ internal class OutsideTapCloseHookInstaller(
                         settings.categoryZoomEnabled && settings.zoomMaxWindows >= 2
                     },
                 )
+            access = tapAccess
             module
                 .hook(updateTouchableRegion)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .setId("flymefreeform.system.outside_tap_input_region")
                 .intercept { chain ->
                     val caption = chain.thisObject ?: return@intercept chain.proceed()
+                    // 小白条点击不经过 onPointerEvent，控制器只能从这里顺手记住。
+                    tapAccess.bindController(caption)
                     val originalRegion = chain.getArg(0) as? Region ?: return@intercept chain.proceed()
                     val protectedRegion =
                         try {
-                            access.buildProtectedRegion(caption, originalRegion, configuration.snapshot)
+                            tapAccess.buildProtectedRegion(caption, originalRegion, configuration.snapshot)
                         } catch (exception: ReflectiveOperationException) {
-                            access.clearProtection(caption)
+                            tapAccess.clearProtection(caption)
                             logFailure("OUTSIDE_TAP_REGION_REFLECTION_FAILED", exception)
                             null
                         } catch (exception: RuntimeException) {
-                            access.clearProtection(caption)
+                            tapAccess.clearProtection(caption)
                             logFailure("OUTSIDE_TAP_REGION_FAILED", exception)
                             null
                         }
@@ -88,11 +115,11 @@ internal class OutsideTapCloseHookInstaller(
                         return@intercept chain.proceed()
                     }
                     val result = chain.proceed(arrayOf(protectedRegion.region))
-                    access.markProtected(caption, protectedRegion.task)
+                    tapAccess.markProtected(caption, protectedRegion.task)
                     result
                 }
-            configuration.observe(access::onConfigurationChanged)
-            environment.observe { access.onConfigurationChanged(configuration.snapshot) }
+            configuration.observe(tapAccess::onConfigurationChanged)
+            environment.observe { tapAccess.onConfigurationChanged(configuration.snapshot) }
             module
                 .hook(onPointerEvent)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -103,13 +130,13 @@ internal class OutsideTapCloseHookInstaller(
                     val hit =
                         if (listener != null && event != null) {
                             try {
-                                access.beforeOriginal(listener, event, configuration.snapshot)
+                                tapAccess.beforeOriginal(listener, event, configuration.snapshot)
                             } catch (exception: ReflectiveOperationException) {
-                                access.interrupt(listener)
+                                tapAccess.interrupt(listener)
                                 logFailure("OUTSIDE_TAP_RUNTIME_REFLECTION_FAILED", exception)
                                 null
                             } catch (exception: RuntimeException) {
-                                access.interrupt(listener)
+                                tapAccess.interrupt(listener)
                                 logFailure("OUTSIDE_TAP_RUNTIME_FAILED", exception)
                                 null
                             }
@@ -120,7 +147,7 @@ internal class OutsideTapCloseHookInstaller(
                     if (listener != null && hit != null) {
                         try {
                             // @author bomo 手势位模型：命中哪个位置由引擎给出，做什么由配置决定。
-                            access.applyOutsideTap(listener, hit, configuration.snapshot)
+                            tapAccess.applyOutsideTap(listener, hit, configuration.snapshot)
                         } catch (exception: ReflectiveOperationException) {
                             logFailure("OUTSIDE_TAP_CLOSE_REFLECTION_FAILED", exception)
                         } catch (exception: RuntimeException) {
@@ -161,6 +188,16 @@ internal class OutsideTapCloseHookInstaller(
         private val multiWindowActive: () -> Boolean,
     ) {
         private val controllerField = listenerClass.requiredField("this$0")
+
+        /**
+         * @author bomo 最近一次见过的小窗控制器（2026-12-19）。
+         *
+         * 小白条点击由 SystemUI 发现、经广播回到 system_server，此时手上没有
+         * `onPointerEvent` 的 listener 实例。窗口每次建/改触摸区都会经过
+         * `FlexibleCaptionView#updateTouchableRegion`，从那里顺手记住控制器即可。
+         */
+        @Volatile
+        private var boundController: Any? = null
         private var multiSkipLogged = false
 
         /** 收起动作的幂等时间窗终点（uptimeMillis）。见 collapseNow 注释。 */
@@ -426,6 +463,40 @@ internal class OutsideTapCloseHookInstaller(
                 }
             }
 
+        /** 从小窗标题条记住控制器，见 [boundController]。 */
+        fun bindController(caption: Any) {
+            runCatching { captionControllerField.get(caption) }
+                .getOrNull()
+                ?.let { boundController = it }
+        }
+
+        /**
+         * @author bomo 小白条点击执行（2026-12-19）：没有具体窗口上下文，一律按「全部」处理。
+         *
+         * 三个动作本来就是全局的（关闭全部 / 全部收迷你浮窗 / 全部收气泡），
+         * 与小窗被点的位置无关，所以不需要 listener。
+         */
+        fun runGlobalAction(action: WindowGestureAction, includeMini: Boolean) {
+            if (!environmentAllowed()) {
+                onDiagnostic("NAV_TAP_DISABLED")
+                return
+            }
+            val controller = boundController
+            if (controller == null) {
+                onDiagnostic("NAV_TAP_NO_CONTROLLER")
+                return
+            }
+            runCatching {
+                when (action) {
+                    WindowGestureAction.Close -> closeAll(controller, includeMini)
+                    WindowGestureAction.MiniFloat -> collapseAllToMiniOf(controller)
+                    WindowGestureAction.MiniBubble -> collapseAllToBubbleOf(controller)
+                    WindowGestureAction.Home -> goHomeOf(controller)
+                    WindowGestureAction.None -> Unit
+                }
+            }.onFailure { onDiagnostic("NAV_TAP_ACTION_FAILED") }
+        }
+
         /**
          * @author bomo 命中手势位之后的分派入口（在原厂 `onPointerEvent` 之后调用）。
          *
@@ -460,12 +531,102 @@ internal class OutsideTapCloseHookInstaller(
             when (action) {
                 WindowGestureAction.Close -> closeIfStillValid(listener, task, includeMini)
                 WindowGestureAction.MiniFloat -> collapseAllToMini(listener)
-                WindowGestureAction.None,
-                WindowGestureAction.Home,
-                WindowGestureAction.MiniBubble,
-                -> onDiagnostic("OUTSIDE_TAP_ACTION_UNWIRED_" + action.name)
+                WindowGestureAction.MiniBubble -> collapseAllToBubble(listener)
+                WindowGestureAction.Home -> goHome(listener)
+                WindowGestureAction.None -> Unit
             }
         }
+
+        /**
+         * @author bomo 收成迷你气泡（2026-12-19）。
+         *
+         * 走系统自己的菜单通道 `notifyFlexibleTaskEvent(taskId, 2002, null)` —— 反编译
+         * `case 2002` 里是一条完整链路：`startMinimize(zoomInfo, "2")` → `exitFloatWindow(task, "7")`
+         * → `ExitFlexibleTaskToFloatStrategy(source=2)`，逐扇补一个气泡，不动小窗位置。
+         */
+        private fun collapseAllToBubble(listener: Any) {
+            val controller = controllerField.get(listener) ?: return
+            collapseAllToBubbleOf(controller)
+        }
+
+        private fun collapseAllToBubbleOf(controller: Any) {
+            if (!environmentAllowed()) return
+            val targets = flexibleTasksByFlag(controller, FLAG_FULL_WINDOW)
+            if (targets.isEmpty()) {
+                onDiagnostic("OUTSIDE_BUBBLE_NO_TARGET")
+                return
+            }
+            val notify =
+                runCatching {
+                    controller.javaClass
+                        .getMethod(
+                            "notifyFlexibleTaskEvent",
+                            Int::class.javaPrimitiveType!!,
+                            Int::class.javaPrimitiveType!!,
+                            android.os.Bundle::class.java,
+                        ).apply { isAccessible = true }
+                }.getOrNull()
+            if (notify == null) {
+                onDiagnostic("OUTSIDE_BUBBLE_NO_METHOD")
+                return
+            }
+            var done = 0
+            targets.forEach { target ->
+                val id = taskIdOf(target)
+                if (id <= 0) {
+                    onDiagnostic("OUTSIDE_BUBBLE_NO_ID")
+                    return@forEach
+                }
+                runCatching { notify.invoke(controller, id, EVENT_TO_BUBBLE, null) }
+                    .onSuccess { done++ }
+                    .onFailure { failure ->
+                        val root = (failure as? InvocationTargetException)?.targetException ?: failure
+                        onDiagnostic("OUTSIDE_BUBBLE_FAIL_" + root.javaClass.simpleName)
+                    }
+            }
+            onDiagnostic("OUTSIDE_BUBBLE_DONE_n" + done)
+        }
+
+        /** 回桌面（小白条功能之一）：直接起 HOME intent，与导航键同一条系统路径。 */
+        private fun goHome(listener: Any) {
+            val controller = controllerField.get(listener) ?: return
+            goHomeOf(controller)
+        }
+
+        private fun goHomeOf(controller: Any) {
+            val context =
+                runCatching {
+                    controller.javaClass
+                        .getDeclaredField("mContext")
+                        .apply { isAccessible = true }
+                        .get(controller) as? Context
+                }.getOrNull()
+            if (context == null) {
+                onDiagnostic("OUTSIDE_HOME_NO_CONTEXT")
+                return
+            }
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_MAIN)
+                        .addCategory(android.content.Intent.CATEGORY_HOME)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                onDiagnostic("OUTSIDE_HOME_DONE")
+            }.onFailure { onDiagnostic("OUTSIDE_HOME_FAILED") }
+        }
+
+        /** 取 Task 的 id；字段与方法两条路都试，取不到返回 -1。 */
+        private fun taskIdOf(task: Any): Int =
+            runCatching {
+                // Task.mTaskId 是 private，getField 只找 public —— 得用 getDeclaredField。
+                task.javaClass
+                    .getDeclaredField("mTaskId")
+                    .apply { isAccessible = true }
+                    .getInt(task)
+            }.recoverCatching {
+                val info = task.javaClass.methods.first { it.name == "getTaskInfo" }.invoke(task)
+                info.javaClass.getField("taskId").getInt(info)
+            }.getOrDefault(-1)
 
         /** 单击延迟确认到点：取到挂起的点击才执行，被第二击吃掉就什么都不做。 */
         private fun runDeferredSingle(
@@ -535,8 +696,12 @@ internal class OutsideTapCloseHookInstaller(
 
         /** 把当前所有小窗收成框架迷你窗（`FlexibleTaskController.changeFullToMiniWindow`）。 */
         fun collapseAllToMini(listener: Any) {
-            if (!environmentAllowed()) return
             val controller = controllerField.get(listener) ?: return
+            collapseAllToMiniOf(controller)
+        }
+
+        fun collapseAllToMiniOf(controller: Any) {
+            if (!environmentAllowed()) return
             val expected = flexibleTaskCount(controller)
             if (expected <= 0) return
             // 开新窗那一下的点击同样落在窗外（用户 2026-12-17：开第二扇，第一扇当场就被收了）。
@@ -617,6 +782,14 @@ internal class OutsideTapCloseHookInstaller(
          *    表现就是「已经缩小滑过去了，落定后又整体再刷新一下」。
          */
         private fun switchAllToMini(controller: Any, expected: Int): Boolean {
+            // @author bomo 前置静默（2026-12-19）：`switchStateAll` 自己就有
+            // `isAnimatingSwitchToZoom || mInOrientationChanging` 的静默 return，
+            // 上一批还没跑完时再下发只会得到一行 `init animation info fail` 和一地残标。
+            // 已经在切了就直接认下这一刀 —— 正在跑的那次会把同样的窗口收好。
+            if (isSwitchingToZoom(controller)) {
+                onDiagnostic("OUTSIDE_MINI_SWITCH_BUSY")
+                return true
+            }
             val invoked =
                 runCatching {
                     controller.javaClass
@@ -642,6 +815,17 @@ internal class OutsideTapCloseHookInstaller(
             )
             return true
         }
+
+        /** `FlexibleWindowManagerService.isAnimatingSwitchToZoom()`；取不到按「没在动画」处理。 */
+        private fun isSwitchingToZoom(controller: Any): Boolean =
+            runCatching {
+                val service =
+                    controller.javaClass
+                        .getDeclaredField("mFlexibleWindowManagerService")
+                        .apply { isAccessible = true }
+                        .get(controller) ?: return false
+                service.javaClass.getMethod("isAnimatingSwitchToZoom").invoke(service) as Boolean
+            }.getOrDefault(false)
 
         /**
          * 清掉残留的「正在切迷你」标记（flexibleCustomTransitionType 1024）。
@@ -766,6 +950,9 @@ internal class OutsideTapCloseHookInstaller(
 
         /** `getAllFlexibleTasksByFlag` 里「全屏小窗」对应的 flag（0=全表、1=mini、2=全屏）。 */
         private val FLAG_FULL_WINDOW = 2
+
+        /** `notifyFlexibleTaskEvent` 的「收成迷你气泡」事件码（反编译 `case 2002`）。 */
+        private val EVENT_TO_BUBBLE = 2002
 
         /** 这一次「关闭」是否有可关对象。 */
         private fun hasCloseTarget(controller: Any, includeMini: Boolean): Boolean =

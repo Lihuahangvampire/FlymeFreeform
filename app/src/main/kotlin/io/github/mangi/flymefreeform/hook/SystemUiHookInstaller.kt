@@ -85,6 +85,9 @@ internal class SystemUiHookInstaller(
                             configuration.observe { applyBar(it) }
                             ContactBarHook(module, bar, context).install(classLoader)
                         }.onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_HOOK_INSTALL_FAILED", it) }
+                        // @author bomo 小白条单击/双击：横条 View 只在 SystemUI 里，
+                        // 动作交给 system_server 的接收端（见 ColorOsNavHandleTapBridge）。
+                        NavHandleTapHook(module, configuration, context).install(classLoader)
                         // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
                         // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用
                         // 底部按钮，属于纯副作用，默认不再启用；保留实现供旧版本回退。

@@ -21,3 +21,12 @@ internal fun FrameworkConnectionRepository.setWindowGestureOutsideDouble(action:
 internal fun FrameworkConnectionRepository.setCloseIncludesMini(enabled: Boolean) {
     updateSettings { it.copy(closeIncludesMini = enabled) }
 }
+
+/** @author bomo 小白条单击 / 双击绑定（2026-12-19）。 */
+internal fun FrameworkConnectionRepository.setWindowGestureHandleSingle(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureHandleSingle = action) }
+}
+
+internal fun FrameworkConnectionRepository.setWindowGestureHandleDouble(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureHandleDouble = action) }
+}

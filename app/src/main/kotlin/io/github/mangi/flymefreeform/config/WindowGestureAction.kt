@@ -8,8 +8,8 @@ package io.github.mangi.flymefreeform.config
  * [withOutsideTapAction] 互相压值，用户没法表达「单击收迷你、双击关闭」这类组合。
  * 新模型是二维表：每个手势位（窗外单击 / 窗外双击 / 小白条单击 / 小白条双击）各自选一个功能。
  *
- * [MiniBubble] 的通道（`startMinimize` / `isMinimizedTask`）尚未接入，列表里保留是为了
- * 存储值稳定（已发布的整数含义不可改），UI 不暴露。
+ * 五档都已接线（2026-12-19）：[Close] 走 `exitFlexibleTask`、[MiniFloat] 走 `switchStateAll(2)`、
+ * [MiniBubble] 走 `notifyFlexibleTaskEvent(2002)`、[Home] 起 HOME intent。
  *
  * 存储值属于配置格式，新增只能追加。
  */
@@ -23,7 +23,7 @@ internal enum class WindowGestureAction(val storedValue: Int) {
     /** 全部收成框架迷你浮窗（原厂 `switchStateAll(2)`，带位移补间）。 */
     MiniFloat(2),
 
-    /** 全部收成迷你气泡（通道未接，UI 不暴露）。 */
+    /** 全部收成迷你气泡（`notifyFlexibleTaskEvent` 的 2002）。 */
     MiniBubble(3),
 
     /** 回到桌面。 */
@@ -34,9 +34,9 @@ internal enum class WindowGestureAction(val storedValue: Int) {
     val needsOutsideRegion: Boolean
         get() = this != None
 
-    /** 是否已具备可执行通道；未接入的档位只在存储层保留，不参与 UI 与判定。 */
+    /** 是否已具备可执行通道。五档全部接线，保留此属性作为调用方的显式语义。 */
     val isReachable: Boolean
-        get() = this != MiniBubble
+        get() = true
 
     companion object {
         fun fromStoredValue(value: Int): WindowGestureAction =

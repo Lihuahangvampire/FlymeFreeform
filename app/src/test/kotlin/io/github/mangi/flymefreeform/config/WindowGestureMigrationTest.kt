@@ -30,12 +30,12 @@ class WindowGestureMigrationTest {
     }
 
     @Test
-    fun miniBubbleIsPreservedButUnreachable() {
+    fun miniBubbleIsPreservedAndNowReachable() {
         val (single, _) =
             migrateLegacyOutsideTap(OutsideTapCloseMode.Disabled, OutsideTapAction.MiniBubble)
         assertEquals(WindowGestureAction.MiniBubble, single)
-        // 通道未接：迁移后保留存储值，但生效判定按 None 处理，UI 也不暴露。
-        assertEquals(false, single.isReachable)
+        // 2026-12-19 通道接通（notifyFlexibleTaskEvent(2002)）：迁移值原样保留，且可以直接生效。
+        assertEquals(true, single.isReachable)
     }
 
     @Test
@@ -47,13 +47,27 @@ class WindowGestureMigrationTest {
     }
 
     @Test
-    fun unreachableGestureFallsBackToNoneWhenEffective() {
+    fun reachableGestureStaysEffective() {
         val snapshot =
             ModuleSettingsSnapshot(
                 windowGestureOutsideSingle = WindowGestureAction.MiniBubble,
                 windowGestureOutsideDouble = WindowGestureAction.None,
             )
-        assertEquals(WindowGestureAction.None, snapshot.effectiveWindowGestureOutsideSingle)
+        // 五档都已接线，没有「选了却按无动作处理」的档位。
+        assertEquals(WindowGestureAction.MiniBubble, snapshot.effectiveWindowGestureOutsideSingle)
+        assertEquals(true, snapshot.windowGestureNeedsOutsideRegion)
+    }
+
+    @Test
+    fun homeOnlyOnHandleStillKeepsOutsideRegionOff() {
+        val snapshot =
+            ModuleSettingsSnapshot(
+                windowGestureOutsideSingle = WindowGestureAction.None,
+                windowGestureOutsideDouble = WindowGestureAction.None,
+                windowGestureHandleSingle = WindowGestureAction.Home,
+            )
+        assertEquals(true, snapshot.effectiveWindowGestureHandleSingle.isReachable)
+        assertEquals(WindowGestureAction.Home, snapshot.effectiveWindowGestureHandleSingle)
         assertEquals(false, snapshot.windowGestureNeedsOutsideRegion)
     }
 
