@@ -1254,3 +1254,77 @@ task.moveToFront("toggle-flexible-window-by-app")
 - 小白条两个位置与 `Home` 动作通道未接（B2）。
 - `MiniBubble` 通道未接（`WindowGestureAction.MiniBubble` 已有存储值）。
 - 旧键 `outside_tap_close_mode_v1` / `outside_tap_action_v1` 仍写入（供回滚），迁移标记置位后不再读取。
+
+---
+
+## §21.14 关闭小窗不再连带关迷你浮窗（可选项）
+
+**提交**：`a653b00`（11 files changed, 122 insertions, 19 deletions）
+
+### 症状
+
+用户 2026-12-19：「双击关闭小窗时，会将迷你小窗也关闭了，你将其改为一个选项吧」。
+场景：屏上一扇还开着的普通小窗 + 一扇已收在右上的迷你浮窗，触发「关闭小窗」，两扇一起消失。
+
+### 根因
+
+`hook/OutsideTapCloseHookInstaller.kt` 的多开分支把 `flexibleTaskCount(controller)`（全表，含 mini）
+当作要关的扇数传给 `closeAll`，后者 `repeat(expected)` 每轮从 `mFlexibleTasks` 取第一个
+`exitFlexibleTask` —— 迷你浮窗也在同一张表里，自然被一起关掉。
+
+### 关键反编译事实（推翻上一版实现）
+
+`FlexibleTaskController.getAllFlexibleTasksByFlag(int flag, boolean sort)` 的 flag **不是**「状态位 0/1」：
+
+| flag | 过滤谓词 | 含义 |
+|---|---|---|
+| 0 | `onUserSwitched(task)` | **全表**（含 mini） |
+| 1 | `getFlexibleZoomState() == 2` | mini 浮窗 |
+| 2 | `getFlexibleZoomState() == 1` | 全屏小窗 |
+
+第一版修复照旧用了 flag 0 去「只取普通小窗」，等于换了个写法继续全表关，真机日志仍是
+`OUTSIDE_CLOSE_ALL_DONE_n2`。改正取 **flag 2** 后，诊断行变成 `OUTSIDE_CLOSE_ALL_PLAN_n1_inc0_st1`
+（1 个目标、`includeMini=0`、state=1），真机行为立刻正确。
+
+### 改法
+
+- 新键 `close_includes_mini_v1`（默认 `false`），`ModuleSettingsSnapshot.closeIncludesMini`；
+  写入口 `framework/WindowGestureSettings.kt` 的 `setCloseIncludesMini`（Repository 行数受门禁约束，
+  setter 不留在 `FrameworkConnectionRepository.kt`）。
+- `closeIfStillValid(listener, task, includeMini)`：多开分支的判定从「总数 > 0」改为 `hasCloseTarget`，
+  `includeMini=false` 时只看 flag 2；`includeMini=true` 时维持全表。
+- `closeAll(controller, includeMini)`：`false` 走 `flexibleTasksByFlag(controller, FLAG_FULL_WINDOW)`
+  快照逐个关，`true` 走 `currentSnapshot`。快照不到目标直接 return，不打日志。
+- `dispatch(listener, task, action, includeMini)` 把开关贯穿到两条执行路径（实时手势 + 挂起单击）。
+- 界面：「窗口交互」在「双击窗外」下方新增一行开关「同时关闭迷你浮窗」，**仅当某个手势位选了
+  「关闭小窗」时才出现**，避免无意义的常驻项。
+
+### 真机验证（OnePlus PHK110 / C16，`378f0d32`）
+
+场景统一为「一扇 mini 在 872 + 一扇全屏电话小窗」，双击窗外（窗口外两击在同一 shell 内下发，
+避免跨 adb 调用把间隔拉到 300ms 以上被拆成两击）：
+
+| 开关 | 计划日志 | 结果 |
+|---|---|---|
+| 关（默认） | `OUTSIDE_CLOSE_ALL_PLAN_n1_inc0_st1` | 电话小窗关闭，波点 mini **原位保留**在 872 |
+| 开 | 全表分支，两扇都走 `exitFlexibleTask` | 电话小窗与波点 mini **一并清空** |
+
+用户原本的「双击窗外＝关闭小窗、单击窗外＝收成迷你」配置保持不变；开关验完已还原为默认关。
+
+### 踩坑
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 第一次修完仍 `n2` | 误把 flag 0 当「普通小窗」 | 反编译 `lambda$getAllFlexibleTasksByFlag$71/72/73` 确认 0=全表、1=mini、2=全屏 |
+| `Const 'val' is only allowed on top level…` | `FLAG_FULL_WINDOW` 写在普通 class 内 | 去掉 `const`，改 `private val` |
+| 两次 `input tap` 被判两次单击 | 跨 adb 调用间隔 > `doubleTapTimeout` | 同一 shell 内 `input tap …; input tap …` |
+
+### 自动化
+
+- 单测 **40 例全绿**（6 文件，无新增用例：本次分支全在 hook 反射路径，与既有单测覆盖面不重叠）。
+- `gate_exit=0`；`hook/OutsideTapCloseHookInstaller.kt` 1063 行（超 700，不在基线，未阻断）。
+
+### 遗留
+
+- 迷你气泡（`MiniBubble`）与 `Home` 通道仍未接；小白条（B2）未开始。
+- `switchStateAll` 二次并发仍会打 `init animation info fail`，未加前置静默。
