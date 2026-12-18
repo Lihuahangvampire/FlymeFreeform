@@ -84,6 +84,9 @@ internal data class ModuleSettingsSnapshot(
      */
     val windowGestureOutsideSingle: WindowGestureAction = WindowGestureAction.Close,
     val windowGestureOutsideDouble: WindowGestureAction = WindowGestureAction.None,
+
+    /** @author bomo 「关闭小窗」是否连带关掉已收起的迷你浮窗（默认否）。 */
+    val closeIncludesMini: Boolean = ModulePreferences.DEFAULT_CLOSE_INCLUDES_MINI,
     val handleSwipeUpToMiniEnabled: Boolean =
         ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
@@ -583,6 +586,7 @@ internal data class ModuleSettingsSnapshot(
             )
             // @author bomo 只要写过新键就置位：之后读取一律走新模型，旧键不再参与计算。
             .putBoolean(ModulePreferences.KEY_WINDOW_GESTURE_MIGRATED, true)
+            .putBoolean(ModulePreferences.KEY_CLOSE_INCLUDES_MINI, closeIncludesMini)
             .putBoolean(ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED, handleSwipeUpToMiniEnabled)
             .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
             .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
@@ -986,6 +990,11 @@ internal data class ModuleSettingsSnapshot(
             outsideTapAction = outsideTapAction,
                 windowGestureOutsideSingle = windowGestureOutsideSingle,
                 windowGestureOutsideDouble = windowGestureOutsideDouble,
+                closeIncludesMini =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_CLOSE_INCLUDES_MINI,
+                        ModulePreferences.DEFAULT_CLOSE_INCLUDES_MINI,
+                    ),
                 handleSwipeUpToMiniEnabled = handleSwipeUpToMiniEnabled,
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(

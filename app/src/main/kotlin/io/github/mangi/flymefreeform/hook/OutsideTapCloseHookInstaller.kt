@@ -447,13 +447,18 @@ internal class OutsideTapCloseHookInstaller(
                 } else {
                     WindowGestureAction.None
                 }
-            dispatch(listener, hit.task, action)
+            dispatch(listener, hit.task, action, settings.closeIncludesMini)
         }
 
         /** 执行一个手势位绑定的功能。 */
-        private fun dispatch(listener: Any, task: Any, action: WindowGestureAction) {
+        private fun dispatch(
+            listener: Any,
+            task: Any,
+            action: WindowGestureAction,
+            includeMini: Boolean,
+        ) {
             when (action) {
-                WindowGestureAction.Close -> closeIfStillValid(listener, task)
+                WindowGestureAction.Close -> closeIfStillValid(listener, task, includeMini)
                 WindowGestureAction.MiniFloat -> collapseAllToMini(listener)
                 WindowGestureAction.None,
                 WindowGestureAction.Home,
@@ -476,7 +481,12 @@ internal class OutsideTapCloseHookInstaller(
                     } else {
                         WindowGestureAction.None
                     }
-                dispatch(listener, task, action)
+                dispatch(
+                    listener,
+                    task,
+                    action,
+                    settings.closeIncludesMini,
+                )
             }.onFailure { onDiagnostic("OUTSIDE_TAP_DEFERRED_FAILED") }
         }
 
@@ -488,7 +498,7 @@ internal class OutsideTapCloseHookInstaller(
             synchronized(engines) { engines.values.forEach(OutsideTapGestureEngine::interrupt) }
         }
 
-        fun closeIfStillValid(listener: Any, task: Any) {
+        fun closeIfStillValid(listener: Any, task: Any, includeMini: Boolean) {
             if (!environmentAllowed()) return
             val controller = controllerField.get(listener) ?: return
             // 多开生效时，「点窗外」= 收起全部小窗（用户 2026-12-13 指定）。
@@ -505,8 +515,8 @@ internal class OutsideTapCloseHookInstaller(
                                     multiSkipLogged = true
                                     onDiagnostic("OUTSIDE_CLOSE_ALL_TREATED_AS_LAUNCH_n" + snapshot)
                                 }
-                            } else if (now > 0) {
-                                closeAll(controller, now)
+                            } else if (hasCloseTarget(controller, includeMini)) {
+                                closeAll(controller, includeMini)
                             }
                         }.onFailure { onDiagnostic("OUTSIDE_CLOSE_ALL_FAILED") }
                     },
@@ -724,21 +734,60 @@ internal class OutsideTapCloseHookInstaller(
             }
         }
 
-        /** 逐扇 exitFlexibleTask，把当前所有小窗收起。 */
-        private fun closeAll(controller: Any, expected: Int) {
-            repeat(expected) {
-                val tasks = flexibleTasksField.get(controller) ?: return
-                val first =
-                    synchronized(tasks) {
-                        (tasks as? Iterable<*>)?.filterNotNull()?.firstOrNull()
-                    } ?: return
-                runCatching { exitFlexibleTask.invokeUnwrapped(controller, first, true, 0, 0) }
+        /**
+         * 逐扇 exitFlexibleTask 关闭。
+         *
+         * @param includeMini true = 按 `mFlexibleTasks` 全表关（含已收起的迷你浮窗）；
+         *   false = 只关还开着的普通小窗，迷你浮窗留在原位（用户 2026-12-19 默认口径）。
+         *   旧实现一律全表关，`getAllFlexibleTasksByFlag` 取不到时才回退到全表。
+         */
+        private fun closeAll(controller: Any, includeMini: Boolean) {
+            val targets =
+                if (includeMini) {
+                    currentSnapshot(controller)
+                } else {
+                    // flag 语义（FlexibleTaskController.getAllFlexibleTasksByFlag）：
+                    // 0 = 全表、1 = mini、2 = 全屏小窗。只关普通小窗必须取 2，取 0 会连迷你一起关。
+                    flexibleTasksByFlag(controller, FLAG_FULL_WINDOW).takeIf { it.isNotEmpty() }
+                        ?: return
+                }
+            var done = 0
+            targets.forEach { target ->
+                runCatching {
+                    exitFlexibleTask.invokeUnwrapped(controller, target, true, 0, 0)
+                    done++
+                }
             }
-            if (!multiSkipLogged) {
+            if (done > 0 && !multiSkipLogged) {
                 multiSkipLogged = true
-                onDiagnostic("OUTSIDE_CLOSE_ALL_DONE_n" + expected)
+                onDiagnostic("OUTSIDE_CLOSE_ALL_DONE_n" + done)
             }
         }
+
+        /** `getAllFlexibleTasksByFlag` 里「全屏小窗」对应的 flag（0=全表、1=mini、2=全屏）。 */
+        private val FLAG_FULL_WINDOW = 2
+
+        /** 这一次「关闭」是否有可关对象。 */
+        private fun hasCloseTarget(controller: Any, includeMini: Boolean): Boolean =
+            if (includeMini) {
+                flexibleTaskCount(controller) > 0
+            } else {
+                flexibleTaskCountByFlag(controller, FLAG_FULL_WINDOW) > 0
+            }
+
+        /** 指定 flag 的柔性任务快照；反射失败返回空表（调用方据此判定「没有可关对象」）。 */
+        private fun flexibleTasksByFlag(controller: Any, flag: Int): List<Any> =
+            runCatching {
+                val method =
+                    controller.javaClass.getDeclaredMethod(
+                        "getAllFlexibleTasksByFlag",
+                        Int::class.javaPrimitiveType!!,
+                        Boolean::class.javaPrimitiveType!!,
+                    )
+                method.isAccessible = true
+                (method.invoke(controller, flag, true) as? Collection<*>)?.filterNotNull()?.toList()
+                    .orEmpty()
+            }.getOrDefault(emptyList())
 
         private fun beginOutsideTap(
             engine: OutsideTapGestureEngine,

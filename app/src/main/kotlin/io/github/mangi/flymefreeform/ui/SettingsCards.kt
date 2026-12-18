@@ -725,6 +725,7 @@ internal fun WindowInteractionCard(
     state: FrameworkConnectionState,
     onWindowGestureOutsideSingleChange: (WindowGestureAction) -> Unit,
     onWindowGestureOutsideDoubleChange: (WindowGestureAction) -> Unit,
+    onCloseIncludesMiniChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
     onAutoDockEnabledChange: (Boolean) -> Unit,
     onNavigateToAutoDockApps: () -> Unit,
@@ -783,6 +784,19 @@ internal fun WindowInteractionCard(
                     gestureOptions.getOrNull(index)?.let(onWindowGestureOutsideDoubleChange)
                 },
             )
+        }
+        // 只有某个手势位选了「关闭小窗」时，这一行才有意义。
+        if (single == WindowGestureAction.Close || double == WindowGestureAction.Close) {
+            item {
+                CouiSwitch(
+                    icon = Icons.Rounded.Layers,
+                    title = stringResource(R.string.close_includes_mini_title),
+                    summary = stringResource(R.string.close_includes_mini_summary),
+                    checked = state.settings.closeIncludesMini,
+                    onCheckedChange = onCloseIncludesMiniChange,
+                    enabled = state.canChangeSettings,
+                )
+            }
         }
         item {
             CouiPick(

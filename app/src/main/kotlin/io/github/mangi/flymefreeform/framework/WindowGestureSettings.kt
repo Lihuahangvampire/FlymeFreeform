@@ -16,3 +16,8 @@ internal fun FrameworkConnectionRepository.setWindowGestureOutsideSingle(action:
 internal fun FrameworkConnectionRepository.setWindowGestureOutsideDouble(action: WindowGestureAction) {
     updateSettings { it.copy(windowGestureOutsideDouble = action) }
 }
+
+/** @author bomo 「关闭小窗」是否连带关掉已收起的迷你浮窗（2026-12-19，默认否）。 */
+internal fun FrameworkConnectionRepository.setCloseIncludesMini(enabled: Boolean) {
+    updateSettings { it.copy(closeIncludesMini = enabled) }
+}

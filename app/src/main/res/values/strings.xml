@@ -106,6 +106,9 @@
     <string name="window_gesture_outside_double_summary">Runs on two quick taps outside the windows. Once it has an action, single taps are deferred so the first tap never fires the single-tap action</string>
     <string name="window_gesture_action_none">No action</string>
     <string name="window_gesture_action_close">Close window</string>
+    <!-- @author bomo whether "close window" also closes collapsed mini windows -->
+    <string name="close_includes_mini_title">Also close mini windows</string>
+    <string name="close_includes_mini_summary">When closing, also close the mini windows collapsed along the edge; when off, only the regular open windows are closed and mini windows stay put</string>
     <string name="window_gesture_action_mini">Collapse to mini window</string>
     <string name="handle_swipe_up_to_mini_title">Swipe up quickly to switch to mini window</string>
     <string name="handle_swipe_up_to_mini_summary">Swipe up quickly on the bottom bar of a normal freeform window to turn it into a mini window</string>

@@ -35,6 +35,16 @@ internal object ModulePreferences {
 
     /** 迁移标记：写过新键之后置 true，旧键从此不再参与计算。 */
     const val KEY_WINDOW_GESTURE_MIGRATED = "window_gesture_migrated_v1"
+
+    /**
+     * @author bomo 「关闭小窗」是否连带关掉已经收起的迷你浮窗（2026-12-19，默认否）。
+     *
+     * 旧实现关窗时按 `mFlexibleTasks` 全表逐个 `exitFlexibleTask`，而迷你窗也在表里 ——
+     * 用户 2026-12-19 反馈「双击关闭小窗时，会把迷你小窗也关闭了」。默认只关还开着的小窗，
+     * 想要一次清空的人可以打开这个开关。
+     */
+    const val KEY_CLOSE_INCLUDES_MINI = "close_includes_mini_v1"
+    const val DEFAULT_CLOSE_INCLUDES_MINI = false
     const val KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED = "handle_swipe_up_to_mini_enabled"
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"

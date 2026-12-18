@@ -106,6 +106,9 @@
     <string name="window_gesture_outside_double_summary">连续两次点在窗外时执行。配了动作后，单击会延迟确认，第一下不会先触发单击的功能</string>
     <string name="window_gesture_action_none">无动作</string>
     <string name="window_gesture_action_close">关闭小窗</string>
+    <!-- @author bomo 「关闭小窗」是否连带关掉已收起的迷你浮窗 -->
+    <string name="close_includes_mini_title">同时关闭迷你浮窗</string>
+    <string name="close_includes_mini_summary">关闭时把已经收在边上的迷你浮窗一起关掉；关闭时只关还开着的普通小窗，迷你浮窗留在原位</string>
     <string name="window_gesture_action_mini">收成迷你浮窗</string>
     <string name="handle_swipe_up_to_mini_title">快速上滑切换为迷你窗</string>
     <string name="handle_swipe_up_to_mini_summary">在普通小窗底部横条快速向上滑，切换为迷你小窗</string>
