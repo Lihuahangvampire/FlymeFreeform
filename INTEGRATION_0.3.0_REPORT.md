@@ -1704,25 +1704,39 @@ OUTSIDE_DOWN_r620_2049_l620_2049_hsMiniFloat_hdNone_hY_UP_b123_334_1117_2102_d3.
 
 命中就把返回值改写成 `4`（`SWITCH_TO_MINI_MODE`）。所以「上滑变小窗」是 0.2.2 起就有的**模块行为**，不是系统。
 
-### 三、只改 mode 不够（实测推翻）
+### 三、结论纠正：只改 mode 就够了（系统教程 + 干净复验）
 
-第一版实现把重映射关掉、让原生 mode 0 直接透出，装机后上滑结果**仍然是右上角迷你窗**。说明在 C16 上 getGestureMode 的返回值只决定动画路径，最终落点由 `FTSA` 那条「退后台」链路决定，mode 改不动它。
+这一节的初版写的是「只改 mode 不够，实测推翻」，**该结论已作废**，错因是测试方法。
+
+系统设置里的「操作教程」共六页，第 1 页原文即：
+
+> **快速上滑关闭** — 从浮窗底部快速上滑，关闭浮窗
+
+其余五页分别是：快速下滑全屏、快速横滑收起（收至屏幕边缘）、移动浮窗位置（拖拽顶部）、调节浮窗大小（拖到最小变迷你浮窗）、迷你浮窗操作（上滑关闭 / 单击放大）。也就是说，**官方定义的上滑就是关闭浮窗**，`getGestureMode` 返回 mode 0 对应的原生行为就是关窗，模块的 0→4 才是把「关闭」换成「收迷你窗」。
+
+初版之所以看到「关掉重映射后仍是迷你窗」，是因为装完 APK **没有重启 zygote**：`getGestureMode` 的 hook 跑在 system_server 里，进程不重启就还是旧代码，继续把 0 改写成 4。同一个变量把两次观测都带偏了。
+
+干净复验（装包 → `setprop ctl.restart zygote` → 等 115 秒）后确认：Close 档只要不重映射，系统自己就关窗。所以跳过 zygote 重启得出的任何手势结论都不可信，这条以后写进测试纪律。
 
 ### 四、落地方式
 
-- 「关闭小窗」：在 `OutsideTapCloseHookInstaller` 的 `ACTION_UP` 里，先按 `NavHandleGestureEngine.isSwipeUp`（Δy ≥ 40dp、以竖为主、≤600ms）判出来，由我们执行 `WindowGestureAction.Close`；原厂随后那条「收迷你窗」因为任务已移除而空转。
-- 「收成迷你浮窗」：完全不介入，`getGestureMode` 重映射成 4，交回原厂。
+- 「关闭小窗」（默认，即系统原生）：**完全不介入**。`HandleSwipeUpHookInstaller` 判配置不等于 `MiniFloat` 就直接 `return originalResult`，让原生 mode 0 透出，关窗和关闭转场都交给系统。
+- 「收成迷你浮窗」：只在这一档把 `getGestureMode` 的 `actionFlag == 10 && mode == 0 && 普通小窗态` 改写成 4，系统随后走角手势那条路收迷你窗。
 - 新键 `window_gesture_zoom_handle_swipe_up_v1`，只有两档。气泡 / 回桌面没有可靠的 mode 依据，不摆假选项。
+
+> 补充（`45f0389`）：确认原生 mode 0 自带关窗后，原先为 Close 档加的「在 `ACTION_UP` 抢先关窗」已整段删除——它多余，且会跳掉系统的关闭转场。连带删掉 `NavHandleGestureEngine.isSwipeUp`、`swipeUpPx`、`swipeUpMaxMs` 与 `DEFAULT_SWIPE_UP_DP` / `DEFAULT_SWIPE_UP_MAX_MS` 两个常量，`OutsideTapCloseHookInstaller.kt` 由 1451 行降到 1427 行。
 
 ### 五、顺手清掉的死键
 
 `handle_swipe_up_to_mini_enabled`（键 + 快照字段 + setter + 5 处测试引用）整体删除，语义由新键接管。删除同时把 `ModuleSettingsSnapshot.kt` 从 1279 压到 **1276**（基线内只许变瘦），给新键腾出额度。
 
-### 六、验证（真机 378f0d32 / C16）
+### 六、验证（真机 378f0d32 / C16，均重启 zygote 后测）
 
 | 档位 | 上滑结果 | 证据 |
 |---|---|---|
-| 关闭小窗（默认） | 浮窗消失，回桌面，无迷你窗 | `zg2.png` |
-| 收成迷你浮窗 | 右上角迷你浮窗，任务存活 | `zh2.png` |
+| 关闭小窗（默认，纯透传） | 浮窗消失、回到桌面、无迷你窗；窗口走 `resetFlexibleTaskToFullScreen` / `resetWhenEndExit exitTo:6` | `zk7.png` |
+| 收成迷你浮窗 | 右上角迷你浮窗，任务存活 | `zk14.png` |
 
-单测 333 条全绿；行数门禁 `gate_exit=0`（`OutsideTapCloseHookInstaller.kt` 1451 / 上限 1500）。
+两档都做过「装包 → `setprop ctl.restart zygote` → 等 115 秒」再测；配置已改回默认的「关闭小窗」。单测 333 条全绿；行数门禁 `gate_exit=0`（`OutsideTapCloseHookInstaller.kt` 1427 / 上限 1500）。
+
+系统「操作教程」六页截图：`zs1.png`（上滑关闭）、`zs2.png`（下滑全屏）、`zs3.png`（横滑收起）、`zs4.png`（移动位置）、`zs5.png`（调节大小）、`zs6.png`（迷你浮窗操作）。
