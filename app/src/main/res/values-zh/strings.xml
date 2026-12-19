@@ -99,10 +99,10 @@
     <string name="outside_tap_action_default">默认（不可点）</string>
     <string name="outside_tap_action_passthrough">穿透（可点）</string>
     <string name="outside_tap_action_mini">收成迷你浮窗</string>
-    <string name="window_gesture_outside_single_title">单击窗外</string>
+    <string name="window_gesture_outside_single_title">窗外单击</string>
     <string name="window_gesture_outside_single_summary">点在所有小窗以外的位置时执行。两个位置都选「无动作」时，窗外点击直接落到下方应用</string>
     <string name="window_gesture_outside_single_deferred_summary">双击也配了动作，单击会先等约 0.3 秒确认不是双击再执行</string>
-    <string name="window_gesture_outside_double_title">双击窗外</string>
+    <string name="window_gesture_outside_double_title">窗外双击</string>
     <string name="window_gesture_outside_double_summary">连续两次点在窗外时执行。配了动作后，单击会延迟确认，第一下不会先触发单击的功能</string>
     <string name="window_gesture_action_none">无动作</string>
     <string name="window_gesture_action_close">关闭小窗</string>
@@ -222,7 +222,7 @@
     <string name="zoom_cascade_step_value">%1$d dp</string>
     <string name="zoom_allow_any_app_title">解除应用准入限制</string>
     <string name="zoom_allow_any_app_summary">让原厂标记为“不支持小窗”的应用也能进小窗。系统分享面板与选择器不受影响。</string>
-    <string name="edge_drag_full_screen_title">拖小窗左右边缘变全屏</string>
+    <string name="edge_drag_full_screen_title">小窗侧边拖拽全屏</string>
     <string name="edge_drag_full_screen_summary">手指按在小窗的左边缘或右边缘，往外（朝屏幕外侧）拉一小段再松手，这个窗口就变成全屏 —— 不用拖到屏幕边上。系统原本只认窗口底部那块区域，左右两侧按了没反应。</string>
     <string name="parallel_zoom_title">平行小窗</string>
     <string name="parallel_zoom_summary">正在全屏看某个应用的二级页面（比如朋友圈、聊天详情）时，再从小窗打开它：全屏那页原地留着，小窗里显示的是它的主界面，两件事能同时做。应用本来就停在主界面时不触发，仍是原来的原地缩成小窗。开着时同一个应用会有两个窗口。</string>
@@ -421,7 +421,7 @@
     <string name="category_zoom_launch_title">轻量打开</string>
     <string name="category_zoom_placement_title">落点与贴边</string>
     <string name="category_parallel_title">平行小窗</string>
-    <string name="category_window_interaction_title">窗口交互</string>
+    <string name="category_extension_title">拓展功能</string>
     <string name="category_status_ticker_title">状态栏通知</string>
     <string name="category_heads_up_title">悬浮横幅</string>
     <string name="category_bubble_title">气泡通知</string>

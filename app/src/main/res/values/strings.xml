@@ -99,10 +99,10 @@
 <string name="outside_tap_action_default">Default (not clickable)</string>
 <string name="outside_tap_action_passthrough">Pass-through (clickable)</string>
 <string name="outside_tap_action_mini">Collapse to mini window</string>
-    <string name="window_gesture_outside_single_title">Single tap outside</string>
+    <string name="window_gesture_outside_single_title">Outside single tap</string>
     <string name="window_gesture_outside_single_summary">Runs when you tap anywhere outside the windows. With both positions set to "No action", outside taps go straight to the app below</string>
     <string name="window_gesture_outside_single_deferred_summary">Double tap also has an action, so a single tap waits about 0.3 s to confirm it is not a double tap</string>
-    <string name="window_gesture_outside_double_title">Double tap outside</string>
+    <string name="window_gesture_outside_double_title">Outside double tap</string>
     <string name="window_gesture_outside_double_summary">Runs on two quick taps outside the windows. Once it has an action, single taps are deferred so the first tap never fires the single-tap action</string>
     <string name="window_gesture_action_none">No action</string>
     <string name="window_gesture_action_close">Close window</string>
@@ -222,7 +222,7 @@
     <string name="zoom_cascade_step_value">%1$d dp</string>
     <string name="zoom_allow_any_app_title">Remove app entry restrictions</string>
     <string name="zoom_allow_any_app_summary">Lets apps that the stock system marks as not supporting freeform windows open in one. The share sheet and app pickers are unaffected.</string>
-    <string name="edge_drag_full_screen_title">Drag a side edge to go fullscreen</string>
+    <string name="edge_drag_full_screen_title">Side-edge drag to fullscreen</string>
     <string name="edge_drag_full_screen_summary">Press the left or right edge of a freeform window, pull a short way outwards and release to make it fullscreen, without dragging it to the screen edge. The system only accepts the bottom area by default, so the sides do nothing.</string>
     <string name="parallel_zoom_title">Parallel windows</string>
     <string name="parallel_zoom_summary">While a secondary page of an app is fullscreen (for example Moments or a chat detail), opening that app in a freeform window keeps the fullscreen page where it is and shows the app home in the window, so both can be used at once. If the app is already on its home page nothing changes and it simply shrinks as before. With this on, the same app can have two windows.</string>
@@ -421,7 +421,7 @@
     <string name="category_zoom_launch_title">Lightweight launch</string>
     <string name="category_zoom_placement_title">Placement and docking</string>
     <string name="category_parallel_title">Parallel windows</string>
-    <string name="category_window_interaction_title">Window interaction</string>
+    <string name="category_extension_title">Extra features</string>
     <string name="category_status_ticker_title">Status bar notifications</string>
     <string name="category_heads_up_title">Floating banners</string>
     <string name="category_bubble_title">Bubble notifications</string>

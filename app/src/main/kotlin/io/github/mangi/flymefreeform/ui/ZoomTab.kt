@@ -1,16 +1,12 @@
 package io.github.mangi.flymefreeform.ui
 
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
-import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiNoteCard
-import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitchRow
 
 /**
@@ -77,22 +73,13 @@ internal fun LazyListScope.zoomTab(
         ZoomGestureCard(
             state = cardState,
             onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
+            onWindowGestureOutsideSingleChange = onWindowGestureOutsideSingleChange,
+            onWindowGestureOutsideDoubleChange = onWindowGestureOutsideDoubleChange,
+            onWindowGestureZoomHandleSingleChange = onWindowGestureZoomHandleSingleChange,
+            onWindowGestureZoomHandleDoubleChange = onWindowGestureZoomHandleDoubleChange,
+            onCloseIncludesMiniChange = onCloseIncludesMiniChange,
+            onMiniLongPressActionChange = onMiniLongPressActionChange,
         )
-    }
-    item(key = "zoom_parallel") {
-        // @author bomo 平行小窗（P4-F）：默认关，独立成卡，不与「轻量打开」混在一起。
-        CouiCardGroup(title = stringResource(R.string.category_parallel_title)) {
-            item {
-                CouiSwitch(
-                    icon = Icons.Rounded.Splitscreen,
-                    title = stringResource(R.string.parallel_zoom_title),
-                    summary = stringResource(R.string.parallel_zoom_summary),
-                    checked = cardState.settings.parallelZoomEnabled,
-                    onCheckedChange = onParallelZoomChange,
-                    enabled = cardState.canChangeSettings,
-                )
-            }
-        }
     }
     item(key = "zoom_launch") {
         ZoomLaunchCard(
@@ -109,17 +96,13 @@ internal fun LazyListScope.zoomTab(
             onFloatHandleMaxChange = onFloatHandleMaxChange,
         )
     }
-    item(key = "window_interaction") {
-        WindowInteractionCard(
+    // @author bomo 拓展功能（2026-12-19）：平行小窗 + 系统导航条两档 + 自动贴边，放在小窗页末尾。
+    item(key = "zoom_extension") {
+        ExtensionCard(
             state = cardState,
-            onWindowGestureOutsideSingleChange = onWindowGestureOutsideSingleChange,
-            onWindowGestureOutsideDoubleChange = onWindowGestureOutsideDoubleChange,
+            onParallelZoomChange = onParallelZoomChange,
             onWindowGestureHandleSingleChange = onWindowGestureHandleSingleChange,
             onWindowGestureHandleDoubleChange = onWindowGestureHandleDoubleChange,
-            onWindowGestureZoomHandleSingleChange = onWindowGestureZoomHandleSingleChange,
-            onWindowGestureZoomHandleDoubleChange = onWindowGestureZoomHandleDoubleChange,
-            onCloseIncludesMiniChange = onCloseIncludesMiniChange,
-            onMiniLongPressActionChange = onMiniLongPressActionChange,
             onAutoDockEnabledChange = onAutoDockEnabledChange,
             onNavigateToAutoDockApps = onNavigateToAutoDockApps,
         )

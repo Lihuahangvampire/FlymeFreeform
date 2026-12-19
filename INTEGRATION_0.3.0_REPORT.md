@@ -1530,3 +1530,39 @@ OUTSIDE_DOWN_r620_2049_l620_2049_hsMiniFloat_hdNone_hY_UP_b123_334_1117_2102_d3.
 
 `hook/OutsideTapCloseHookInstaller.kt` 现 **1413** 行（硬上限 1500），`gate_exit=0`；
 `:app:testDebugUnitTest` BUILD SUCCESSFUL。
+
+## §21.18 小窗页重新分组：小窗手势 / 拓展功能
+
+用户按「手势作用对象」重新分了组（原话两次，第二次是纠正）：
+导航条与自动贴边跟平行小窗合为「拓展功能」，其余窗口自身的手势全部进「小窗手势」。
+
+### 一、最终分组
+
+「小窗手势」卡（`ui/ZoomGestureCard.kt`，从 `SettingsCards.kt` 拆出独立文件）：
+小窗侧边拖拽全屏 → 窗外单击 → 窗外双击 → 小窗小白条单击 → 小窗小白条双击 →
+同时关闭迷你浮窗（条件行）→ 长按迷你窗 / 侧边小条。
+
+「拓展功能」卡（`ui/ExtensionCard.kt`）：
+平行小窗 → 导航条单击 → 导航条双击 → 自动贴边 → 自动贴边的应用。
+原「平行小窗」独立卡撤掉，`category_parallel_title` 不再使用；新串 `category_extension_title`
+（中文「拓展功能」/ 英文 `Extra features`）。位置在小窗页末尾，接在「落点与贴边」之后。
+
+原 `ui/WindowInteractionCard.kt` 删除 —— 它的内容被这两张卡完全接管。
+
+### 二、三处文案
+
+`edge_drag_full_screen_title`：拖小窗左右边缘变全屏 → **小窗侧边拖拽全屏**
+（英文 `Drag a side edge to go fullscreen` → `Side-edge drag to fullscreen`）。
+`window_gesture_outside_single_title`：单击窗外 → **窗外单击**（`Outside single tap`）。
+`window_gesture_outside_double_title`：双击窗外 → **窗外双击**（`Outside double tap`）。
+
+### 三、行数门禁
+
+第一版把七行都塞进 `SettingsCards.kt` 的 `ZoomGestureCard` 后该文件涨到 **941**，
+超基线 938 → 门禁 FAIL。处理是把这张卡整体搬到 `ui/ZoomGestureCard.kt`（179 行），
+`SettingsCards.kt` 回落 **780**，`gate_exit=0`。
+
+### 四、真机
+
+装机后逐屏核对：小窗手势卡七行齐全、拓展功能卡五行齐全（自动贴边的应用显示「已选 1 个」），
+文案已换成新叫法。行为未动，只动卡片归属与标题，`:app:testDebugUnitTest` BUILD SUCCESSFUL。

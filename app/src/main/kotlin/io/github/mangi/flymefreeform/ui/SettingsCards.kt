@@ -303,30 +303,6 @@ internal fun DampingSlider(
     )
 }
 
-/**
- * @author bomo 小窗手势（P3-A2）。
- *
- * 只放一条：边缘拖动变全屏。系统只在小窗底部注册了「最大化区域」，左右两侧在本机为空，
- * 所以「拖到边上不服帖、得往下拖到屏幕底部」不是手感问题；打开后左右拖动也能最大化。
- */
-@Composable
-internal fun ZoomGestureCard(
-    state: FrameworkConnectionState,
-    onEdgeDragFullScreenChange: (Boolean) -> Unit,
-) {
-    CouiCardGroup(title = stringResource(R.string.category_zoom_gesture_title)) {
-        item {
-            CouiSwitch(
-                icon = Icons.Rounded.OpenInFull,
-                title = stringResource(R.string.edge_drag_full_screen_title),
-                summary = stringResource(R.string.edge_drag_full_screen_summary),
-                checked = state.settings.edgeDragFullScreen,
-                onCheckedChange = onEdgeDragFullScreenChange,
-                enabled = state.canChangeSettings,
-            )
-        }
-    }
-}
 
 /**
  * @author bomo 轻量打开（P3-A3）：从这些入口点进来时直接开成小窗，而不是全屏盖住当前界面。
