@@ -1622,3 +1622,50 @@ OUTSIDE_DOWN_r620_2049_l620_2049_hsMiniFloat_hdNone_hY_UP_b123_334_1117_2102_d3.
 - 本轮只动配置读写与卡片摆放，手势判定路径未改，白条/窗外手势沿用上一轮已验结论。
 
 提交 `ab3a1a0`，已推 fork `merge-0.3.0`。
+
+---
+
+## §21.20 第二十二批：浮窗手势按「位置 × 手势」重建
+
+### 一、起因
+
+用户提出两点：官方把浮窗底部那条缩放手柄叫「浮窗底部」（不是「小白条」）；并且要求把**系统真实自带的手势全部摆到设置页里**，默认跟随系统，「先把所有位置占好」，不许凭想象列菜单。
+
+### 二、先探测，再动手
+
+对真机 `oplus-services.jar`（C16）反编译取权威矩阵，而不是推测：
+
+| 位置 | 系统实现 | 证据 |
+| --- | --- | --- |
+| 浮窗底部手柄本体（flag 10） | 快速上滑=关闭浮窗；快速下滑=切全屏；左右快甩=收成侧边浮标；慢速拖动=缩放。**单击/双击/长按全为空** | `FlexibleTaskScaleManager.getGestureMode` L687-710、`startGestureUpOrDown` L722、`startGestureLeftOrRight` L833 |
+| 手柄外圈热区（flag 11） | 拖动=移动窗口；其余空 | `FlexiblePointerHandler.onPointerEvent`、`transferTouchToFlexibleTask` |
+| 左下/右下角（flag 4/6） | 角上滑=收迷你窗；角下滑=还原；角拖动=对角缩放 | `FTSA` L1180-1201 |
+| 窗口外 | 单击=隐藏浮窗（Quick Fold）；双击空 | `handleTapOutsideTask` → `hideMultiFlexibleTaskIfNeed` |
+| 迷你窗 | 单击=展开；上滑=关闭；拖动=移动；拖到边缘=变浮标；长按空 | `FTC.startMiniWindow` 与拖拽分派 |
+| 标题栏 | 按钮 单击=全屏/关闭/迷你；空白拖动=移动，双击空 | `FCV.getFlexibleTaskActionFlag` |
+
+阈值也一并拿到：上滑角度 35~145°、`|yVel| > 可视高×0.6`、Δy > 75dp；下滑 225~315°、Δy > 45dp；左右甩 `|xVel| > 宽×0.3`、Δx > 32dp；角上滑 `|yVel| > 高×0.3`、Δy > 100dp。判定全在 `ACTION_UP`（`endScaleHandleInAnimHandler` → `computeVelocity`），MOVE 只做缩放跟随 —— 这点推翻了此前「必须抢 MOVE 事件」的判断，覆盖成本大幅下降。
+
+同时确认：`handle_swipe_up_to_mini_enabled` 从 0.2.2 起就是死键（键 + 快照字段 + setter，无 hook 读取），第十七批删的是这个空开关；系统的「上滑关闭」一直由系统自己执行。
+
+### 三、实现
+
+1. `TapKind` 增加 `Long`；`NavHandleGestureEngine.finish` 超长按不再丢弃，改为返回 `Long` 并清掉挂起单击；
+2. 新增键 `window_gesture_zoom_handle_long_v1`，串起 `ModulePreferences` → `WindowGestureRead` → `ModuleSettingsSnapshot` → `WindowGestureEffective` → `WindowGestureSettings` setter → `MainActivity` / `NavHost` / `ControlScreen` / `ZoomTab` / 卡片；
+3. `applyHandleTap` 补 `TapKind.Long` 分支，复用 `runGlobalActionOf`，不消费原厂事件；
+4. 设置页由「一张卡八行」改为**一张卡一个交互位置**：浮窗底部（单击/双击/长按 + 上滑/下滑/左右快甩/拖动四条只读）、四角与侧边（角上滑/角下滑/角拖动/外圈拖动只读 + 侧边拖拽全屏开关）、窗口外（窗外单击/双击 + 单击/双击只读 + 同步关闭迷你浮窗）、迷你窗与浮标（单击/上滑/拖动/拖到边缘只读 + 两条长按）；
+5. 只读行统一走 `SystemGestureRow`：锁图标 + 灰度值文本，不可点、不写配置；
+6. 文案改名：`小窗小白条单击/双击` → `浮窗底部单击/双击`，并在说明里点明系统叫「浮窗底部」，与全局导航条区分。
+
+### 四、验证
+
+- `gate_exit=0`（`ModuleSettingsSnapshot` 压注释后回到基线 1279 行）；
+- `:app:assembleDebug` + `:app:testDebugUnitTest` BUILD SUCCESSFUL（单测 332 条，`heldLongerThanLongPressIsNotATap` 改名并改为断言 `TapKind.Long`，新增一条「长按不挂起单击」）；
+- 真机 378f0d32：长按浮窗底部位、单击位、双击位三者互不干扰 —— 把长按临时设为「关闭小窗」后长按使浮窗消失（而不是单击位配置的「收成迷你浮窗」），证明走的是 `Long` 分支；验证后已恢复用户原配置（单击=收成迷你浮窗、双击=回桌面、长按=无动作）。
+- 截图为 `za1`~`za7`、`zb1`~`zb8`、`zc1`~`zc4`（本机临时目录），其中 `za4.png` 是「浮窗底部」卡三行可配 + 四行只读的完整形态。
+
+### 五、尚未做
+
+- 系统滑动的「覆盖」实现（在 UP 时按上面那组阈值判定并跳过原厂 UP）还没开始，本轮只占位不抢事件；
+- 四角、迷你窗、标题栏三处的可配位还没开放（当前只有只读行），等用户确认是否需要覆盖。
+

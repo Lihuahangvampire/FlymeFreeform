@@ -50,7 +50,13 @@ internal class NavHandleGestureEngine(
         val dx = x - downX
         val dy = y - downY
         if (dx * dx + dy * dy > slopPx * slopPx) return null
-        if (at - downAt > longPressMs) return null
+        // @author bomo 2026-12-19：按住超过阈值不再一律丢弃，改为交回 Long，
+        // 让「浮窗底部长按」这个系统本来没有的位置能被占用（系统该区域只认滑动）。
+        if (at - downAt > longPressMs) {
+            pendingSingle = false
+            pendingSingleAt = 0L
+            return TapKind.Long
+        }
         if (pendingSingle && at - pendingSingleAt <= doubleTapMs) {
             pendingSingle = false
             pendingSingleAt = 0L

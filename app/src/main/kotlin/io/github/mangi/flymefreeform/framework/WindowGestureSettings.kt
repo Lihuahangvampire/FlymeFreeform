@@ -39,3 +39,8 @@ internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleSingle(acti
 internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleDouble(action: WindowGestureAction) {
     updateSettings { it.copy(windowGestureZoomHandleDouble = action) }
 }
+
+/** @author bomo 浮窗底部手柄长按（2026-12-19）。系统该位为空，只在 UP 后补动作，不抢事件。 */
+internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleLong(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureZoomHandleLong = action) }
+}

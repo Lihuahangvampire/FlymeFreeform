@@ -95,6 +95,7 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 小窗自己那条底部小白条（默认无动作，见 [ModulePreferences] 同名注释）。 */
     val windowGestureZoomHandleSingle: WindowGestureAction = WindowGestureAction.None,
     val windowGestureZoomHandleDouble: WindowGestureAction = WindowGestureAction.None,
+    val windowGestureZoomHandleLong: WindowGestureAction = WindowGestureAction.None,
     val handleSwipeUpToMiniEnabled: Boolean =
         ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
@@ -590,6 +591,10 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_DOUBLE,
                 windowGestureZoomHandleDouble.storedValue,
             )
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_LONG,
+                windowGestureZoomHandleLong.storedValue,
+            )
             .putBoolean(ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED, handleSwipeUpToMiniEnabled)
             .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
             .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
@@ -808,6 +813,7 @@ internal data class ModuleSettingsSnapshot(
             val windowGestureHandleDouble = gestures.handleDouble
             val windowGestureZoomHandleSingle = gestures.zoomHandleSingle
             val windowGestureZoomHandleDouble = gestures.zoomHandleDouble
+            val windowGestureZoomHandleLong = gestures.zoomHandleLong
             val handleSwipeUpToMiniEnabled =
                 preferences.getBoolean(                    ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
                     ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
@@ -982,6 +988,7 @@ internal data class ModuleSettingsSnapshot(
                 windowGestureHandleDouble = windowGestureHandleDouble,
                 windowGestureZoomHandleSingle = windowGestureZoomHandleSingle,
                 windowGestureZoomHandleDouble = windowGestureZoomHandleDouble,
+                windowGestureZoomHandleLong = windowGestureZoomHandleLong,
                 handleSwipeUpToMiniEnabled = handleSwipeUpToMiniEnabled,
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(

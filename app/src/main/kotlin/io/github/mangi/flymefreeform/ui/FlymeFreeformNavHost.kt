@@ -84,6 +84,8 @@ internal fun FlymeFreeformNavHost(
     /** @author bomo 小窗自己那条底部小白条（2026-12-19）。 */
     onWindowGestureZoomHandleSingleChange: (WindowGestureAction) -> Unit,
     onWindowGestureZoomHandleDoubleChange: (WindowGestureAction) -> Unit,
+    /** @author bomo 浮窗底部长按（系统该位为空，2026-12-19）。 */
+    onWindowGestureZoomHandleLongChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     /** @author bomo 长按迷你窗静音（小窗域）。 */
     onMiniLongPressActionChange: (String) -> Unit,
@@ -227,6 +229,7 @@ internal fun FlymeFreeformNavHost(
                 onWindowGestureHandleDoubleChange = onWindowGestureHandleDoubleChange,
                 onWindowGestureZoomHandleSingleChange = onWindowGestureZoomHandleSingleChange,
                 onWindowGestureZoomHandleDoubleChange = onWindowGestureZoomHandleDoubleChange,
+                onWindowGestureZoomHandleLongChange = onWindowGestureZoomHandleLongChange,
                 onCloseIncludesMiniChange = onCloseIncludesMiniChange,
                 onMiniLongPressActionChange = onMiniLongPressActionChange,
         onFloatStripLongPressActionChange = onFloatStripLongPressActionChange,

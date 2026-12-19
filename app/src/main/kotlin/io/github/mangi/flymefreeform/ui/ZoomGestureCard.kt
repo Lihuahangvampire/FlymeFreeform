@@ -1,29 +1,43 @@
 package io.github.mangi.flymefreeform.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CropFree
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModulePreferences
 import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
+import io.github.mangi.flymefreeform.ui.coui.CouiInfo
 import io.github.mangi.flymefreeform.ui.coui.CouiPick
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
+import io.github.mangi.flymefreeform.ui.coui.CouiValueText
 
 /**
- * @author bomo 小窗手势（P3-A2）。
+ * @author bomo 小窗手势（P3-A2），2026-12-19 改为「按交互位置」建模。
  *
- * 垂直顺序按「先高频、后长按」排：四档点按手势（窗外两档、白条两档）→ 关闭连带开关 →
- * 侧边拖拽全屏 → 两条长按。
+ * 组织原则：一张卡 = 一个交互位置，卡内一行 = 一个手势。位置与手势的对应关系是从
+ * `oplus-services.jar` 反编译（`FlexibleCaptionView` 的 actionFlag、`FlexibleTaskScaleManager`
+ * 的 `getGestureMode`）核出来的，不是推测，所以每个位置下都先把「系统已有的手势」用只读行占住，
+ * 再由我们的可配行去占系统留空的位置。
  *
- * 2026-12-19 重分组：小窗窗口自身的交互全部收进本卡。
+ * 位置划分：
+ * 1. 浮窗底部（系统叫 float bottom，即缩放手柄）：系统有上滑关闭 / 下滑全屏 / 左右快甩收浮标 /
+ *    拖动缩放；系统没有点是「单击、双击、长按」，三行归我们。
+ * 2. 四角与侧边：系统有角上滑收迷你窗、角下滑还原、角拖动对角缩放、外圈拖动移窗；系统没有点的
+ *    是侧边拖拽全屏，所以这一行是开关。
+ * 3. 窗口外：系统单击隐藏浮窗，双击空着。
+ * 4. 迷你窗与浮标：系统单击展开、上滑关闭、拖动移动；长按空着。
+ *
  * 全局导航条与自动贴边不在这里（它们跟「平行小窗」一起在「拓展功能」卡）。
  */
 @Composable
@@ -34,6 +48,7 @@ internal fun ZoomGestureCard(
     onWindowGestureOutsideDoubleChange: (WindowGestureAction) -> Unit,
     onWindowGestureZoomHandleSingleChange: (WindowGestureAction) -> Unit,
     onWindowGestureZoomHandleDoubleChange: (WindowGestureAction) -> Unit,
+    onWindowGestureZoomHandleLongChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
     onFloatStripLongPressActionChange: (String) -> Unit,
@@ -58,6 +73,7 @@ internal fun ZoomGestureCard(
     val double = state.settings.windowGestureOutsideDouble
     val zoomHandleSingle = state.settings.windowGestureZoomHandleSingle
     val zoomHandleDouble = state.settings.windowGestureZoomHandleDouble
+    val zoomHandleLong = state.settings.windowGestureZoomHandleLong
     val doubleArmed = double != WindowGestureAction.None
     val zoomHandleDoubleArmed = zoomHandleDouble != WindowGestureAction.None
     val longPressActions =
@@ -72,39 +88,8 @@ internal fun ZoomGestureCard(
             stringResource(R.string.mini_long_press_action_mute),
             stringResource(R.string.mini_long_press_action_pause),
         )
-    CouiCardGroup(title = stringResource(R.string.category_zoom_gesture_title)) {
-        item {
-            CouiPick(
-                icon = Icons.Rounded.TouchApp,
-                title = stringResource(R.string.window_gesture_outside_single_title),
-                summary =
-                    if (doubleArmed) {
-                        stringResource(R.string.window_gesture_outside_single_deferred_summary)
-                    } else {
-                        stringResource(R.string.window_gesture_outside_single_summary)
-                    },
-                entries = gestureLabels,
-                selectedIndex = gestureOptions.indexOf(single).coerceAtLeast(0),
-                enabled = state.canChangeSettings,
-                onSelectedIndexChange = { index ->
-                    gestureOptions.getOrNull(index)?.let(onWindowGestureOutsideSingleChange)
-                },
-            )
-        }
-        item {
-            CouiPick(
-                icon = Icons.Rounded.TouchApp,
-                title = stringResource(R.string.window_gesture_outside_double_title),
-                summary = stringResource(R.string.window_gesture_outside_double_summary),
-                entries = gestureLabels,
-                selectedIndex = gestureOptions.indexOf(double).coerceAtLeast(0),
-                enabled = state.canChangeSettings,
-                onSelectedIndexChange = { index ->
-                    gestureOptions.getOrNull(index)?.let(onWindowGestureOutsideDoubleChange)
-                },
-            )
-        }
-        // @author bomo 小窗自己那条底部小白条（2026-12-19）：与系统导航条分属两张卡。
+    val canChange = state.canChangeSettings
+    CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_handle)) {
         item {
             CouiPick(
                 icon = Icons.Rounded.SwipeUp,
@@ -117,7 +102,7 @@ internal fun ZoomGestureCard(
                     },
                 entries = gestureLabels,
                 selectedIndex = gestureOptions.indexOf(zoomHandleSingle).coerceAtLeast(0),
-                enabled = state.canChangeSettings,
+                enabled = canChange,
                 onSelectedIndexChange = { index ->
                     gestureOptions.getOrNull(index)?.let(onWindowGestureZoomHandleSingleChange)
                 },
@@ -130,17 +115,87 @@ internal fun ZoomGestureCard(
                 summary = stringResource(R.string.window_gesture_zoom_handle_double_summary),
                 entries = gestureLabels,
                 selectedIndex = gestureOptions.indexOf(zoomHandleDouble).coerceAtLeast(0),
-                enabled = state.canChangeSettings,
+                enabled = canChange,
                 onSelectedIndexChange = { index ->
                     gestureOptions.getOrNull(index)?.let(onWindowGestureZoomHandleDoubleChange)
                 },
             )
         }
+        // @author bomo 2026-12-19：系统在浮窗底部只认滑动与拖动，长按是空位，所以由我们占。
+        item {
+            CouiPick(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.window_gesture_zoom_handle_long_title),
+                summary = stringResource(R.string.window_gesture_zoom_handle_long_summary),
+                entries = gestureLabels,
+                selectedIndex = gestureOptions.indexOf(zoomHandleLong).coerceAtLeast(0),
+                enabled = canChange,
+                onSelectedIndexChange = { index ->
+                    gestureOptions.getOrNull(index)?.let(onWindowGestureZoomHandleLongChange)
+                },
+            )
+        }
+        item { SystemGestureRow(R.string.system_gesture_swipe_up, R.string.system_action_close_float) }
+        item { SystemGestureRow(R.string.system_gesture_swipe_down, R.string.system_action_fullscreen) }
+        item { SystemGestureRow(R.string.system_gesture_swipe_side, R.string.system_action_side_pill) }
+        item { SystemGestureRow(R.string.system_gesture_drag, R.string.system_action_resize) }
+    }
+    CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_corner)) {
+        item { SystemGestureRow(R.string.system_gesture_corner_up, R.string.system_action_to_mini) }
+        item { SystemGestureRow(R.string.system_gesture_corner_down, R.string.system_action_restore) }
+        item { SystemGestureRow(R.string.system_gesture_corner_drag, R.string.system_action_resize) }
+        item { SystemGestureRow(R.string.system_gesture_outer_drag, R.string.system_action_move) }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.OpenInFull,
+                title = stringResource(R.string.edge_drag_full_screen_title),
+                summary = stringResource(R.string.edge_drag_full_screen_summary),
+                checked = state.settings.edgeDragFullScreen,
+                onCheckedChange = onEdgeDragFullScreenChange,
+                enabled = canChange,
+            )
+        }
+    }
+    CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_outside)) {
+        item {
+            CouiPick(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.window_gesture_outside_single_title),
+                summary =
+                    if (doubleArmed) {
+                        stringResource(R.string.window_gesture_outside_single_deferred_summary)
+                    } else {
+                        stringResource(R.string.window_gesture_outside_single_summary)
+                    },
+                entries = gestureLabels,
+                selectedIndex = gestureOptions.indexOf(single).coerceAtLeast(0),
+                enabled = canChange,
+                onSelectedIndexChange = { index ->
+                    gestureOptions.getOrNull(index)?.let(onWindowGestureOutsideSingleChange)
+                },
+            )
+        }
+        item {
+            CouiPick(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.window_gesture_outside_double_title),
+                summary = stringResource(R.string.window_gesture_outside_double_summary),
+                entries = gestureLabels,
+                selectedIndex = gestureOptions.indexOf(double).coerceAtLeast(0),
+                enabled = canChange,
+                onSelectedIndexChange = { index ->
+                    gestureOptions.getOrNull(index)?.let(onWindowGestureOutsideDoubleChange)
+                },
+            )
+        }
+        item { SystemGestureRow(R.string.system_gesture_tap, R.string.system_action_hide_float) }
+        item { SystemGestureRow(R.string.system_gesture_double_tap, R.string.window_gesture_action_none) }
         // 只有某个手势位选了「关闭小窗」时，这一行才有意义。
         if (single == WindowGestureAction.Close ||
             double == WindowGestureAction.Close ||
             zoomHandleSingle == WindowGestureAction.Close ||
-            zoomHandleDouble == WindowGestureAction.Close
+            zoomHandleDouble == WindowGestureAction.Close ||
+            zoomHandleLong == WindowGestureAction.Close
         ) {
             item {
                 CouiSwitch(
@@ -149,20 +204,16 @@ internal fun ZoomGestureCard(
                     summary = stringResource(R.string.close_includes_mini_summary),
                     checked = state.settings.closeIncludesMini,
                     onCheckedChange = onCloseIncludesMiniChange,
-                    enabled = state.canChangeSettings,
+                    enabled = canChange,
                 )
             }
         }
-        item {
-            CouiSwitch(
-                icon = Icons.Rounded.OpenInFull,
-                title = stringResource(R.string.edge_drag_full_screen_title),
-                summary = stringResource(R.string.edge_drag_full_screen_summary),
-                checked = state.settings.edgeDragFullScreen,
-                onCheckedChange = onEdgeDragFullScreenChange,
-                enabled = state.canChangeSettings,
-            )
-        }
+    }
+    CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_mini)) {
+        item { SystemGestureRow(R.string.system_gesture_tap, R.string.system_action_expand) }
+        item { SystemGestureRow(R.string.system_gesture_swipe_up, R.string.system_action_close_float) }
+        item { SystemGestureRow(R.string.system_gesture_drag, R.string.system_action_move) }
+        item { SystemGestureRow(R.string.system_gesture_drag_to_edge, R.string.system_action_edge_pill) }
         // @author bomo 长按拆成两条（2026-12-19）：迷你小窗与应用浮标条各一个三态，互不影响。
         item {
             CouiPick(
@@ -172,7 +223,7 @@ internal fun ZoomGestureCard(
                 entries = longPressLabels,
                 selectedIndex =
                     longPressActions.indexOf(state.settings.miniLongPressAction).coerceAtLeast(0),
-                enabled = state.canChangeSettings,
+                enabled = canChange,
                 onSelectedIndexChange = { index ->
                     longPressActions.getOrNull(index)?.let(onMiniLongPressActionChange)
                 },
@@ -192,7 +243,7 @@ internal fun ZoomGestureCard(
                                 state.settings.floatStripLongPressPause,
                             ),
                         ).coerceAtLeast(0),
-                enabled = state.canChangeSettings,
+                enabled = canChange,
                 onSelectedIndexChange = { index ->
                     longPressActions.getOrNull(index)?.let(onFloatStripLongPressActionChange)
                 },
@@ -200,3 +251,27 @@ internal fun ZoomGestureCard(
         }
     }
 }
+
+/**
+ * @author bomo 系统自带手势的只读行（2026-12-19）：左边手势名，右边系统动作，灰字 + 锁图标。
+ *
+ * 这些行不可点、不写配置，作用是把「这个位置系统已经占了什么」摆出来，避免把我们的开关
+ * 误当成系统的行为，也避免以后重复实现系统已有的手势。
+ */
+@Composable
+private fun SystemGestureRow(
+    gestureRes: Int,
+    actionRes: Int,
+) {
+    CouiInfo(
+        icon = Icons.Rounded.Lock,
+        title = stringResource(gestureRes),
+        endActions = {
+            CouiValueText(
+                text = stringResource(actionRes),
+                modifier = Modifier.weight(1f),
+            )
+        },
+    )
+}
+

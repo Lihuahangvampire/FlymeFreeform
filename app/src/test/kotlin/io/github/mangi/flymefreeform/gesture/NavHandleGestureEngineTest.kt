@@ -27,10 +27,18 @@ class NavHandleGestureEngineTest {
         assertNull("上滑回桌面不能被判成点了小白条", engine.finish(100f, 2400f, 1_120L))
     }
 
+    /** @author bomo 2026-12-19：按住超过长按阈值不再丢弃，交成 [TapKind.Long] 给「浮窗底部长按」。 */
     @Test
-    fun heldLongerThanLongPressIsNotATap() {
+    fun heldLongerThanLongPressIsLongTap() {
         engine.begin(100f, 2700f, 1_000L)
-        assertNull(engine.finish(100f, 2700f, 1_460L))
+        assertEquals(TapKind.Long, engine.finish(100f, 2700f, 1_460L))
+    }
+
+    @Test
+    fun longTapDoesNotLeaveNothingPending() {
+        engine.begin(100f, 2700f, 1_000L)
+        engine.finish(100f, 2700f, 1_460L)
+        assertFalse("长按不该挂起一次单击", engine.hasPendingSingle())
     }
 
     @Test

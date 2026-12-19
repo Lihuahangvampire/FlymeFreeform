@@ -22,6 +22,7 @@ import io.github.mangi.flymefreeform.config.effectiveWindowGestureHandleSingle
 import io.github.mangi.flymefreeform.config.effectiveWindowGestureOutsideDouble
 import io.github.mangi.flymefreeform.config.effectiveWindowGestureOutsideSingle
 import io.github.mangi.flymefreeform.config.effectiveWindowGestureZoomHandleDouble
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureZoomHandleLong
 import io.github.mangi.flymefreeform.config.effectiveWindowGestureZoomHandleSingle
 import io.github.mangi.flymefreeform.config.windowGestureNeedsOutsideRegion
 import io.github.mangi.flymefreeform.gesture.NavHandleGestureEngine
@@ -578,6 +579,16 @@ internal class OutsideTapCloseHookInstaller(
                                 ViewConfiguration.getDoubleTapTimeout().toLong(),
                             )
                     }
+
+                TapKind.Long -> {
+                    // @author bomo 2026-12-19：浮窗底部手柄长按。系统在该区域只定义滑动与拖动缩放，
+                    // 长按是空位，所以这里不需要抢事件，只需在原厂判定之后补一个动作。
+                    val long = settings.effectiveWindowGestureZoomHandleLong
+                    if (long != WindowGestureAction.None) {
+                        onDiagnostic(tag + "_TAP_LONG_" + long.name)
+                        runGlobalActionOf(controller, long, settings.closeIncludesMini)
+                    }
+                }
 
                 TapKind.None -> Unit
             }
@@ -1232,6 +1243,8 @@ internal class OutsideTapCloseHookInstaller(
             return when (kind) {
                 TapKind.Double -> OutsideTapHit(TapKind.Double, task)
                 TapKind.Single -> OutsideTapHit(TapKind.Single, task)
+                // @author bomo 2026-12-19：长按只可能来自浮窗底部手势条（窗外引擎不判长按）。
+                TapKind.Long -> OutsideTapHit(TapKind.Long, task)
                 // 双击位有动作时单击被挂起：排一个双击超时的定时器，到点取走才算单击。
                 TapKind.None -> {
                     if (single.needsOutsideRegion && engine.hasPendingSingle()) {

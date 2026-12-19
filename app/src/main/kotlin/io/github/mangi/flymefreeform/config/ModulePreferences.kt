@@ -65,6 +65,14 @@ internal object ModulePreferences {
      */
     const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_SINGLE = "window_gesture_zoom_handle_single_v1"
     const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_DOUBLE = "window_gesture_zoom_handle_double_v1"
+
+    /**
+     * @author bomo 浮窗底部手柄长按（2026-12-19）。
+     *
+     * 系统在这条手柄上只定义了滑动（上滑关闭 / 下滑全屏 / 左右甩收浮标）与拖动（缩放），
+     * 长按是空位，占它不会和原厂抢事件。默认无动作。
+     */
+    const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_LONG = "window_gesture_zoom_handle_long_v1"
     const val KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED = "handle_swipe_up_to_mini_enabled"
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"

@@ -59,6 +59,10 @@ internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleSingle: Wind
 internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleDouble: WindowGestureAction
     get() = effective(windowGestureZoomHandleDouble)
 
+/** @author bomo 浮窗底部手柄长按（2026-12-19，系统空位）。 */
+internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleLong: WindowGestureAction
+    get() = effective(windowGestureZoomHandleLong)
+
 /** 小窗小白条双击位配了动作时，单击同样要等双击超时。 */
 internal val ModuleSettingsSnapshot.windowGestureZoomHandleSingleDeferred: Boolean
     get() = effectiveWindowGestureZoomHandleDouble != WindowGestureAction.None

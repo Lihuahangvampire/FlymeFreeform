@@ -19,6 +19,8 @@ internal class WindowGestureRead(
     val handleDouble: WindowGestureAction,
     val zoomHandleSingle: WindowGestureAction,
     val zoomHandleDouble: WindowGestureAction,
+    /** @author bomo 2026-12-19：浮窗底部手柄长按（系统该区域只认滑动，这个位置是空的）。 */
+    val zoomHandleLong: WindowGestureAction,
 )
 
 internal fun readWindowGestures(
@@ -56,6 +58,7 @@ internal fun readWindowGestures(
         handleDouble = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_DOUBLE),
         zoomHandleSingle = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_SINGLE),
         zoomHandleDouble = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_DOUBLE),
+        zoomHandleLong = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_LONG),
     )
 }
 

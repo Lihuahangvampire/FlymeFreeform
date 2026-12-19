@@ -1,7 +1,7 @@
 package io.github.mangi.flymefreeform.gesture
 
 /** 一次短点击命中的手势位。 */
-internal enum class TapKind { None, Single, Double }
+internal enum class TapKind { None, Single, Double, Long }
 
 /**
  * 与 Android/Hook 解耦的窗外短点击分类器。
