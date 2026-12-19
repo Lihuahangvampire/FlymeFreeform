@@ -1566,3 +1566,59 @@ OUTSIDE_DOWN_r620_2049_l620_2049_hsMiniFloat_hdNone_hY_UP_b123_334_1117_2102_d3.
 
 装机后逐屏核对：小窗手势卡七行齐全、拓展功能卡五行齐全（自动贴边的应用显示「已选 1 个」），
 文案已换成新叫法。行为未动，只动卡片归属与标题，`:app:testDebugUnitTest` BUILD SUCCESSFUL。
+
+## §21.19 长按拆成「迷你小窗 / 应用浮标条」两条独立配置
+
+用户第三批要求（原话）：「同时关闭迷你浮窗改为同步关闭迷你浮窗，小窗侧边拖拽全屏放到同步关闭迷你浮窗下方，
+将长按迷你窗/侧边小条拆分为长按迷你小窗，长按应用浮标条。」
+
+### 一、第三项是真功能拆分，不是文案
+
+原来 `miniLongPressMute/Pause` 这一对键被**三条** hook 同时读：
+`MiniWindowMute`（迷你小窗本体）、`PillTouchMuteHook`（system_server 侧贴边浮标，真正生效那条）、
+`FloatHandleMuteHook`（SystemUI 侧备用）。一个开关管两个对象，所以拆成两套：
+
+- 新键 `zoom_float_strip_long_press_mute_v1` / `zoom_float_strip_long_press_pause_v1`
+  （`KEY_ZOOM_FLOAT_STRIP_LONG_PRESS_MUTE/PAUSE`，默认 false），只服务贴边应用浮标条；
+- 旧 `zoom_mini_long_press_*_v1` 收窄为只服务迷你小窗本体（`isActive()` 仍读 mini*）；
+- `MiniWindowMute` 加 `SOURCE_PILL = "PILL_LONG_PRESS"`：`applyLongPress` 里按来源分流，
+  `toggleFromPill` / `handleMuteRequest` 的开关判定改读 floatStrip，迷你小窗入口不受影响；
+- `PillTouchMuteHook.isActive()` 与 `FloatHandleMuteHook.isActive()` 改读 floatStrip；
+- `ColorOsFreeformCoordinator` 的 `releaseAll` 条件与 `muteActive` 改为两套任一，
+  避免只关一条时把还在静音的 uid 留在 AudioService 里。
+
+界面上是两行独立 `CouiPick`（关闭 / 静音 / 暂停播放），各自读写各自的键。
+
+### 二、前两项是文案与顺序
+
+`close_includes_mini_title`：同时关闭迷你浮窗 → **同步关闭迷你浮窗**（`Close mini windows together`）；
+`edge_drag_full_screen_title`：→ **小窗侧边拖拽全屏**（`Side-edge drag to fullscreen`），
+并从首行移到「同步关闭迷你浮窗」**下方**，两张卡里各就各位。
+
+小窗手势卡最终顺序：窗外单击 → 窗外双击 → 小窗小白条单击 → 小窗小白条双击 →
+同步关闭迷你浮窗（条件行）→ 小窗侧边拖拽全屏 → 长按迷你小窗 → 长按应用浮标条。
+
+### 三、行数门禁：三个基线文件同时超标
+
+新增两套键让三个基线文件一起越线：`config/ModuleSettingsSnapshot.kt` 1294 > 1279、
+`platform/coloros/ColorOsFreeformCoordinator.kt` 1083 > 1076、
+`framework/FrameworkConnectionRepository.kt` 1007 > 1002。基线内只许变小，逐项压：
+
+1. `ModuleSettingsSnapshot`：删掉 `floatStripLongPressAction` 派生属性（UI 改用现成的
+   `ModulePreferences.longPressActionOf(mute, pause)`）、两条 `getBoolean` 压紧；
+2. 长按相关的 4 个 effective 属性 + 2 个聚合属性（`longPressMuteActive` / `longPressAnyActive`）
+   整体抽到新文件 `config/LongPressActive.kt`，作为 `ModuleSettingsSnapshot` 的 internal 扩展属性；
+3. `ColorOsFreeformCoordinator` 两处判定改用聚合属性后各自压成单行；
+4. `FrameworkConnectionRepository` 的两个 setter 压成三行。
+
+结果 `gate_exit=0`，`:app:assembleDebug` 与 `:app:testDebugUnitTest` 均 BUILD SUCCESSFUL。
+
+### 四、真机核对（378f0d32 / C16）
+
+- 小窗手势卡八行顺序与文案全部就位，`同步关闭迷你浮窗` 在拖拽全屏之上；
+- 「长按应用浮标条」下拉是独立三档，选「静音」后**同一屏内**「长按迷你小窗」仍显示「关闭」——
+  两条独立生效（截图 `z9.png`）；
+- 改回默认后两行都回到「关闭」、「同步关闭迷你浮窗」回到关。
+- 本轮只动配置读写与卡片摆放，手势判定路径未改，白条/窗外手势沿用上一轮已验结论。
+
+提交 `ab3a1a0`，已推 fork `merge-0.3.0`。
