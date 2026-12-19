@@ -91,6 +91,10 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 小白条单击 / 双击绑定（默认 0 = 无动作，与未装模块一致）。 */
     val windowGestureHandleSingle: WindowGestureAction = WindowGestureAction.None,
     val windowGestureHandleDouble: WindowGestureAction = WindowGestureAction.None,
+
+    /** @author bomo 小窗自己那条底部小白条（默认无动作，见 [ModulePreferences] 同名注释）。 */
+    val windowGestureZoomHandleSingle: WindowGestureAction = WindowGestureAction.None,
+    val windowGestureZoomHandleDouble: WindowGestureAction = WindowGestureAction.None,
     val handleSwipeUpToMiniEnabled: Boolean =
         ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
@@ -573,6 +577,14 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_DOUBLE,
                 windowGestureHandleDouble.storedValue,
             )
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_SINGLE,
+                windowGestureZoomHandleSingle.storedValue,
+            )
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_DOUBLE,
+                windowGestureZoomHandleDouble.storedValue,
+            )
             .putBoolean(ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED, handleSwipeUpToMiniEnabled)
             .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
             .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
@@ -783,48 +795,14 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.DEFAULT_OUTSIDE_TAP_ACTION.storedValue,
                     ),
                 )
-            // @author bomo 旧双档 → 新手势位矩阵：新键没落过盘时按旧键推一次，
-            // 之后模块一旦保存过设置（writeTo 会置 migrated）就不再读旧键。
-            val gestureMigrated =
-                preferences.getBoolean(ModulePreferences.KEY_WINDOW_GESTURE_MIGRATED, false)
-            val legacyGesture = migrateLegacyOutsideTap(outsideTapCloseMode, outsideTapAction)
-            val windowGestureOutsideSingle =
-                if (gestureMigrated) {
-                    WindowGestureAction.fromStoredValue(
-                        preferences.getInt(
-                            ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_SINGLE,
-                            WindowGestureAction.Close.storedValue,
-                        ),
-                    )
-                } else {
-                    legacyGesture.first
-                }
-            val windowGestureOutsideDouble =
-                if (gestureMigrated) {
-                    WindowGestureAction.fromStoredValue(
-                        preferences.getInt(
-                            ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_DOUBLE,
-                            WindowGestureAction.None.storedValue,
-                        ),
-                    )
-                } else {
-                    legacyGesture.second
-                }
-            // @author bomo 小白条两个手势位：新键，无迁移来源，默认无动作。
-            val windowGestureHandleSingle =
-                WindowGestureAction.fromStoredValue(
-                    preferences.getInt(
-                        ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_SINGLE,
-                        ModulePreferences.DEFAULT_WINDOW_GESTURE_HANDLE,
-                    ),
-                )
-            val windowGestureHandleDouble =
-                WindowGestureAction.fromStoredValue(
-                    preferences.getInt(
-                        ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_DOUBLE,
-                        ModulePreferences.DEFAULT_WINDOW_GESTURE_HANDLE,
-                    ),
-                )
+            // @author bomo 六个手势位（含旧双档迁移）整体搬到 WindowGestureRead.kt 读取。
+            val gestures = readWindowGestures(preferences, outsideTapCloseMode, outsideTapAction)
+            val windowGestureOutsideSingle = gestures.outsideSingle
+            val windowGestureOutsideDouble = gestures.outsideDouble
+            val windowGestureHandleSingle = gestures.handleSingle
+            val windowGestureHandleDouble = gestures.handleDouble
+            val windowGestureZoomHandleSingle = gestures.zoomHandleSingle
+            val windowGestureZoomHandleDouble = gestures.zoomHandleDouble
             val handleSwipeUpToMiniEnabled =
                 preferences.getBoolean(                    ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
                     ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
@@ -997,6 +975,8 @@ internal data class ModuleSettingsSnapshot(
                     ),
                 windowGestureHandleSingle = windowGestureHandleSingle,
                 windowGestureHandleDouble = windowGestureHandleDouble,
+                windowGestureZoomHandleSingle = windowGestureZoomHandleSingle,
+                windowGestureZoomHandleDouble = windowGestureZoomHandleDouble,
                 handleSwipeUpToMiniEnabled = handleSwipeUpToMiniEnabled,
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(

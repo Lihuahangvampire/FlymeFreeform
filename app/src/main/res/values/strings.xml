@@ -112,9 +112,13 @@
     <string name="window_gesture_action_mini">Collapse to mini window</string>
     <!-- @author bomo navigation handle (bottom bar) single / double tap, 2026-12-19 -->
     <string name="window_gesture_handle_single_title">Single tap the nav bar</string>
-    <string name="window_gesture_handle_single_summary">Runs when you tap the gesture bar at the bottom of the screen. Swipes and holds never count, and the system swipe-up-to-home is untouched. If double tap has an action too, a single tap waits about 0.3 s</string>
+    <string name="window_gesture_handle_single_summary">Runs when you tap the system gesture bar at the very bottom of the screen, in every app. Swipes and holds never count, and the system swipe-up-to-home is untouched. If double tap has an action too, a single tap waits about 0.3 s</string>
     <string name="window_gesture_handle_double_title">Double tap the nav bar</string>
-    <string name="window_gesture_handle_double_summary">Runs when you tap the bottom bar twice. Once it has an action, the first tap never fires the single-tap action</string>
+    <string name="window_gesture_handle_double_summary">Runs when you tap the system gesture bar twice. Once it has an action, the first tap never fires the single-tap action</string>
+    <string name="window_gesture_zoom_handle_single_title">Single tap the window handle</string>
+    <string name="window_gesture_zoom_handle_single_summary">Runs when you tap the small bar at the bottom inside a floating window itself. Only applies while that window exists, and it is not the system gesture bar above. Drags and holds never count</string>
+    <string name="window_gesture_zoom_handle_double_title">Double tap the window handle</string>
+    <string name="window_gesture_zoom_handle_double_summary">Runs when you tap the floating window bottom bar twice. Once it has an action, the first tap never fires the single-tap action</string>
     <string name="window_gesture_action_bubble">Collapse to mini bubble</string>
     <string name="window_gesture_action_home">Go home</string>
     <string name="handle_swipe_up_to_mini_title">Swipe up quickly to switch to mini window</string>

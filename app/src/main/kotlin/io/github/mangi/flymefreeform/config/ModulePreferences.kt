@@ -55,6 +55,16 @@ internal object ModulePreferences {
     const val KEY_WINDOW_GESTURE_HANDLE_SINGLE = "window_gesture_handle_single_v1"
     const val KEY_WINDOW_GESTURE_HANDLE_DOUBLE = "window_gesture_handle_double_v1"
     const val DEFAULT_WINDOW_GESTURE_HANDLE = 0
+
+    /**
+     * @author bomo 小窗自己那条底部小白条（2026-12-19）。
+     *
+     * 和上面那组不是一回事：上面是屏幕最底部的系统导航条（全局生效，走 SystemUI），
+     * 这里是每个小窗窗口下方的横条（`FlexibleCaptionView#mBottomHandleView`，走 system_server）。
+     * 默认同样是 0（无动作），不改变原厂手感。
+     */
+    const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_SINGLE = "window_gesture_zoom_handle_single_v1"
+    const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_DOUBLE = "window_gesture_zoom_handle_double_v1"
     const val KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED = "handle_swipe_up_to_mini_enabled"
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"

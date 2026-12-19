@@ -47,5 +47,21 @@ internal val ModuleSettingsSnapshot.effectiveWindowGestureHandleDouble: WindowGe
 internal val ModuleSettingsSnapshot.windowGestureHandleSingleDeferred: Boolean
     get() = effectiveWindowGestureHandleDouble != WindowGestureAction.None
 
+/**
+ * @author bomo 小窗自己那条底部小白条的两个手势位（2026-12-19）。
+ *
+ * 与全局导航条共用一套动作枚举，但键、通道、判定都分开：这一组在 system_server 里，
+ * 通过 `FlexibleCaptionView#dispatchTouchEvent` 旁听，只在小窗普通态下生效。
+ */
+internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleSingle: WindowGestureAction
+    get() = effective(windowGestureZoomHandleSingle)
+
+internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleDouble: WindowGestureAction
+    get() = effective(windowGestureZoomHandleDouble)
+
+/** 小窗小白条双击位配了动作时，单击同样要等双击超时。 */
+internal val ModuleSettingsSnapshot.windowGestureZoomHandleSingleDeferred: Boolean
+    get() = effectiveWindowGestureZoomHandleDouble != WindowGestureAction.None
+
 private fun ModuleSettingsSnapshot.effective(action: WindowGestureAction): WindowGestureAction =
     action.takeIf { categorySystemEnabled && it.isReachable } ?: WindowGestureAction.None

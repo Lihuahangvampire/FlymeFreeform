@@ -14,6 +14,8 @@ import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.framework.setCloseIncludesMini
 import io.github.mangi.flymefreeform.framework.setWindowGestureHandleDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureHandleSingle
+import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleDouble
+import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleSingle
 import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideSingle
 import io.github.mangi.flymefreeform.ui.FlymeFreeformNavHost
@@ -104,6 +106,12 @@ class MainActivity : ComponentActivity() {
                     },
                     onWindowGestureHandleDoubleChange = { action ->
                         repository.setWindowGestureHandleDouble(action)
+                    },
+                    onWindowGestureZoomHandleSingleChange = { action ->
+                        repository.setWindowGestureZoomHandleSingle(action)
+                    },
+                    onWindowGestureZoomHandleDoubleChange = { action ->
+                        repository.setWindowGestureZoomHandleDouble(action)
                     },
                     onCloseIncludesMiniChange = { enabled ->
                         repository.setCloseIncludesMini(enabled)

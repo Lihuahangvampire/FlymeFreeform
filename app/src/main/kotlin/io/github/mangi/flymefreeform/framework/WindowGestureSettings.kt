@@ -30,3 +30,12 @@ internal fun FrameworkConnectionRepository.setWindowGestureHandleSingle(action: 
 internal fun FrameworkConnectionRepository.setWindowGestureHandleDouble(action: WindowGestureAction) {
     updateSettings { it.copy(windowGestureHandleDouble = action) }
 }
+
+/** @author bomo 小窗自己那条底部小白条（2026-12-19），与全局导航条那组键互不影响。 */
+internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleSingle(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureZoomHandleSingle = action) }
+}
+
+internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleDouble(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureZoomHandleDouble = action) }
+}

@@ -21,7 +21,10 @@ import io.github.mangi.flymefreeform.config.effectiveWindowGestureHandleDouble
 import io.github.mangi.flymefreeform.config.effectiveWindowGestureHandleSingle
 import io.github.mangi.flymefreeform.config.effectiveWindowGestureOutsideDouble
 import io.github.mangi.flymefreeform.config.effectiveWindowGestureOutsideSingle
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureZoomHandleDouble
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureZoomHandleSingle
 import io.github.mangi.flymefreeform.config.windowGestureNeedsOutsideRegion
+import io.github.mangi.flymefreeform.gesture.NavHandleGestureEngine
 import io.github.mangi.flymefreeform.gesture.OutsideTapGestureEngine
 import io.github.mangi.flymefreeform.gesture.TapKind
 import io.github.mangi.flymefreeform.hook.zoom.MiniDockWindow
@@ -120,6 +123,7 @@ internal class OutsideTapCloseHookInstaller(
                 }
             configuration.observe(tapAccess::onConfigurationChanged)
             environment.observe { tapAccess.onConfigurationChanged(configuration.snapshot) }
+            module.log(Log.INFO, TAG, "HANDLE_TAP_READY", null)
             module
                 .hook(onPointerEvent)
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -253,6 +257,18 @@ internal class OutsideTapCloseHookInstaller(
             )
         private val engines = IdentityHashMap<Any, OutsideTapGestureEngine>()
         private val captions = WeakHashMap<Any, Unit>()
+
+        /** @author bomo 每个小窗一条小白条（标题条底部横条）的点击识别状态。 */
+        private val captionEngines = IdentityHashMap<Any, NavHandleGestureEngine>()
+
+        /**
+         * @author bomo 小窗底部那条白条的点击识别状态（2026-12-19）。
+         *
+         * 实测这条白条不在 caption 的触摸树里：同一按只会进 `TouchListener#onPointerEvent`
+         * （日志 `OUTSIDE_DOWN_r620_2046_l620_2046`），点标题条才进 caption。所以它走这条
+         * 通道，按 listener 各存一份，和窗外点击共用同一个实例但完全分开的引擎。
+         */
+        private val handleEngines = IdentityHashMap<Any, NavHandleGestureEngine>()
         private val protectedTasks = WeakHashMap<Any, Unit>()
 
         fun onConfigurationChanged(
@@ -441,21 +457,67 @@ internal class OutsideTapCloseHookInstaller(
                     }
                 val needsRegion = single.needsOutsideRegion || double.needsOutsideRegion
                 engine.updateMode(needsRegion, double.needsOutsideRegion)
-                if (!needsRegion) return@synchronized null
+                // @author bomo 小窗底部白条（2026-12-19）：这条白条不在 caption 触摸树里，
+                // 同一按只会送到这里。所以在这条通道上先判它，命中就不参与「窗外点击」。
+                // 它和窗外两档互不依赖：窗外都选「无动作」时，白条照样要能用。
+                val handleSingle =
+                    if (active) settings.effectiveWindowGestureZoomHandleSingle else WindowGestureAction.None
+                val handleDouble =
+                    if (active) settings.effectiveWindowGestureZoomHandleDouble else WindowGestureAction.None
+                val handleActive =
+                    handleSingle != WindowGestureAction.None || handleDouble != WindowGestureAction.None
+                if (!needsRegion && !handleActive) return@synchronized null
                 val controller = controllerField.get(listener) ?: run {
                     engine.interrupt()
                     return@synchronized null
                 }
+                val handleEngine =
+                    if (handleActive) {
+                        synchronized(handleEngines) {
+                            handleEngines.getOrPut(listener) { newHandleEngine(controller) }
+                        }
+                    } else {
+                        null
+                    }
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN ->
+                    MotionEvent.ACTION_DOWN -> {
+                        // 临时探针（2026-12-19）：确认小窗底部白条的按点是否进得到这条通道。
+                        onDiagnostic(
+                            "OUTSIDE_DOWN_r" + event.rawX.toInt() + "_" + event.rawY.toInt() +
+                                "_l" + event.x.toInt() + "_" + event.y.toInt(),
+                        )
+                        if (
+                            handleEngine != null &&
+                                event.pointerCount == 1 &&
+                                isWindowHandleBand(controller, event.rawX, event.rawY)
+                        ) {
+                            onDiagnostic("HANDLE_DOWN_r" + event.rawX.toInt() + "_" + event.rawY.toInt())
+                            handleEngine.begin(event.rawX, event.rawY, event.eventTime)
+                            // 这一按归白条，窗外点击的引擎保持空转。
+                            engine.interrupt()
+                            return@synchronized null
+                        }
                         beginOutsideTap(engine, controller, event)
-                    MotionEvent.ACTION_MOVE ->
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+                        // 移动只管窗外那条；白条引擎留给 UP 自己按 slop 判，别在中途消费掉。
                         updateOutsideTap(engine, controller, event)
-                    MotionEvent.ACTION_UP ->
+                    }
+
+                    MotionEvent.ACTION_UP -> {
+                        val kind = handleEngine?.finish(event.rawX, event.rawY, event.eventTime)
+                        if (kind != null) {
+                            applyHandleTap(controller, handleEngine, kind, settings, "HANDLE")
+                            return@synchronized null
+                        }
                         finishOutsideTap(engine, listener, controller, event, settings, single)
+                    }
+
                     MotionEvent.ACTION_POINTER_DOWN,
                     MotionEvent.ACTION_CANCEL,
                     -> {
+                        handleEngine?.interrupt()
                         engine.interrupt()
                         null
                     }
@@ -471,11 +533,83 @@ internal class OutsideTapCloseHookInstaller(
         }
 
         /**
-         * @author bomo 小白条点击执行（2026-12-19）：没有具体窗口上下文，一律按「全部」处理。
+         * @author bomo 两条小白条通道共用的落点（2026-12-19）。
          *
-         * 三个动作本来就是全局的（关闭全部 / 全部收迷你浮窗 / 全部收气泡），
-         * 与小窗被点的位置无关，所以不需要 listener。
+         * `tag` 只用来区分日志来源：`CAPTION` 是小窗标题条那条通道（真机上没走到），
+         * `HANDLE` 是 `TouchListener` 这条（实测底部白条只走这里）。
          */
+        private fun applyHandleTap(
+            controller: Any,
+            engine: NavHandleGestureEngine,
+            kind: TapKind,
+            settings: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot,
+            tag: String,
+        ) {
+            val single = settings.effectiveWindowGestureZoomHandleSingle
+            val double = settings.effectiveWindowGestureZoomHandleDouble
+            when (kind) {
+                TapKind.Double -> {
+                    onDiagnostic(tag + "_TAP_DOUBLE_" + double.name)
+                    runGlobalActionOf(controller, double, settings.closeIncludesMini)
+                }
+
+                TapKind.Single ->
+                    when {
+                        double == WindowGestureAction.None -> {
+                            onDiagnostic(tag + "_TAP_SINGLE_" + single.name)
+                            runGlobalActionOf(controller, single, settings.closeIncludesMini)
+                        }
+
+                        single == WindowGestureAction.None -> Unit
+
+                        else ->
+                            mainHandler.postDelayed(
+                                Runnable {
+                                    if (!engine.consumePendingSingle(SystemClock.uptimeMillis())) return@Runnable
+                                    onDiagnostic(tag + "_TAP_SINGLE_" + single.name)
+                                    runGlobalActionOf(controller, single, settings.closeIncludesMini)
+                                },
+                                ViewConfiguration.getDoubleTapTimeout().toLong(),
+                            )
+                    }
+
+                TapKind.None -> Unit
+            }
+        }
+
+        private fun newHandleEngine(controller: Any): NavHandleGestureEngine {
+            val context =
+                runCatching { contextField.get(controller) as? Context }.getOrNull()
+                    ?: return NavHandleGestureEngine()
+            val configuration = ViewConfiguration.get(context)
+            return NavHandleGestureEngine(
+                slopPx = NavHandleGestureEngine.slopOf(configuration),
+                longPressMs = ViewConfiguration.getLongPressTimeout().toLong(),
+                doubleTapMs = NavHandleGestureEngine.doubleTapOf(configuration),
+            )
+        }
+
+        /**
+         * 这一按是不是落在「当前小窗自己那条底部白条」的带上（屏幕坐标）。
+         *
+         * 带的位置只能由窗口可见区域的底边推：条浮在窗口下沿外侧一点，宽度约为窗口的
+         * 两成，所以横向按中心 ±[HANDLE_BAND_WIDTH_RATIO] 收，纵向按 dp 上下留一点余量。
+         */
+        private fun isWindowHandleBand(controller: Any, x: Float, y: Float): Boolean {
+            val task = getTopZoomTask.invokeUnwrapped(controller) ?: return false
+            if (!isOrdinaryZoom(controller, task)) return false
+            val bounds = getVisibleBounds.invokeUnwrapped(controller, task) as? Rect ?: return false
+            if (bounds.isEmpty) return false
+            val context = contextField.get(controller) as? Context ?: return false
+            val density = context.resources.displayMetrics.density
+            if (kotlin.math.abs(x - bounds.exactCenterX()) > bounds.width() * HANDLE_BAND_WIDTH_RATIO) {
+                return false
+            }
+            val top = bounds.bottom - HANDLE_BAND_UP_DP * density
+            val bottom = bounds.bottom + HANDLE_BAND_DOWN_DP * density
+            return y >= top && y <= bottom
+        }
+
         fun runGlobalAction(action: WindowGestureAction, includeMini: Boolean) {
             if (!environmentAllowed()) {
                 onDiagnostic("NAV_TAP_DISABLED")
@@ -486,6 +620,11 @@ internal class OutsideTapCloseHookInstaller(
                 onDiagnostic("NAV_TAP_NO_CONTROLLER")
                 return
             }
+            runGlobalActionOf(controller, action, includeMini)
+        }
+
+        /** @author bomo 对指定控制器执行一个手势动作（小白条两条通道共用的落点）。 */
+        fun runGlobalActionOf(controller: Any, action: WindowGestureAction, includeMini: Boolean) {
             runCatching {
                 when (action) {
                     WindowGestureAction.Close -> closeAll(controller, includeMini)
@@ -1153,6 +1292,14 @@ internal class OutsideTapCloseHookInstaller(
         const val ORDINARY_ZOOM_STATE = 1
         const val SCALE_TOLERANCE = 0.02f
         const val FAILURE_LOG_INTERVAL_MS = 10_000L
+
+        /** 小窗底部小白条的命中容差下限（px）：条本身很矮，半条高往往不到这个值。 */
+        const val MIN_CAPTION_HANDLE_PAD_PX = 24
+
+        /** 底部白条带：横向取窗口宽度的这一比例（半宽），纵向按 dp 在窗口下沿上下留量。 */
+        const val HANDLE_BAND_WIDTH_RATIO = 0.20f
+        const val HANDLE_BAND_UP_DP = 6f
+        const val HANDLE_BAND_DOWN_DP = 16f
         const val MULTI_CLOSE_DELAY_MS = 450L
 
         /**

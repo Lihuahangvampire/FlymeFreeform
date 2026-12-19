@@ -1,0 +1,66 @@
+package io.github.mangi.flymefreeform.config
+
+import android.content.SharedPreferences
+
+/*
+ * @author bomo 手势位配置的读取（2026-12-19 从 ModuleSettingsSnapshot 抽出）。
+ *
+ * 抽出来的原因只有行数门禁：六个手势位（窗外单击/双击、导航条单击/双击、小窗小白条单击/双击）
+ * 连同旧档迁移一共有五十多行，留在快照工厂里把它顶过了基线。
+ *
+ * 语义没动：新键落过盘就一律读新键；没落过盘时窗外两位按旧「关闭手势 + 快捷回收」推一次。
+ */
+
+/** 六个手势位的读取结果，字段顺序与设置页四行 + 小窗两行一致。 */
+internal class WindowGestureRead(
+    val outsideSingle: WindowGestureAction,
+    val outsideDouble: WindowGestureAction,
+    val handleSingle: WindowGestureAction,
+    val handleDouble: WindowGestureAction,
+    val zoomHandleSingle: WindowGestureAction,
+    val zoomHandleDouble: WindowGestureAction,
+)
+
+internal fun readWindowGestures(
+    preferences: SharedPreferences,
+    legacyMode: OutsideTapCloseMode,
+    legacyAction: OutsideTapAction,
+): WindowGestureRead {
+    val migrated = preferences.getBoolean(ModulePreferences.KEY_WINDOW_GESTURE_MIGRATED, false)
+    val legacy = migrateLegacyOutsideTap(legacyMode, legacyAction)
+    val outsideSingle =
+        if (migrated) {
+            readAction(
+                preferences,
+                ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_SINGLE,
+                WindowGestureAction.Close.storedValue,
+            )
+        } else {
+            legacy.first
+        }
+    val outsideDouble =
+        if (migrated) {
+            readAction(
+                preferences,
+                ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_DOUBLE,
+                WindowGestureAction.None.storedValue,
+            )
+        } else {
+            legacy.second
+        }
+    // 导航条与小窗小白条都是新键，没有迁移来源，默认无动作。
+    return WindowGestureRead(
+        outsideSingle = outsideSingle,
+        outsideDouble = outsideDouble,
+        handleSingle = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_SINGLE),
+        handleDouble = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_HANDLE_DOUBLE),
+        zoomHandleSingle = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_SINGLE),
+        zoomHandleDouble = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_DOUBLE),
+    )
+}
+
+private fun readAction(
+    preferences: SharedPreferences,
+    key: String,
+    default: Int = ModulePreferences.DEFAULT_WINDOW_GESTURE_HANDLE,
+): WindowGestureAction = WindowGestureAction.fromStoredValue(preferences.getInt(key, default))

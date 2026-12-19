@@ -33,6 +33,8 @@ internal fun WindowInteractionCard(
     onWindowGestureOutsideDoubleChange: (WindowGestureAction) -> Unit,
     onWindowGestureHandleSingleChange: (WindowGestureAction) -> Unit,
     onWindowGestureHandleDoubleChange: (WindowGestureAction) -> Unit,
+    onWindowGestureZoomHandleSingleChange: (WindowGestureAction) -> Unit,
+    onWindowGestureZoomHandleDoubleChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
     onAutoDockEnabledChange: (Boolean) -> Unit,
@@ -61,8 +63,11 @@ internal fun WindowInteractionCard(
     val double = state.settings.windowGestureOutsideDouble
     val handleSingle = state.settings.windowGestureHandleSingle
     val handleDouble = state.settings.windowGestureHandleDouble
+    val zoomHandleSingle = state.settings.windowGestureZoomHandleSingle
+    val zoomHandleDouble = state.settings.windowGestureZoomHandleDouble
     val doubleArmed = double != WindowGestureAction.None
     val handleDoubleArmed = handleDouble != WindowGestureAction.None
+    val zoomHandleDoubleArmed = zoomHandleDouble != WindowGestureAction.None
     val longPressActions =
         listOf(
             ModulePreferences.LONG_PRESS_ACTION_OFF,
@@ -132,11 +137,45 @@ internal fun WindowInteractionCard(
                 },
             )
         }
+        // @author bomo 小窗自己那条底部小白条（2026-12-19）：与上面两条系统导航条分开两行。
+        item {
+            CouiPick(
+                icon = Icons.Rounded.SwipeUp,
+                title = stringResource(R.string.window_gesture_zoom_handle_single_title),
+                summary =
+                    if (zoomHandleDoubleArmed) {
+                        stringResource(R.string.window_gesture_outside_single_deferred_summary)
+                    } else {
+                        stringResource(R.string.window_gesture_zoom_handle_single_summary)
+                    },
+                entries = gestureLabels,
+                selectedIndex = gestureOptions.indexOf(zoomHandleSingle).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index ->
+                    gestureOptions.getOrNull(index)?.let(onWindowGestureZoomHandleSingleChange)
+                },
+            )
+        }
+        item {
+            CouiPick(
+                icon = Icons.Rounded.SwipeUp,
+                title = stringResource(R.string.window_gesture_zoom_handle_double_title),
+                summary = stringResource(R.string.window_gesture_zoom_handle_double_summary),
+                entries = gestureLabels,
+                selectedIndex = gestureOptions.indexOf(zoomHandleDouble).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index ->
+                    gestureOptions.getOrNull(index)?.let(onWindowGestureZoomHandleDoubleChange)
+                },
+            )
+        }
         // 只有某个手势位选了「关闭小窗」时，这一行才有意义。
         if (single == WindowGestureAction.Close ||
             double == WindowGestureAction.Close ||
             handleSingle == WindowGestureAction.Close ||
-            handleDouble == WindowGestureAction.Close
+            handleDouble == WindowGestureAction.Close ||
+            zoomHandleSingle == WindowGestureAction.Close ||
+            zoomHandleDouble == WindowGestureAction.Close
         ) {
             item {
                 CouiSwitch(
