@@ -34,10 +34,12 @@ internal fun readWindowGestures(
     val legacy = migrateLegacyOutsideTap(legacyMode, legacyAction)
     val outsideSingle =
         if (migrated) {
+            // @author bomo 2026-12-19：窗外单击的原生行为就是不拦截（点击落到下方应用），
+            // 所以默认位是「无动作」，模块不再自说自话地默认关窗。
             readAction(
                 preferences,
                 ModulePreferences.KEY_WINDOW_GESTURE_OUTSIDE_SINGLE,
-                WindowGestureAction.Close.storedValue,
+                WindowGestureAction.None.storedValue,
             )
         } else {
             legacy.first

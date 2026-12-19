@@ -35,8 +35,11 @@ import io.github.mangi.flymefreeform.ui.coui.CouiValueText
  *    拖动缩放；系统没有点是「单击、双击、长按」，三行归我们。
  * 2. 四角与侧边：系统有角上滑收迷你窗、角下滑还原、角拖动对角缩放、外圈拖动移窗；系统没有点的
  *    是侧边拖拽全屏，所以这一行是开关。
- * 3. 窗口外：系统单击隐藏浮窗，双击空着。
- * 4. 迷你窗与浮标：系统单击展开、上滑关闭、拖动移动；长按空着。
+ * 3. 窗口外：系统不拦截，点击直接落到下方应用（C17 实机验证；C16 反编译里那条「单击隐藏浮窗」
+ *    在真机上不成立，已删掉，不留假标注）。
+ * 4. 迷你窗与浮标：系统单击展开、上滑关闭、拖动移动、拖到边缘变浮标；长按空着。
+ *
+ * 所有可改项的默认值都取系统原生行为，下拉里原生那一档带「（原生）」后缀，用户不用猜。
  *
  * 全局导航条与自动贴边不在这里（它们跟「平行小窗」一起在「拓展功能」卡）。
  */
@@ -70,6 +73,13 @@ internal fun ZoomGestureCard(
             stringResource(R.string.window_gesture_action_bubble),
             stringResource(R.string.window_gesture_action_home),
         )
+    // @author bomo 2026-12-19：下拉里给「系统原生的那一档」加后缀，用户不用点开猜。
+    // 无动作＝系统原样（这一格不拦截）；上滑的关闭小窗＝系统原本的上滑行为。
+    val nativeSuffix = stringResource(R.string.gesture_entry_native_suffix)
+    val gestureEntries =
+        gestureLabels.mapIndexed { index, label ->
+            if (gestureOptions[index] == WindowGestureAction.None) label + nativeSuffix else label
+        }
     val single = state.settings.windowGestureOutsideSingle
     val double = state.settings.windowGestureOutsideDouble
     val zoomHandleSingle = state.settings.windowGestureZoomHandleSingle
@@ -88,6 +98,10 @@ internal fun ZoomGestureCard(
             stringResource(R.string.window_gesture_action_close),
             stringResource(R.string.window_gesture_action_mini),
         )
+    val swipeUpEntries =
+        swipeUpLabels.mapIndexed { index, label ->
+            if (swipeUpOptions[index] == WindowGestureAction.Close) label + nativeSuffix else label
+        }
     val doubleArmed = double != WindowGestureAction.None
     val zoomHandleDoubleArmed = zoomHandleDouble != WindowGestureAction.None
     val longPressActions =
@@ -102,6 +116,14 @@ internal fun ZoomGestureCard(
             stringResource(R.string.mini_long_press_action_mute),
             stringResource(R.string.mini_long_press_action_pause),
         )
+    val longPressEntries =
+        longPressLabels.mapIndexed { index, label ->
+            if (longPressActions[index] == ModulePreferences.LONG_PRESS_ACTION_OFF) {
+                label + nativeSuffix
+            } else {
+                label
+            }
+        }
     val canChange = state.canChangeSettings
     CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_handle)) {
         item {
@@ -114,7 +136,7 @@ internal fun ZoomGestureCard(
                     } else {
                         stringResource(R.string.window_gesture_zoom_handle_single_summary)
                     },
-                entries = gestureLabels,
+                entries = gestureEntries,
                 selectedIndex = gestureOptions.indexOf(zoomHandleSingle).coerceAtLeast(0),
                 enabled = canChange,
                 onSelectedIndexChange = { index ->
@@ -127,7 +149,7 @@ internal fun ZoomGestureCard(
                 icon = Icons.Rounded.SwipeUp,
                 title = stringResource(R.string.window_gesture_zoom_handle_double_title),
                 summary = stringResource(R.string.window_gesture_zoom_handle_double_summary),
-                entries = gestureLabels,
+                entries = gestureEntries,
                 selectedIndex = gestureOptions.indexOf(zoomHandleDouble).coerceAtLeast(0),
                 enabled = canChange,
                 onSelectedIndexChange = { index ->
@@ -141,7 +163,7 @@ internal fun ZoomGestureCard(
                 icon = Icons.Rounded.TouchApp,
                 title = stringResource(R.string.window_gesture_zoom_handle_long_title),
                 summary = stringResource(R.string.window_gesture_zoom_handle_long_summary),
-                entries = gestureLabels,
+                entries = gestureEntries,
                 selectedIndex = gestureOptions.indexOf(zoomHandleLong).coerceAtLeast(0),
                 enabled = canChange,
                 onSelectedIndexChange = { index ->
@@ -154,7 +176,7 @@ internal fun ZoomGestureCard(
                 icon = Icons.Rounded.SwipeUp,
                 title = stringResource(R.string.window_gesture_zoom_handle_swipe_up_title),
                 summary = stringResource(R.string.window_gesture_zoom_handle_swipe_up_summary),
-                entries = swipeUpLabels,
+                entries = swipeUpEntries,
                 selectedIndex = swipeUpOptions.indexOf(zoomHandleSwipeUp).coerceAtLeast(0),
                 enabled = canChange,
                 onSelectedIndexChange = { index ->
@@ -193,7 +215,7 @@ internal fun ZoomGestureCard(
                     } else {
                         stringResource(R.string.window_gesture_outside_single_summary)
                     },
-                entries = gestureLabels,
+                entries = gestureEntries,
                 selectedIndex = gestureOptions.indexOf(single).coerceAtLeast(0),
                 enabled = canChange,
                 onSelectedIndexChange = { index ->
@@ -206,7 +228,7 @@ internal fun ZoomGestureCard(
                 icon = Icons.Rounded.TouchApp,
                 title = stringResource(R.string.window_gesture_outside_double_title),
                 summary = stringResource(R.string.window_gesture_outside_double_summary),
-                entries = gestureLabels,
+                entries = gestureEntries,
                 selectedIndex = gestureOptions.indexOf(double).coerceAtLeast(0),
                 enabled = canChange,
                 onSelectedIndexChange = { index ->
@@ -214,8 +236,10 @@ internal fun ZoomGestureCard(
                 },
             )
         }
-        item { SystemGestureRow(R.string.system_gesture_tap, R.string.system_action_hide_float) }
-        item { SystemGestureRow(R.string.system_gesture_double_tap, R.string.window_gesture_action_none) }
+        // @author bomo 2026-12-19：原来这里有两行只读标注「系统单击 → 隐藏浮窗」「双击 → 无动作」，
+        // 那是照 C16 反编译矩阵写的；C17 实机无模块时，窗外单击与双击都不碰小窗，直接落到下方应用。
+        // 留着会误导，删掉换成一句准确的：系统原生对窗外点击不拦截。
+        item { SystemGestureRow(R.string.system_gesture_outside_tap, R.string.system_action_passthrough) }
         // 只有某个手势位选了「关闭小窗」时，这一行才有意义。
         if (single == WindowGestureAction.Close ||
             double == WindowGestureAction.Close ||
@@ -236,17 +260,19 @@ internal fun ZoomGestureCard(
         }
     }
     CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_mini)) {
-        item { SystemGestureRow(R.string.system_gesture_tap, R.string.system_action_expand) }
-        item { SystemGestureRow(R.string.system_gesture_swipe_up, R.string.system_action_close_float) }
-        item { SystemGestureRow(R.string.system_gesture_drag, R.string.system_action_move) }
-        item { SystemGestureRow(R.string.system_gesture_drag_to_edge, R.string.system_action_edge_pill) }
+        // @author bomo 2026-12-19：这四行是系统原生在迷你浮窗上的动作，改写成「对谁做什么」的说法，
+        // 以前只写「单击 / 展开」这种，分不清说的是迷你浮窗还是普通小窗。
+        item { SystemGestureRow(R.string.mini_gesture_tap, R.string.mini_action_expand) }
+        item { SystemGestureRow(R.string.mini_gesture_swipe_up, R.string.mini_action_close) }
+        item { SystemGestureRow(R.string.mini_gesture_drag, R.string.mini_action_move) }
+        item { SystemGestureRow(R.string.mini_gesture_drag_to_edge, R.string.mini_action_edge_pill) }
         // @author bomo 长按拆成两条（2026-12-19）：迷你小窗与应用浮标条各一个三态，互不影响。
         item {
             CouiPick(
                 icon = Icons.Rounded.VolumeOff,
                 title = stringResource(R.string.mini_long_press_action_title),
                 summary = stringResource(R.string.mini_long_press_action_summary),
-                entries = longPressLabels,
+                entries = longPressEntries,
                 selectedIndex =
                     longPressActions.indexOf(state.settings.miniLongPressAction).coerceAtLeast(0),
                 enabled = canChange,
@@ -260,7 +286,7 @@ internal fun ZoomGestureCard(
                 icon = Icons.Rounded.Smartphone,
                 title = stringResource(R.string.float_strip_long_press_action_title),
                 summary = stringResource(R.string.float_strip_long_press_action_summary),
-                entries = longPressLabels,
+                entries = longPressEntries,
                 selectedIndex =
                     longPressActions
                         .indexOf(

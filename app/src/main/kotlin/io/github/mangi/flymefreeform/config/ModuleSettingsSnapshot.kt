@@ -82,7 +82,8 @@ internal data class ModuleSettingsSnapshot(
      * [outsideTapCloseMode] / [outsideTapAction] 上面两个旧字段只保留给迁移与兼容读取，
      * 生效判定一律走 [effectiveWindowGestureOutsideSingle] / [...Double]。
      */
-    val windowGestureOutsideSingle: WindowGestureAction = WindowGestureAction.Close,
+    /** @author bomo 窗外单击 / 双击（2026-12-19 默认改为「无动作」＝系统原生的点击穿透）。 */
+    val windowGestureOutsideSingle: WindowGestureAction = WindowGestureAction.None,
     val windowGestureOutsideDouble: WindowGestureAction = WindowGestureAction.None,
 
     /** @author bomo 「关闭小窗」是否连带关掉已收起的迷你浮窗（默认否）。 */

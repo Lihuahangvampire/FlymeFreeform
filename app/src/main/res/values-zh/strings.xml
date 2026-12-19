@@ -100,7 +100,7 @@
     <string name="outside_tap_action_passthrough">穿透（可点）</string>
     <string name="outside_tap_action_mini">收成迷你浮窗</string>
     <string name="window_gesture_outside_single_title">窗外单击</string>
-    <string name="window_gesture_outside_single_summary">点在所有小窗以外的位置时执行。两个位置都选「无动作」时，窗外点击直接落到下方应用</string>
+    <string name="window_gesture_outside_single_summary">点在所有小窗以外的位置时执行。默认是「无动作」——也就是系统原样，不拦截，点击直接落到下方应用</string>
     <string name="window_gesture_outside_single_deferred_summary">双击也配了动作，单击会先等约 0.3 秒确认不是双击再执行</string>
     <string name="window_gesture_outside_double_title">窗外双击</string>
     <string name="window_gesture_outside_double_summary">连续两次点在窗外时执行。配了动作后，单击会延迟确认，第一下不会先触发单击的功能</string>
@@ -108,7 +108,7 @@
     <string name="window_gesture_action_close">关闭小窗</string>
     <!-- @author bomo 「关闭小窗」是否连带关掉已收起的迷你浮窗 -->
     <string name="close_includes_mini_title">同步关闭迷你浮窗</string>
-    <string name="close_includes_mini_summary">关闭时把已经收在边上的迷你浮窗一起关掉；关闭时只关还开着的普通小窗，迷你浮窗留在原位</string>
+    <string name="close_includes_mini_summary">模块新增。打开时，关闭小窗会把已经收在边上的迷你浮窗一起关掉；关闭时只关还开着的普通小窗，迷你浮窗留在原位</string>
     <string name="window_gesture_action_mini">收成迷你浮窗</string>
     <!-- @author bomo 小白条（底部横条）单击 / 双击，2026-12-19 -->
     <string name="window_gesture_handle_single_title">导航条单击</string>
@@ -128,6 +128,20 @@
     <string name="zoom_gesture_section_corner">四角与侧边</string>
     <string name="zoom_gesture_section_outside">窗口外</string>
     <string name="zoom_gesture_section_mini">迷你窗与浮标</string>
+    <!-- @author bomo 下拉项后缀：标出哪一档是系统原生行为（2026-12-19） -->
+    <string name="gesture_entry_native_suffix">（原生）</string>
+    <!-- @author bomo 窗外点击：系统原生不拦截，直接落到下方应用（C17 实测，2026-12-19） -->
+    <string name="system_gesture_outside_tap">窗外点击</string>
+    <string name="system_action_passthrough">交给下方应用</string>
+    <!-- @author bomo 迷你浮窗的原生动作，写清「对谁做什么」 -->
+    <string name="mini_gesture_tap">单击迷你浮窗</string>
+    <string name="mini_action_expand">放大回浮窗</string>
+    <string name="mini_gesture_swipe_up">上滑迷你浮窗</string>
+    <string name="mini_action_close">关闭浮窗</string>
+    <string name="mini_gesture_drag">拖动迷你浮窗</string>
+    <string name="mini_action_move">移动位置</string>
+    <string name="mini_gesture_drag_to_edge">拖迷你浮窗到边缘</string>
+    <string name="mini_action_edge_pill">收为边缘浮标条</string>
     <string name="zoom_system_readonly_title">系统手势（只读）</string>
     <!-- @author bomo 2026-12-19 系统手势矩阵：手势名与系统动作名分开存，界面上拼成「手势 → 动作」。 -->
     <string name="system_gesture_swipe_up">上滑</string>
@@ -160,9 +174,9 @@
     <string name="mini_long_press_mute_title">长按迷你窗 / 侧边小条静音</string>
     <string name="mini_long_press_mute_summary">按住迷你窗或收在屏幕边缘的那条小浮标约半秒，把这个应用的声音关掉，再长按一次恢复。普通小窗不响应（那是系统自己的「缩成迷你窗」）。窗口真的关掉后自动恢复音量。</string>
     <string name="mini_long_press_action_title">长按迷你小窗</string>
-    <string name="mini_long_press_action_summary">按住迷你小窗约半秒触发，再长按一次回到原样。按住不到半秒、或按住后拖动，都不触发；普通小窗不响应（那是系统自己的「缩成迷你窗」）。</string>
+    <string name="mini_long_press_action_summary">模块新增（系统在这一格没有长按）。按住迷你小窗约半秒触发，再长按一次回到原样。按住不到半秒、或按住后拖动，都不触发；普通小窗不响应（那是系统自己的「缩成迷你窗」）。</string>
     <string name="float_strip_long_press_action_title">长按应用浮标条</string>
-    <string name="float_strip_long_press_action_summary">按住收在屏幕边缘的应用浮标条约半秒触发，再长按一次回到原样。与上面那条互不影响，可以只给其中一个开。</string>
+    <string name="float_strip_long_press_action_summary">模块新增（系统在这一格没有长按）。按住收在屏幕边缘的应用浮标条约半秒触发，再长按一次回到原样。与上面那条互不影响，可以只给其中一个开。</string>
     <string name="mini_long_press_action_off">关闭</string>
     <string name="mini_long_press_action_mute">静音</string>
     <string name="mini_long_press_action_pause">暂停播放</string>
@@ -259,7 +273,7 @@
     <string name="zoom_allow_any_app_title">解除应用准入限制</string>
     <string name="zoom_allow_any_app_summary">让原厂标记为“不支持小窗”的应用也能进小窗。系统分享面板与选择器不受影响。</string>
     <string name="edge_drag_full_screen_title">小窗侧边拖拽全屏</string>
-    <string name="edge_drag_full_screen_summary">手指按在小窗的左边缘或右边缘，往外（朝屏幕外侧）拉一小段再松手，这个窗口就变成全屏 —— 不用拖到屏幕边上。系统原本只认窗口底部那块区域，左右两侧按了没反应。</string>
+    <string name="edge_drag_full_screen_summary">模块新增（系统原本只认窗口底部那块区域，左右两侧按了没反应）。手指按在小窗的左边缘或右边缘，往外（朝屏幕外侧）拉一小段再松手，这个窗口就变成全屏 —— 不用拖到屏幕边上。</string>
     <string name="parallel_zoom_title">平行小窗</string>
     <string name="parallel_zoom_summary">正在全屏看某个应用的二级页面（比如朋友圈、聊天详情）时，再从小窗打开它：全屏那页原地留着，小窗里显示的是它的主界面，两件事能同时做。应用本来就停在主界面时不触发，仍是原来的原地缩成小窗。开着时同一个应用会有两个窗口。</string>
     <string name="nav_handle_immersive_title">横条沉浸</string>

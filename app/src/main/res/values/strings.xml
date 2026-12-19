@@ -100,7 +100,7 @@
 <string name="outside_tap_action_passthrough">Pass-through (clickable)</string>
 <string name="outside_tap_action_mini">Collapse to mini window</string>
     <string name="window_gesture_outside_single_title">Outside single tap</string>
-    <string name="window_gesture_outside_single_summary">Runs when you tap anywhere outside the windows. With both positions set to "No action", outside taps go straight to the app below</string>
+    <string name="window_gesture_outside_single_summary">Runs when you tap anywhere outside the windows. The default is “No action” — the system’s own behaviour: nothing is intercepted, the tap goes straight to the app below</string>
     <string name="window_gesture_outside_single_deferred_summary">Double tap also has an action, so a single tap waits about 0.3 s to confirm it is not a double tap</string>
     <string name="window_gesture_outside_double_title">Outside double tap</string>
     <string name="window_gesture_outside_double_summary">Runs on two quick taps outside the windows. Once it has an action, single taps are deferred so the first tap never fires the single-tap action</string>
@@ -108,7 +108,7 @@
     <string name="window_gesture_action_close">Close window</string>
     <!-- @author bomo whether "close window" also closes collapsed mini windows -->
     <string name="close_includes_mini_title">Close mini windows together</string>
-    <string name="close_includes_mini_summary">When closing, also close the mini windows collapsed along the edge; when off, only the regular open windows are closed and mini windows stay put</string>
+    <string name="close_includes_mini_summary">Module addition. When on, closing a window also closes the mini windows collapsed along the edge; when off, only the regular open windows are closed and mini windows stay put</string>
     <string name="window_gesture_action_mini">Collapse to mini window</string>
     <!-- @author bomo navigation handle (bottom bar) single / double tap, 2026-12-19 -->
     <string name="window_gesture_handle_single_title">Single tap the nav bar</string>
@@ -127,6 +127,20 @@
     <string name="zoom_gesture_section_corner">Corners and edges</string>
     <string name="zoom_gesture_section_outside">Outside the window</string>
     <string name="zoom_gesture_section_mini">Mini window and pill</string>
+    <!-- @author bomo suffix on dropdown entries that match the system's own behaviour (2026-12-19) -->
+    <string name="gesture_entry_native_suffix"> (native)</string>
+    <!-- @author bomo outside taps: the system does not intercept them, they reach the app below -->
+    <string name="system_gesture_outside_tap">Tap outside</string>
+    <string name="system_action_passthrough">Reaches the app below</string>
+    <!-- @author bomo mini window native actions, spelled out as "who does what" -->
+    <string name="mini_gesture_tap">Tap a mini window</string>
+    <string name="mini_action_expand">Expand back to a float window</string>
+    <string name="mini_gesture_swipe_up">Swipe up on a mini window</string>
+    <string name="mini_action_close">Close the float window</string>
+    <string name="mini_gesture_drag">Drag a mini window</string>
+    <string name="mini_action_move">Move it</string>
+    <string name="mini_gesture_drag_to_edge">Drag a mini window to the edge</string>
+    <string name="mini_action_edge_pill">Collapse into an edge pill</string>
     <string name="zoom_system_readonly_title">System gesture (read only)</string>
     <string name="system_gesture_swipe_up">Swipe up</string>
     <string name="system_gesture_swipe_down">Swipe down</string>
@@ -158,9 +172,9 @@
     <string name="mini_long_press_mute_title">Long press a mini window or edge handle to mute</string>
     <string name="mini_long_press_mute_summary">Hold a mini window or the small handle resting at the screen edge for about half a second to mute this app; hold again to restore. Normal freeform windows ignore it, since the system already turns them into mini windows. Volume is restored when the window really closes.</string>
     <string name="mini_long_press_action_title">Long press a mini window</string>
-    <string name="mini_long_press_action_summary">Hold a mini window for about half a second to trigger it; hold again to restore. Shorter presses or holding then dragging do not trigger, and normal freeform windows ignore it since the system already turns them into mini windows.</string>
+    <string name="mini_long_press_action_summary">Module addition (the system has no long press here). Hold a mini window for about half a second to trigger it; hold again to restore. Shorter presses or holding then dragging do not trigger, and normal freeform windows ignore it since the system already turns them into mini windows.</string>
     <string name="float_strip_long_press_action_title">Long press an app float strip</string>
-    <string name="float_strip_long_press_action_summary">Hold the app float strip collapsed at the screen edge for about half a second to trigger it; hold again to restore. Independent from the row above, so either one can be enabled alone.</string>
+    <string name="float_strip_long_press_action_summary">Module addition (the system has no long press here). Hold the app float strip collapsed at the screen edge for about half a second to trigger it; hold again to restore. Independent from the row above, so either one can be enabled alone.</string>
     <string name="mini_long_press_action_off">Off</string>
     <string name="mini_long_press_action_mute">Mute</string>
     <string name="mini_long_press_action_pause">Pause playback</string>
@@ -257,7 +271,7 @@
     <string name="zoom_allow_any_app_title">Remove app entry restrictions</string>
     <string name="zoom_allow_any_app_summary">Lets apps that the stock system marks as not supporting freeform windows open in one. The share sheet and app pickers are unaffected.</string>
     <string name="edge_drag_full_screen_title">Side-edge drag to fullscreen</string>
-    <string name="edge_drag_full_screen_summary">Press the left or right edge of a freeform window, pull a short way outwards and release to make it fullscreen, without dragging it to the screen edge. The system only accepts the bottom area by default, so the sides do nothing.</string>
+    <string name="edge_drag_full_screen_summary">Module addition (the system only accepts the bottom area, so the sides do nothing). Press the left or right edge of a freeform window, pull a short way outwards and release to make it fullscreen, without dragging it to the screen edge.</string>
     <string name="parallel_zoom_title">Parallel windows</string>
     <string name="parallel_zoom_summary">While a secondary page of an app is fullscreen (for example Moments or a chat detail), opening that app in a freeform window keeps the fullscreen page where it is and shows the app home in the window, so both can be used at once. If the app is already on its home page nothing changes and it simply shrinks as before. With this on, the same app can have two windows.</string>
     <string name="nav_handle_immersive_title">Immersive gesture handle</string>
