@@ -21,7 +21,10 @@ Free 4.1.5 的 `AutoDockHook` 把入口定在
 | 调度 | `hook/zoom/AutoDockHook.kt` | 挂前台观察钩子、按 `ConfigSnapshot` 判定、把任务交给执行器；Debug 通道 |
 | 执行 | `platform/coloros/ColorOsAutoDock.kt` | 找任务 → 建浮标 → 迁移任务状态，失败回退两步链路 |
 
-只在「桌面成为前台」这一种切换上接管：切到别的应用、锁屏、应用互跳都不触发。
+只在「回到桌面」这一种切换上接管：切到别的应用、锁屏、应用互跳都不触发。
+手势场景下桌面在前台切换时只是刚露头（用户可能还要停在右上角热区变迷你、或停在最近任务总览），
+所以前台钩子只记下待收任务，等 `Transition#finishTransition(ActionChain)` 转场结束
+（只认 `mType=OPEN/TO_FRONT`）且前台仍是桌面时才真正收窗。
 
 ## 3. 主路径与兜底
 
@@ -34,6 +37,12 @@ Free 4.1.5 的 `AutoDockHook` 把入口定在
    传 false 时窗口建出来停在不可见状态。
 3. `exitFlexibleTask(task, true, 16, 1)` —— `16` 是 ToFloat 的 `flexibleCustomTransition`，
    系统据此把任务迁进浮标态、隐藏窗口、移回后台。
+
+4. 浮标视图挂载后把浮标切到展开态：`addFloatHandleView` 初始是 `alpha=0`、`skipClickFlag=1`，
+   原生路径靠收窗动画结束时的 `switchToFullMode` 显示；自动贴边没有这段动画，需注册
+   `FloatHandleController$IHandleViewStateChangeListener`，在 `onFloatHandleViewAdded` 里经
+   `mAtms.mUiHandler` 调 `switchToFullMode(taskId, true, Transaction, null)`（失败回退
+   `mFloatManager.resetToFullMode(true)`），之后由系统自己按 800ms 节奏收成贴边半隐藏态。
 
 顺序不能倒：`exitFlexibleTask` 里有一句「不在浮标列表就 `resetFlexibleTaskToFullScreen`」，
 先入列才能跳过它。只调 `addFloatHandle` 不改任务状态，会得到「窗口全屏 + 多一个图标」的异常态。
@@ -70,6 +79,9 @@ Free 4.1.5 的 `AutoDockHook` 把入口定在
   —— 浮标控制器、`addFloatHandle`、`exitFlexibleTask`、`FlexibleTaskInfo.Builder`、
   `FloatHandleInfo` 五项是否都反射得到；本机实测 `h1_add1_exit1_builder1_info1`。
 - `AUTO_DOCK_FOREGROUND_INSTALLED` / `AUTO_DOCK_METHOD_MISSING` / `AUTO_DOCK_HOOK_FAILED`
+- `AUTO_DOCK_TRANSITION_INSTALLED` / `AUTO_DOCK_TRANSITION_MISSING` / `AUTO_DOCK_TRANSITION_METHOD_MISSING`
+- `AUTO_DOCK_WAIT_TRANSITION_<pkg>` —— 看到桌面成前台、等转场结束复核；正常回桌面后接 `AUTO_DOCK_DOCKING_<pkg>`
+- `AUTO_DOCK_HANDLE_SHOWN_task<id>` / `AUTO_DOCK_HANDLE_SHOW_FAILED_task<id>` —— 浮标切展开态
 - `AUTO_DOCK_DEBUG_PROBE_ctx{0|1}_dbg{0|1}` —— 调试通道是否就绪。
 
 链路：
@@ -113,3 +125,31 @@ AUTO_DOCKED_com.xingin.xhs
   若后续要「浮标呼吸提示」之类效果，需要再摸 `FloatHandleView` 的 `MODE_HALF/MODE_FULL` 切换时机。
 - 与「贴边后挂机不暂停」的联动未做（当前暂停只挂在长按三态上）。
 - 自动贴边只在「桌面成为前台」触发，从最近任务清掉应用、锁屏都不触发，属设计如此。
+- 从全屏应用慢滑**停在最近任务总览**而不回桌面时，转场结束同样满足「桌面在前台」，
+  仍会触发收窗（与改动前行为一致，非本次回归）；转场结束瞬间任务可见性已被置 false，
+  无法用 `isVisible` 区分总览与桌面，暂时按既有行为保留。
+
+## 8. 2026-12-20 修复：热区手势与最近任务缩迷你（ColorOS 16 / Android 16）
+
+真机 PHK110 / ColorOS 16 V16.0.0 / Android 16，名单 `com.coloros.note`。
+
+1. **手势中途收窗打断系统小窗**：便签全屏「底部上滑不松手 → 拖到右上角热区松手」，
+   手指未抬 launcher 就成前台，旧逻辑立刻 `directToFloat`，与系统 `recentAnimationFinished`
+   的 `enterZoom` 抢任务，出现「迷你小窗 → 窗口消失 → 贴边浮标 → 变回普通浮窗」。
+   修复：前台钩子只记 `pendingDockPackage`，等转场结束（`Transition.finishTransition` 后
+   `mType=OPEN/TO_FRONT`）再收；热区松手时任务已进入迷你/小窗形态，`dockOnReturnHome`
+   按 `isTaskInFlexibleScenario` 跳过，系统原生迷你动画完整走完。
+2. **浮标不可见不可点**：直建浮标后没有收窗动画，浮标停在 `alpha=0`；补上浮标挂载监听 +
+   `switchToFullMode`（见 §3 第 4 步），实测右侧出现半隐藏贴边浮标可点开便签浮窗。
+3. **短滑呼出最近任务时浮窗不缩迷你**：之前浮标经悬停路径 `toggleToFlexibleTask` 打开时
+   任务直接进 mini 态（`CaptionView 1→2`），`onRecentClicked` 的 `switchStateAll` 找不到
+   普通浮窗可缩；浮标展开链路修好后，点浮标打开的是普通浮窗（`CaptionView 4→1`，有顶部三点），
+   此时短滑呼出最近任务或按最近任务键都会走
+   `startFlexibleTaskToMiniAnimations`（`onRecentClicked` / `hideZoomWindow`）缩到右上角迷你。
+
+真机回归（2026-12-20）：
+- 热区手势：`AUTO_DOCK_WAIT_TRANSITION_com.coloros.note` → `recentAnimationFinished and enterZoom`
+  → 右上角原生迷你，无 `AUTO_DOCK_DOCKING`；
+- 迷你态短滑 → 最近任务总览：`AUTO_DOCK_SKIP_WINDOW_com.coloros.note`，总览保留迷你；
+- 回桌面 / Home 键：`AUTO_DOCK_WAIT_TRANSITION` → 转场结束 → `AUTO_DOCK_DOCKING` →
+  `AUTO_DOCK_HANDLE_SHOWN_task<id>`；点浮标打开便签普通浮窗，随后短滑/最近任务键缩迷你正确。

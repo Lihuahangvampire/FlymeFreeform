@@ -32,6 +32,18 @@ internal class ColorOsAutoDock(
     private var pendingTaskId = -1
     private var pendingAt = 0L
 
+    /**
+     * 直建浮标后要等系统把浮标视图真正挂上窗口，再切到展开态。
+     *
+     * `addFloatHandle` 建出来的浮标窗口初始 `alpha=0`、`skipClickFlag=1`，系统原生路径
+     * 靠收窗动画结束时的 `switchToFullMode` 才显示；自动贴边跳过了动画，不补这一步
+     * 就会得到一个看不见也点不到的浮标。
+     */
+    @Volatile
+    private var revealTaskId = -1
+    private var revealListenerHandle: Any? = null
+    private var revealListener: Any? = null
+
     /** 安装时探一次直建浮标要用的类/方法是否都在，开机日志就能定位缺哪一项。 */
     fun logApiState() {
         val loader = controller.javaClass.classLoader
@@ -343,6 +355,8 @@ internal class ColorOsAutoDock(
         val centerX = bounds?.centerX() ?: 0
         val anchorY = bounds?.let { (it.top + it.height() * BALL_ANCHOR_FRACTION).toInt() } ?: 0
         val info = buildFloatHandleInfo(handle, task, packageName, centerX, anchorY) ?: return false
+        ensureRevealListener(handle)
+        revealTaskId = taskId
         val added =
             runCatching {
                 val add =
@@ -364,6 +378,7 @@ internal class ColorOsAutoDock(
                 true
             }.getOrDefault(false)
         if (!added) {
+            revealTaskId = -1
             logOnce("AUTO_DOCK_DIRECT_ADD_FAILED")
             return false
         }
@@ -386,6 +401,7 @@ internal class ColorOsAutoDock(
             // 迁移失败分两种：任务还可见 → 撤掉浮标回退两步链路；已经不可见 → 浮标是用户回到
             // 这个应用的唯一入口，撤掉等于把应用弄丢，保留并算成功。
             if (isTaskVisible(task)) {
+                revealTaskId = -1
                 runCatching {
                     OemReflect.method(handle.javaClass, "removeFloatHandle", 4)
                         ?.apply { isAccessible = true }
@@ -399,6 +415,92 @@ internal class ColorOsAutoDock(
         }
         logger("AUTO_DOCK_DIRECT_EXIT_OK_task$taskId", null)
         return true
+    }
+
+    /** 注册浮标视图挂载监听：视图一挂上窗口就把目标浮标切到展开态（显示且可点）。 */
+    private fun ensureRevealListener(handle: Any) {
+        if (revealListener != null && revealListenerHandle === handle) return
+        val loader = handle.javaClass.classLoader
+        val iface =
+            runCatching {
+                Class.forName(REVEAL_LISTENER_CLASS, false, loader)
+            }.getOrNull()
+        val register =
+            OemReflect.method(handle.javaClass, "registerHandleViewStateChange", 1)
+        if (iface == null || register == null) {
+            logOnce("AUTO_DOCK_REVEAL_NO_LISTENER")
+            return
+        }
+        val listener =
+            runCatching {
+                java.lang.reflect.Proxy.newProxyInstance(
+                    loader,
+                    arrayOf(iface),
+                ) { _, method, args ->
+                    if (method.name == "onFloatHandleViewAdded" && args != null && args.size >= 2) {
+                        val addedInfo = args[1]
+                        val addedTaskId =
+                            (OemReflect.callNoArg(addedInfo, "getTaskId") as? Int)
+                                ?: (OemReflect.readField(addedInfo, "taskId") as? Int)
+                                ?: -1
+                        if (addedTaskId >= 0 && addedTaskId == revealTaskId) {
+                            revealTaskId = -1
+                            val uiHandler =
+                                OemReflect.readField(
+                                    OemReflect.readField(controller, "mAtms"),
+                                    "mUiHandler",
+                                ) as? Handler
+                            if (uiHandler != null) {
+                                uiHandler.post { revealFloatHandle(handle, addedTaskId) }
+                            } else {
+                                revealFloatHandle(handle, addedTaskId)
+                            }
+                        }
+                    }
+                    null
+                }
+            }.getOrNull() ?: return
+        val registered =
+            runCatching {
+                register.invoke(handle, listener)
+                true
+            }.getOrDefault(false)
+        if (!registered) {
+            logOnce("AUTO_DOCK_REVEAL_REGISTER_FAILED")
+            return
+        }
+        revealListener = listener
+        revealListenerHandle = handle
+    }
+
+    /** 把已挂载的浮标切到展开态：alpha=1、skipClickFlag=0，随后按系统节奏收起成贴边态。 */
+    private fun revealFloatHandle(handle: Any, taskId: Int) {
+        val switched =
+            runCatching {
+                val loader = handle.javaClass.classLoader
+                val transactionClass =
+                    Class.forName("android.view.SurfaceControl\$Transaction", false, loader)
+                val transaction = transactionClass.getConstructor().newInstance()
+                val switch =
+                    OemReflect.method(handle.javaClass, "switchToFullMode", 4) ?: return@runCatching false
+                switch.invoke(handle, taskId, true, transaction, null) as? Boolean ?: false
+            }.getOrDefault(false)
+        if (switched) {
+            logger("AUTO_DOCK_HANDLE_SHOWN_task$taskId", null)
+            return
+        }
+        val reset =
+            runCatching {
+                val manager = OemReflect.readField(handle, "mFloatManager") ?: return@runCatching false
+                val resetMethod = OemReflect.method(manager.javaClass, "resetToFullMode", 1)
+                    ?: return@runCatching false
+                resetMethod.invoke(manager, true) as? Boolean ?: false
+            }.getOrDefault(false)
+        logger(
+            if (reset) "AUTO_DOCK_HANDLE_SHOWN_task$taskId"
+            else "AUTO_DOCK_HANDLE_SHOW_FAILED_task$taskId",
+            null,
+        )
     }
 
     /** 造一个只带「普通小窗」语义的 FloatHandleInfo；拿不到返回 null。 */
@@ -592,6 +694,8 @@ internal class ColorOsAutoDock(
 
         const val FLOAT_HANDLE_CONTROLLER = "com.android.server.wm.FloatHandleController"
         const val FLOAT_HANDLE_INFO_CLASS = "com.android.server.wm.floathandle.FloatHandleInfo"
+        const val REVEAL_LISTENER_CLASS =
+            "com.android.server.wm.FloatHandleController\$IHandleViewStateChangeListener"
         const val FLEXIBLE_TASK_INFO_BUILDER = "com.android.server.wm.FlexibleTaskInfo\$Builder"
         const val EXIT_FLEXIBLE_TASK_TO_FLOAT_STRATEGY =
             "com.android.server.wm.ExitFlexibleTaskToFloatStrategy"
