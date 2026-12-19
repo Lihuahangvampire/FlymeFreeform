@@ -8,6 +8,10 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.MotionEvent
+import io.github.mangi.flymefreeform.config.floatStripLongPressMuteActive
+import io.github.mangi.flymefreeform.config.floatStripLongPressPauseActive
+import io.github.mangi.flymefreeform.config.miniLongPressMuteActive
+import io.github.mangi.flymefreeform.config.miniLongPressPauseActive
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import java.util.concurrent.ConcurrentHashMap
@@ -451,7 +455,15 @@ internal class MiniWindowMute(
      * [ColorOsFreeformCoordinator] 已经把旧的静音态整体放回去了。
      */
     private fun applyLongPress(packageName: String, taskId: Int, source: String) {
-        if (configuration.snapshot.miniLongPressPauseActive) {
+        // @author bomo 两条触摸目标各有自己的「暂停 / 静音」选择（2026-12-19 拆分）：
+        // 迷你小窗读 mini*，贴边浮标条读 floatStrip*，别再共用一个键。
+        val pauseActive =
+            if (source == SOURCE_PILL) {
+                configuration.snapshot.floatStripLongPressPauseActive
+            } else {
+                configuration.snapshot.miniLongPressPauseActive
+            }
+        if (pauseActive) {
             playbackPause.toggle(packageName)
             return
         }
@@ -504,14 +516,14 @@ internal class MiniWindowMute(
      * 与走 `Settings.Global` 的那条是同一套台账，只是省掉了跨进程那一跳。
      */
     fun toggleFromPill(packageName: String, taskId: Int) {
-        if (!isEnabled()) return
-        applyLongPress(packageName, taskId, "PILL_LONG_PRESS")
+        if (!isFloatStripEnabled()) return
+        applyLongPress(packageName, taskId, SOURCE_PILL)
     }
 
-    private fun isEnabled(): Boolean {
+    private fun isFloatStripEnabled(): Boolean {
         val settings = configuration.snapshot
         return settings.enabled &&
-            (settings.miniLongPressMuteActive || settings.miniLongPressPauseActive)
+            (settings.floatStripLongPressMuteActive || settings.floatStripLongPressPauseActive)
     }
 
     /**
@@ -537,7 +549,7 @@ internal class MiniWindowMute(
     private fun handleMuteRequest() {
         val settings = configuration.snapshot
         if (!settings.enabled ||
-            (!settings.miniLongPressMuteActive && !settings.miniLongPressPauseActive)
+            (!settings.floatStripLongPressMuteActive && !settings.floatStripLongPressPauseActive)
         ) {
             // 功能关掉时不许留下静音态：有台账就整体放回去。
             releaseAll()
@@ -790,6 +802,9 @@ internal class MiniWindowMute(
 
         /** SystemUI 侧浮标长按写过来的请求键（`包名|任务号|序号`）。 */
         const val PILL_REQUEST_KEY = "flymefreeform_mute_request"
+
+        /** 日志与分支用的来源标记：贴边浮标条（其余一律按迷你小窗处理）。 */
+        const val SOURCE_PILL = "PILL_LONG_PRESS"
 
         /** 可能返回「全部浮动任务」的候选方法名；不存在就跳过，最后还有字段扫描兜底。 */
         val TASK_LIST_METHODS =

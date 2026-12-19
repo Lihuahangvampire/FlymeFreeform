@@ -308,6 +308,18 @@ internal object ModulePreferences {
     const val KEY_ZOOM_MIN_LONG_PRESS_PAUSE = "zoom_mini_long_press_pause_v1"
     const val DEFAULT_ZOOM_MIN_LONG_PRESS_PAUSE = false
 
+    /**
+     * @author bomo 长按**贴边浮标条**（应用浮标）静音 / 暂停（2026-12-19 拆分）。
+     *
+     * 原来它和迷你小窗共用一个三态：一个键管两个完全不同的触摸目标，用户没法只给其中
+     * 一个开。拆开之后迷你小窗仍用上面那对键，浮标条用这对，互不影响。
+     * 默认关，理由同迷你窗：静音改的是整应用音量，必须用户主动开。
+     */
+    const val KEY_ZOOM_FLOAT_STRIP_LONG_PRESS_MUTE = "zoom_float_strip_long_press_mute_v1"
+    const val DEFAULT_ZOOM_FLOAT_STRIP_LONG_PRESS_MUTE = false
+    const val KEY_ZOOM_FLOAT_STRIP_LONG_PRESS_PAUSE = "zoom_float_strip_long_press_pause_v1"
+    const val DEFAULT_ZOOM_FLOAT_STRIP_LONG_PRESS_PAUSE = false
+
     /** @author bomo 长按动作三态（UI 用），与上面两个开关一一对应。 */
     const val LONG_PRESS_ACTION_OFF = "off"
     const val LONG_PRESS_ACTION_MUTE = "mute"

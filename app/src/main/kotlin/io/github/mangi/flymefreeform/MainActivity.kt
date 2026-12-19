@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
                         repository.setCloseIncludesMini(enabled)
                     },
                     onMiniLongPressActionChange = repository::setMiniLongPressAction,
+                onFloatStripLongPressActionChange = repository::setFloatStripLongPressAction,
                     onAutoDockEnabledChange = repository::setAutoDockEnabled,
                     onAutoDockPackagesChange = repository::setAutoDockPackages,
                     onZoomMaxWindowsChange = repository::setZoomMaxWindows,

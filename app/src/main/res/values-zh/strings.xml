@@ -107,7 +107,7 @@
     <string name="window_gesture_action_none">无动作</string>
     <string name="window_gesture_action_close">关闭小窗</string>
     <!-- @author bomo 「关闭小窗」是否连带关掉已收起的迷你浮窗 -->
-    <string name="close_includes_mini_title">同时关闭迷你浮窗</string>
+    <string name="close_includes_mini_title">同步关闭迷你浮窗</string>
     <string name="close_includes_mini_summary">关闭时把已经收在边上的迷你浮窗一起关掉；关闭时只关还开着的普通小窗，迷你浮窗留在原位</string>
     <string name="window_gesture_action_mini">收成迷你浮窗</string>
     <!-- @author bomo 小白条（底部横条）单击 / 双击，2026-12-19 -->
@@ -125,8 +125,10 @@
     <string name="handle_swipe_up_to_mini_summary">在普通小窗底部横条快速向上滑，切换为迷你小窗</string>
     <string name="mini_long_press_mute_title">长按迷你窗 / 侧边小条静音</string>
     <string name="mini_long_press_mute_summary">按住迷你窗或收在屏幕边缘的那条小浮标约半秒，把这个应用的声音关掉，再长按一次恢复。普通小窗不响应（那是系统自己的「缩成迷你窗」）。窗口真的关掉后自动恢复音量。</string>
-    <string name="mini_long_press_action_title">长按迷你窗 / 侧边小条</string>
-    <string name="mini_long_press_action_summary">按住迷你窗或收在屏幕边缘的小浮标约半秒触发，再长按一次回到原样。按住不到半秒、或按住后拖动，都不触发；普通小窗不响应（那是系统自己的「缩成迷你窗」）。</string>
+    <string name="mini_long_press_action_title">长按迷你小窗</string>
+    <string name="mini_long_press_action_summary">按住迷你小窗约半秒触发，再长按一次回到原样。按住不到半秒、或按住后拖动，都不触发；普通小窗不响应（那是系统自己的「缩成迷你窗」）。</string>
+    <string name="float_strip_long_press_action_title">长按应用浮标条</string>
+    <string name="float_strip_long_press_action_summary">按住收在屏幕边缘的应用浮标条约半秒触发，再长按一次回到原样。与上面那条互不影响，可以只给其中一个开。</string>
     <string name="mini_long_press_action_off">关闭</string>
     <string name="mini_long_press_action_mute">静音</string>
     <string name="mini_long_press_action_pause">暂停播放</string>

@@ -319,13 +319,14 @@ internal class FrameworkConnectionRepository(
         updateSettings { it.copy(miniLongPressMute = enabled, miniLongPressPause = false) }
 
     /** @author bomo 小窗域：长按动作三态（关闭 / 静音 / 暂停播放），两者互斥。 */
-    fun setMiniLongPressAction(action: String) =
-        updateSettings {
-            it.copy(
-                miniLongPressMute = ModulePreferences.isLongPressMute(action),
-                miniLongPressPause = ModulePreferences.isLongPressPause(action),
-            )
-        }
+    fun setMiniLongPressAction(action: String) = updateSettings {
+        it.copy(miniLongPressMute = ModulePreferences.isLongPressMute(action), miniLongPressPause = ModulePreferences.isLongPressPause(action))
+    }
+
+    /** @author bomo 小窗域：长按应用浮标条的三态（2026-12-19 与迷你小窗拆开，各管一条）。 */
+    fun setFloatStripLongPressAction(action: String) = updateSettings {
+        it.copy(floatStripLongPressMute = ModulePreferences.isLongPressMute(action), floatStripLongPressPause = ModulePreferences.isLongPressPause(action))
+    }
 
     /** @author bomo 小窗域：自动贴边开关。 */
     fun setAutoDockEnabled(enabled: Boolean) = updateSettings { it.copy(autoDockEnabled = enabled) }

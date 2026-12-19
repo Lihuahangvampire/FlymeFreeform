@@ -21,6 +21,8 @@ import io.github.mangi.flymefreeform.config.SharedSettings
 import java.util.ArrayDeque
 import io.github.mangi.flymefreeform.config.ToolCatalogCodec
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.longPressAnyActive
+import io.github.mangi.flymefreeform.config.longPressMuteActive
 import io.github.mangi.flymefreeform.config.PayActions
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.gesture.AdaptiveCornerGestureConfig
@@ -223,7 +225,8 @@ internal class ColorOsFreeformCoordinator(
         lastSettings = settings
         // @author bomo 长按静音被关掉（或模块整体停用 / 小窗大类关闸）时，把还静着的应用放回去：
         // per-uid 增益留在 AudioService 里不会自己恢复，不回收就是「这个应用永久没声音」。
-        if (!settings.enabled || !settings.miniLongPressMuteActive) miniWindowMute?.releaseAll()
+        // 2026-12-19：迷你小窗与贴边浮标条是两个独立开关，两条都关才整体放回。
+        if (!settings.enabled || !settings.longPressMuteActive) miniWindowMute?.releaseAll()
         // @author bomo 三级门禁第二级：呼出菜单大类关闭时整条链路撤销（撤钩 + 撤窗 + 取消手势），
         // 而不是留一个「判定为 false」的空转监听器继续占输入流。
         val radialActive =
@@ -232,9 +235,7 @@ internal class ColorOsFreeformCoordinator(
                 (settings.leftCornerEnabled || settings.rightCornerEnabled)
         // @author bomo 指针流是两条功能共用的：长按静音（小窗域）不依赖菜单大类，只要它开着，
         // 监听器就得留着；角区手势自己在 handlePointerEvent 里按大类总闸再判一次。
-        val muteActive =
-            settings.enabled &&
-                (settings.miniLongPressMuteActive || settings.miniLongPressPauseActive)
+        val muteActive = settings.enabled && settings.longPressAnyActive
         if (radialActive || muteActive) {
             val resuming = !pointerRegistered
             registerPointerListener()

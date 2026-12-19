@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.ui
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -19,11 +20,10 @@ import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 /**
  * @author bomo 小窗手势（P3-A2）。
  *
- * 本来是「边缘拖动变全屏」一条：系统只在小窗底部注册了「最大化区域」，左右两侧在本机为空，
- * 所以「拖到边上不服帖、得往下拖到屏幕底部」不是手感问题；打开后左右拖动也能最大化。
+ * 垂直顺序按「先高频、后长按」排：四档点按手势（窗外两档、白条两档）→ 关闭连带开关 →
+ * 侧边拖拽全屏 → 两条长按。
  *
- * 2026-12-19 重分组：小窗窗口自身的交互全部收进本卡 ——
- * 侧边拖拽全屏、窗外单击 / 窗外双击、窗口底部白条单击 / 双击、关闭是否连带迷你浮窗、长按迷你窗。
+ * 2026-12-19 重分组：小窗窗口自身的交互全部收进本卡。
  * 全局导航条与自动贴边不在这里（它们跟「平行小窗」一起在「拓展功能」卡）。
  */
 @Composable
@@ -36,6 +36,7 @@ internal fun ZoomGestureCard(
     onWindowGestureZoomHandleDoubleChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
+    onFloatStripLongPressActionChange: (String) -> Unit,
 ) {
     val gestureOptions =
         listOf(
@@ -65,17 +66,13 @@ internal fun ZoomGestureCard(
             ModulePreferences.LONG_PRESS_ACTION_MUTE,
             ModulePreferences.LONG_PRESS_ACTION_PAUSE,
         )
+    val longPressLabels =
+        listOf(
+            stringResource(R.string.mini_long_press_action_off),
+            stringResource(R.string.mini_long_press_action_mute),
+            stringResource(R.string.mini_long_press_action_pause),
+        )
     CouiCardGroup(title = stringResource(R.string.category_zoom_gesture_title)) {
-        item {
-            CouiSwitch(
-                icon = Icons.Rounded.OpenInFull,
-                title = stringResource(R.string.edge_drag_full_screen_title),
-                summary = stringResource(R.string.edge_drag_full_screen_summary),
-                checked = state.settings.edgeDragFullScreen,
-                onCheckedChange = onEdgeDragFullScreenChange,
-                enabled = state.canChangeSettings,
-            )
-        }
         item {
             CouiPick(
                 icon = Icons.Rounded.TouchApp,
@@ -157,21 +154,47 @@ internal fun ZoomGestureCard(
             }
         }
         item {
+            CouiSwitch(
+                icon = Icons.Rounded.OpenInFull,
+                title = stringResource(R.string.edge_drag_full_screen_title),
+                summary = stringResource(R.string.edge_drag_full_screen_summary),
+                checked = state.settings.edgeDragFullScreen,
+                onCheckedChange = onEdgeDragFullScreenChange,
+                enabled = state.canChangeSettings,
+            )
+        }
+        // @author bomo 长按拆成两条（2026-12-19）：迷你小窗与应用浮标条各一个三态，互不影响。
+        item {
             CouiPick(
                 icon = Icons.Rounded.VolumeOff,
                 title = stringResource(R.string.mini_long_press_action_title),
                 summary = stringResource(R.string.mini_long_press_action_summary),
-                entries =
-                    listOf(
-                        stringResource(R.string.mini_long_press_action_off),
-                        stringResource(R.string.mini_long_press_action_mute),
-                        stringResource(R.string.mini_long_press_action_pause),
-                    ),
+                entries = longPressLabels,
                 selectedIndex =
                     longPressActions.indexOf(state.settings.miniLongPressAction).coerceAtLeast(0),
                 enabled = state.canChangeSettings,
                 onSelectedIndexChange = { index ->
                     longPressActions.getOrNull(index)?.let(onMiniLongPressActionChange)
+                },
+            )
+        }
+        item {
+            CouiPick(
+                icon = Icons.Rounded.Smartphone,
+                title = stringResource(R.string.float_strip_long_press_action_title),
+                summary = stringResource(R.string.float_strip_long_press_action_summary),
+                entries = longPressLabels,
+                selectedIndex =
+                    longPressActions
+                        .indexOf(
+                            ModulePreferences.longPressActionOf(
+                                state.settings.floatStripLongPressMute,
+                                state.settings.floatStripLongPressPause,
+                            ),
+                        ).coerceAtLeast(0),
+                enabled = state.canChangeSettings,
+                onSelectedIndexChange = { index ->
+                    longPressActions.getOrNull(index)?.let(onFloatStripLongPressActionChange)
                 },
             )
         }

@@ -107,7 +107,7 @@
     <string name="window_gesture_action_none">No action</string>
     <string name="window_gesture_action_close">Close window</string>
     <!-- @author bomo whether "close window" also closes collapsed mini windows -->
-    <string name="close_includes_mini_title">Also close mini windows</string>
+    <string name="close_includes_mini_title">Close mini windows together</string>
     <string name="close_includes_mini_summary">When closing, also close the mini windows collapsed along the edge; when off, only the regular open windows are closed and mini windows stay put</string>
     <string name="window_gesture_action_mini">Collapse to mini window</string>
     <!-- @author bomo navigation handle (bottom bar) single / double tap, 2026-12-19 -->
@@ -125,8 +125,10 @@
     <string name="handle_swipe_up_to_mini_summary">Swipe up quickly on the bottom bar of a normal freeform window to turn it into a mini window</string>
     <string name="mini_long_press_mute_title">Long press a mini window or edge handle to mute</string>
     <string name="mini_long_press_mute_summary">Hold a mini window or the small handle resting at the screen edge for about half a second to mute this app; hold again to restore. Normal freeform windows ignore it, since the system already turns them into mini windows. Volume is restored when the window really closes.</string>
-    <string name="mini_long_press_action_title">Long press a mini window or edge handle</string>
-    <string name="mini_long_press_action_summary">Hold a mini window or the small handle at the screen edge for about half a second to trigger it; hold again to restore. Shorter presses or holding then dragging do not trigger, and normal freeform windows ignore it since the system already turns them into mini windows.</string>
+    <string name="mini_long_press_action_title">Long press a mini window</string>
+    <string name="mini_long_press_action_summary">Hold a mini window for about half a second to trigger it; hold again to restore. Shorter presses or holding then dragging do not trigger, and normal freeform windows ignore it since the system already turns them into mini windows.</string>
+    <string name="float_strip_long_press_action_title">Long press an app float strip</string>
+    <string name="float_strip_long_press_action_summary">Hold the app float strip collapsed at the screen edge for about half a second to trigger it; hold again to restore. Independent from the row above, so either one can be enabled alone.</string>
     <string name="mini_long_press_action_off">Off</string>
     <string name="mini_long_press_action_mute">Mute</string>
     <string name="mini_long_press_action_pause">Pause playback</string>

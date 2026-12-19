@@ -8,6 +8,8 @@ import android.util.Log
 import android.view.MotionEvent
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.floatStripLongPressMuteActive
+import io.github.mangi.flymefreeform.config.floatStripLongPressPauseActive
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 
@@ -106,7 +108,7 @@ internal class PillTouchMuteHook(
     private fun isActive(): Boolean {
         val snapshot = configuration.snapshot
         return snapshot.enabled &&
-            (snapshot.miniLongPressMuteActive || snapshot.miniLongPressPauseActive)
+            (snapshot.floatStripLongPressMuteActive || snapshot.floatStripLongPressPauseActive)
     }
 
     /**

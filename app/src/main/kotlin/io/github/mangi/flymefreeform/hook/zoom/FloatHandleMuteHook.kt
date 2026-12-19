@@ -10,6 +10,8 @@ import android.util.Log
 import android.view.MotionEvent
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.floatStripLongPressMuteActive
+import io.github.mangi.flymefreeform.config.floatStripLongPressPauseActive
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 
@@ -101,7 +103,7 @@ internal class FloatHandleMuteHook(
     private fun isActive(): Boolean {
         val snapshot = configuration.snapshot
         return snapshot.enabled &&
-            (snapshot.miniLongPressMuteActive || snapshot.miniLongPressPauseActive)
+            (snapshot.floatStripLongPressMuteActive || snapshot.floatStripLongPressPauseActive)
     }
 
     /** 返回 true 表示这一下已经由我们接管（抬手时吞掉，避免被当成单击展开小窗）。 */

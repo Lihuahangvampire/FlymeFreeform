@@ -39,6 +39,7 @@ internal fun LazyListScope.zoomTab(
     onWindowGestureZoomHandleDoubleChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
+    onFloatStripLongPressActionChange: (String) -> Unit,
     onAutoDockEnabledChange: (Boolean) -> Unit,
     onNavigateToAutoDockApps: () -> Unit,
 ) {
@@ -79,6 +80,7 @@ internal fun LazyListScope.zoomTab(
             onWindowGestureZoomHandleDoubleChange = onWindowGestureZoomHandleDoubleChange,
             onCloseIncludesMiniChange = onCloseIncludesMiniChange,
             onMiniLongPressActionChange = onMiniLongPressActionChange,
+            onFloatStripLongPressActionChange = onFloatStripLongPressActionChange,
         )
     }
     item(key = "zoom_launch") {

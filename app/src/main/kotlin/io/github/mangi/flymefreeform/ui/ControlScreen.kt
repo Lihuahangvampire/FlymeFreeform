@@ -110,6 +110,7 @@ internal fun ControlScreen(
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     /** @author bomo 长按迷你窗静音（小窗域）。 */
     onMiniLongPressActionChange: (String) -> Unit,
+    onFloatStripLongPressActionChange: (String) -> Unit,
     /** @author bomo 小窗域：自动贴边。 */
     onAutoDockEnabledChange: (Boolean) -> Unit,
     onAutoDockPackagesChange: (List<String>) -> Unit,
@@ -360,6 +361,7 @@ internal fun ControlScreen(
                                 onWindowGestureZoomHandleDoubleChange,
                             onCloseIncludesMiniChange = onCloseIncludesMiniChange,
                             onMiniLongPressActionChange = onMiniLongPressActionChange,
+                onFloatStripLongPressActionChange = onFloatStripLongPressActionChange,
                             onAutoDockEnabledChange = onAutoDockEnabledChange,
                             onNavigateToAutoDockApps = onNavigateToAutoDockApps,
                         )

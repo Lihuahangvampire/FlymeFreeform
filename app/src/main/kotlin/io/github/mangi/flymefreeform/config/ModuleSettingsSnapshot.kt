@@ -171,6 +171,12 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 长按改成「暂停播放」而不是静音（小窗域）。两者互斥，由同一个选项切换。 */
     val miniLongPressPause: Boolean = false,
 
+    /** @author bomo 长按**贴边浮标条**静音（2026-12-19 与迷你小窗拆开，各管一条触摸目标）。 */
+    val floatStripLongPressMute: Boolean = ModulePreferences.DEFAULT_ZOOM_FLOAT_STRIP_LONG_PRESS_MUTE,
+
+    /** @author bomo 浮标条长按改成「暂停播放」。两者互斥，由同一个选项切换。 */
+    val floatStripLongPressPause: Boolean = false,
+
     /** @author bomo 自动贴边开关（小窗域）：名单里的应用上滑回桌面时收成浮标。 */
     val autoDockEnabled: Boolean = ModulePreferences.DEFAULT_AUTO_DOCK_ENABLED,
 
@@ -334,13 +340,8 @@ internal data class ModuleSettingsSnapshot(
         return packageName in headsUpSilencePackages
     }
 
-    /** @author bomo 长按迷你窗静音是否生效（受小窗大类总闸约束）。 */
-    val miniLongPressMuteActive: Boolean
-        get() = categoryZoomEnabled && miniLongPressMute
+    // @author bomo 长按相关的 4 个 effective 属性与 2 个聚合属性在 LongPressActive.kt 里，见文件底部注释。
 
-    /** @author bomo 长按暂停播放是否生效（受小窗大类总闸约束）。 */
-    val miniLongPressPauseActive: Boolean
-        get() = categoryZoomEnabled && miniLongPressPause
 
     /** @author bomo 自动贴边是否生效（受小窗大类总闸约束；名单为空视为关闭）。 */
     val autoDockActive: Boolean
@@ -439,6 +440,8 @@ internal data class ModuleSettingsSnapshot(
                 else -> ModulePreferences.LONG_PRESS_ACTION_OFF
             }
 
+    /** @author bomo 浮标条长按动作的三态由 [ModulePreferences.longPressActionOf] 现算，不再复制一份。 */
+
     /** @author bomo 轻量打开：通知场景。 */
     val zoomLaunchNoticeActive: Boolean
         get() = categoryZoomEnabled && zoomLaunchNotice
@@ -508,6 +511,8 @@ internal data class ModuleSettingsSnapshot(
             .putString(ModulePreferences.KEY_HEADS_UP_PACKAGES, headsUpSilencePackages.joinToString(SEPARATOR))
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_MUTE, miniLongPressMute)
             .putBoolean(ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE, miniLongPressPause)
+            .putBoolean(ModulePreferences.KEY_ZOOM_FLOAT_STRIP_LONG_PRESS_MUTE, floatStripLongPressMute)
+            .putBoolean(ModulePreferences.KEY_ZOOM_FLOAT_STRIP_LONG_PRESS_PAUSE, floatStripLongPressPause)
             .putBoolean(ModulePreferences.KEY_AUTO_DOCK_ENABLED, autoDockEnabled)
             .putBoolean(ModulePreferences.KEY_DRAG_UNLOCK_ENABLED, dragUnlockEnabled)
             .putString(ModulePreferences.KEY_DRAG_UNLOCK_PACKAGES, dragUnlockPackages.joinToString(SEPARATOR))
@@ -1054,6 +1059,14 @@ internal data class ModuleSettingsSnapshot(
                         ModulePreferences.KEY_ZOOM_MIN_LONG_PRESS_PAUSE,
                         ModulePreferences.DEFAULT_ZOOM_MIN_LONG_PRESS_PAUSE,
                     ),
+                floatStripLongPressMute = preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_FLOAT_STRIP_LONG_PRESS_MUTE,
+                    ModulePreferences.DEFAULT_ZOOM_FLOAT_STRIP_LONG_PRESS_MUTE,
+                ),
+                floatStripLongPressPause = preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_FLOAT_STRIP_LONG_PRESS_PAUSE,
+                    ModulePreferences.DEFAULT_ZOOM_FLOAT_STRIP_LONG_PRESS_PAUSE,
+                ),
                 autoDockEnabled =
                     preferences.getBoolean(
                         ModulePreferences.KEY_AUTO_DOCK_ENABLED,
