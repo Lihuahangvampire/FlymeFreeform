@@ -63,6 +63,20 @@ internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleDouble: Wind
 internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleLong: WindowGestureAction
     get() = effective(windowGestureZoomHandleLong)
 
+/**
+ * @author bomo 浮窗底部手柄上滑（2026-12-19）。
+ *
+ * 这一位不靠抢事件实现，而是靠把系统 `getGestureMode` 的返回值重映射：
+ * 只有 [WindowGestureAction.MiniFloat] 会映射成 MINI（mode 4），其余一律原样交回系统（= 关闭浮窗）。
+ * 所以判「要不要接管」不能用 None 当空值——None 在这里等价于「按系统关窗」。
+ */
+internal val ModuleSettingsSnapshot.effectiveWindowGestureZoomHandleSwipeUp: WindowGestureAction
+    get() = effective(windowGestureZoomHandleSwipeUp)
+
+/** 我们是否要把这一位重映射成「收成迷你窗」。 */
+internal val ModuleSettingsSnapshot.windowGestureZoomHandleSwipeUpToMini: Boolean
+    get() = effectiveWindowGestureZoomHandleSwipeUp == WindowGestureAction.MiniFloat
+
 /** 小窗小白条双击位配了动作时，单击同样要等双击超时。 */
 internal val ModuleSettingsSnapshot.windowGestureZoomHandleSingleDeferred: Boolean
     get() = effectiveWindowGestureZoomHandleDouble != WindowGestureAction.None

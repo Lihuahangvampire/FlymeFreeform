@@ -13,7 +13,7 @@ class ModuleSettingsSnapshotTest {
 
         assertEquals(84, snapshot.cornerTriggerRangeDp)
         assertEquals(OutsideTapCloseMode.SingleTap, snapshot.outsideTapCloseMode)
-        assertTrue(snapshot.handleSwipeUpToMiniEnabled)
+        assertEquals(WindowGestureAction.Close, snapshot.windowGestureZoomHandleSwipeUp)
         assertTrue(snapshot.pauseInLandscape)
         assertTrue(snapshot.pauseInGameMode)
     }
@@ -41,13 +41,13 @@ class ModuleSettingsSnapshotTest {
         val preferences = InMemoryPreferences()
         ModuleSettingsSnapshot(
             outsideTapCloseMode = OutsideTapCloseMode.DoubleTap,
-            handleSwipeUpToMiniEnabled = false,
+            windowGestureZoomHandleSwipeUp = WindowGestureAction.MiniBubble,
         ).writeTo(preferences.edit()).commit()
 
         val restored = ModuleSettingsSnapshot.readFrom(preferences)
 
         assertEquals(OutsideTapCloseMode.DoubleTap, restored.outsideTapCloseMode)
-        assertFalse(restored.handleSwipeUpToMiniEnabled)
+        assertEquals(WindowGestureAction.MiniBubble, restored.windowGestureZoomHandleSwipeUp)
     }
 
     /** @author bomo 三级门禁第二级：大类总闸默认全开，且写入 / 读回不变形。 */
@@ -86,7 +86,6 @@ class ModuleSettingsSnapshotTest {
         val systemFeaturesOff = InMemoryPreferences()
         ModuleSettingsSnapshot(
             outsideTapCloseMode = OutsideTapCloseMode.Disabled,
-            handleSwipeUpToMiniEnabled = false,
         ).writeTo(systemFeaturesOff.edit()).commit()
         for (key in RETIRED_CATEGORY_KEYS) {
             systemFeaturesOff.edit().remove(key).commit()
@@ -100,15 +99,14 @@ class ModuleSettingsSnapshotTest {
         val on =
             ModuleSettingsSnapshot(
                 outsideTapCloseMode = OutsideTapCloseMode.DoubleTap,
-                handleSwipeUpToMiniEnabled = true,
                 categorySystemEnabled = true,
             )
         assertEquals(OutsideTapCloseMode.DoubleTap, on.effectiveOutsideTapCloseMode)
-        assertTrue(on.effectiveSwipeUpToMiniEnabled)
+        assertEquals(WindowGestureAction.Close, on.effectiveWindowGestureZoomHandleSwipeUp)
 
         val off = on.copy(categorySystemEnabled = false)
         assertEquals(OutsideTapCloseMode.Disabled, off.effectiveOutsideTapCloseMode)
-        assertFalse(off.effectiveSwipeUpToMiniEnabled)
+        assertEquals(WindowGestureAction.None, off.effectiveWindowGestureZoomHandleSwipeUp)
     }
 
     @Test

@@ -253,9 +253,6 @@ internal class FrameworkConnectionRepository(
 
     /** 手势位模型的写入口见 `WindowGestureSettings.kt`（本文件已顶到行数门禁基线）。 */
 
-    fun setHandleSwipeUpToMiniEnabled(enabled: Boolean) =
-        updateSettings { it.copy(handleSwipeUpToMiniEnabled = enabled) }
-
     /** @author bomo 外圈固定应用未满（少于 6 个）时，用最近使用的应用补齐（排除已固定项）。 */
     fun setFillOuterWithRecent(enabled: Boolean) =
         updateSettings { it.copy(fillOuterWithRecent = enabled) }

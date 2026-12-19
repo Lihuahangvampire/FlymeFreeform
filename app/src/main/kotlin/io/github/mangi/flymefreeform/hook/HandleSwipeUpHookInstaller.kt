@@ -6,6 +6,8 @@ import android.os.SystemClock
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.WindowGestureAction
+import io.github.mangi.flymefreeform.config.effectiveWindowGestureZoomHandleSwipeUp
 import io.github.mangi.flymefreeform.gesture.HandleSwipeUpModeRemapper
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
@@ -50,7 +52,13 @@ internal class HandleSwipeUpHookInstaller(
                     val originalResult = chain.proceed()
                     val originalMode = (originalResult as? Number)?.toInt() ?: return@intercept originalResult
                     val settings = configuration.snapshot
-                    if (!environment.isModuleAllowed() || !settings.effectiveSwipeUpToMiniEnabled) {
+                    if (!environment.isModuleAllowed()) {
+                        return@intercept originalResult
+                    }
+                    // @author bomo 2026-12-19：这一位原来是被我们无条件改成「收成迷你窗」的，
+                    // 系统原生结果其实是 mode 0（关闭浮窗）。现在按配置走：只有选了「收成迷你浮窗」
+                    // 才重映射成 MINI，其余一律原样交回系统。
+                    if (settings.effectiveWindowGestureZoomHandleSwipeUp != WindowGestureAction.MiniFloat) {
                         return@intercept originalResult
                     }
                     val actionFlag = (chain.getArg(1) as? Number)?.toInt() ?: return@intercept originalResult

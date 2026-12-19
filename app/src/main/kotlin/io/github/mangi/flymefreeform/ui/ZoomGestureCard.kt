@@ -49,6 +49,7 @@ internal fun ZoomGestureCard(
     onWindowGestureZoomHandleSingleChange: (WindowGestureAction) -> Unit,
     onWindowGestureZoomHandleDoubleChange: (WindowGestureAction) -> Unit,
     onWindowGestureZoomHandleLongChange: (WindowGestureAction) -> Unit,
+    onWindowGestureZoomHandleSwipeUpChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     onMiniLongPressActionChange: (String) -> Unit,
     onFloatStripLongPressActionChange: (String) -> Unit,
@@ -74,6 +75,19 @@ internal fun ZoomGestureCard(
     val zoomHandleSingle = state.settings.windowGestureZoomHandleSingle
     val zoomHandleDouble = state.settings.windowGestureZoomHandleDouble
     val zoomHandleLong = state.settings.windowGestureZoomHandleLong
+    val zoomHandleSwipeUp = state.settings.windowGestureZoomHandleSwipeUp
+
+    /**
+     * @author bomo 上滑这一位只有两档，因为它是**原生模式重映射**，不是我们抢事件：
+     * 系统原生结果是 mode 0（关闭浮窗），模块以前无条件改成 mode 4（收成迷你窗）。
+     * 现在让用户自己选，选什么就把 mode 交成什么，别的 mode 值没有可靠依据，不摆出来。
+     */
+    val swipeUpOptions = listOf(WindowGestureAction.Close, WindowGestureAction.MiniFloat)
+    val swipeUpLabels =
+        listOf(
+            stringResource(R.string.window_gesture_action_close),
+            stringResource(R.string.window_gesture_action_mini),
+        )
     val doubleArmed = double != WindowGestureAction.None
     val zoomHandleDoubleArmed = zoomHandleDouble != WindowGestureAction.None
     val longPressActions =
@@ -135,7 +149,19 @@ internal fun ZoomGestureCard(
                 },
             )
         }
-        item { SystemGestureRow(R.string.system_gesture_swipe_up, R.string.system_action_to_mini_back) }
+        item {
+            CouiPick(
+                icon = Icons.Rounded.SwipeUp,
+                title = stringResource(R.string.window_gesture_zoom_handle_swipe_up_title),
+                summary = stringResource(R.string.window_gesture_zoom_handle_swipe_up_summary),
+                entries = swipeUpLabels,
+                selectedIndex = swipeUpOptions.indexOf(zoomHandleSwipeUp).coerceAtLeast(0),
+                enabled = canChange,
+                onSelectedIndexChange = { index ->
+                    swipeUpOptions.getOrNull(index)?.let(onWindowGestureZoomHandleSwipeUpChange)
+                },
+            )
+        }
         item { SystemGestureRow(R.string.system_gesture_swipe_down, R.string.system_action_fullscreen) }
         item { SystemGestureRow(R.string.system_gesture_swipe_side, R.string.system_action_side_pill) }
         item { SystemGestureRow(R.string.system_gesture_drag, R.string.system_action_resize) }

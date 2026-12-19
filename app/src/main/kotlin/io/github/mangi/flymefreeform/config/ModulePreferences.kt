@@ -73,7 +73,15 @@ internal object ModulePreferences {
      * 长按是空位，占它不会和原厂抢事件。默认无动作。
      */
     const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_LONG = "window_gesture_zoom_handle_long_v1"
-    const val KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED = "handle_swipe_up_to_mini_enabled"
+
+    /**
+     * @author bomo 浮窗底部（手柄）上滑（2026-12-19）。
+     *
+     * 系统原生结果是「关闭浮窗」（`FlexibleTaskScaleManager.getGestureMode` 返回 mode 0），
+     * 0.2.2 起本模块把这个返回值无条件重映射成 mode 4（收成迷你窗），所以用户看到的是「上滑变小窗」。
+     * 现在做成可配：默认关闭小窗，想保留以前的手感就选「收成迷你浮窗」。
+     */
+    const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP = "window_gesture_zoom_handle_swipe_up_v1"
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"
 
@@ -632,7 +640,9 @@ internal object ModulePreferences {
 
     /** 默认「不可点」——行为与 0.3.2 之前的窗外关闭完全一致。 */
     val DEFAULT_OUTSIDE_TAP_ACTION = OutsideTapAction.Default
-    const val DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED = true
+
+    /** 浮窗底部上滑默认「关闭小窗」——就是系统原生结果，不再覆盖成迷你窗。 */
+    val DEFAULT_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP = WindowGestureAction.Close
     const val DEFAULT_PAUSE_IN_LANDSCAPE = true
     const val DEFAULT_PAUSE_IN_GAME_MODE = true
     const val MIN_CORNER_TRIGGER_RANGE_DP = 24

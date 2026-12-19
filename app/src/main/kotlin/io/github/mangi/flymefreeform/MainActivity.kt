@@ -16,6 +16,7 @@ import io.github.mangi.flymefreeform.framework.setWindowGestureHandleDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureHandleSingle
 import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleLong
+import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleSwipeUp
 import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleSingle
 import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureOutsideSingle
@@ -116,6 +117,9 @@ class MainActivity : ComponentActivity() {
                     },
                     onWindowGestureZoomHandleLongChange = { action ->
                         repository.setWindowGestureZoomHandleLong(action)
+                    },
+                    onWindowGestureZoomHandleSwipeUpChange = { action ->
+                        repository.setWindowGestureZoomHandleSwipeUp(action)
                     },
                     onCloseIncludesMiniChange = { enabled ->
                         repository.setCloseIncludesMini(enabled)

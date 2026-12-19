@@ -1685,3 +1685,44 @@ OUTSIDE_DOWN_r620_2049_l620_2049_hsMiniFloat_hdNone_hY_UP_b123_334_1117_2102_d3.
 另外记一条操作事实：我们的白条带是「±20% 宽、底边 -26dp ~ +8dp」，比系统手柄热区（底部 16dp 边框）更高，
 所以点在距底 20dp 左右时会进我们的判定但系统不收 —— 这也解释了为什么某些「上滑」既没关闭也没收窗。
 
+
+## §21.21 浮窗底部上滑改为可配（默认＝系统原生关闭浮窗）
+
+### 一、用户指出的问题
+
+> 「系统原本的功能是关闭浮窗，但是现在它的功能是变成迷你小窗，所以这个应该变成一个选项，默认为系统的关闭浮窗。」
+
+上一轮我把只读文案改成「收成迷你窗（退后台）」，并把原因归到系统的 `ExitFlexibleTaskToBackStrategy`。这个归因是错的：**是模块改的**。
+
+### 二、先定位再动手
+
+`handle_swipe_up_to_mini_enabled` 一直被当成死键（第十七批还删过一个同名空开关），实际它被 `hook/HandleSwipeUpHookInstaller.kt` 读取：hook 的是 `FlexibleTaskScaleManager#getGestureMode(angle, flag, yVel, Point, Point)`，条件是
+
+- `actionFlag == 10`（`BOTTOM_HANDLE_SCALE`）
+- `originalMode == 0`（原生＝关闭浮窗）
+- 任务处于普通小窗态（`isTaskInFlexibleState(task, 1)`）
+
+命中就把返回值改写成 `4`（`SWITCH_TO_MINI_MODE`）。所以「上滑变小窗」是 0.2.2 起就有的**模块行为**，不是系统。
+
+### 三、只改 mode 不够（实测推翻）
+
+第一版实现把重映射关掉、让原生 mode 0 直接透出，装机后上滑结果**仍然是右上角迷你窗**。说明在 C16 上 getGestureMode 的返回值只决定动画路径，最终落点由 `FTSA` 那条「退后台」链路决定，mode 改不动它。
+
+### 四、落地方式
+
+- 「关闭小窗」：在 `OutsideTapCloseHookInstaller` 的 `ACTION_UP` 里，先按 `NavHandleGestureEngine.isSwipeUp`（Δy ≥ 40dp、以竖为主、≤600ms）判出来，由我们执行 `WindowGestureAction.Close`；原厂随后那条「收迷你窗」因为任务已移除而空转。
+- 「收成迷你浮窗」：完全不介入，`getGestureMode` 重映射成 4，交回原厂。
+- 新键 `window_gesture_zoom_handle_swipe_up_v1`，只有两档。气泡 / 回桌面没有可靠的 mode 依据，不摆假选项。
+
+### 五、顺手清掉的死键
+
+`handle_swipe_up_to_mini_enabled`（键 + 快照字段 + setter + 5 处测试引用）整体删除，语义由新键接管。删除同时把 `ModuleSettingsSnapshot.kt` 从 1279 压到 **1276**（基线内只许变瘦），给新键腾出额度。
+
+### 六、验证（真机 378f0d32 / C16）
+
+| 档位 | 上滑结果 | 证据 |
+|---|---|---|
+| 关闭小窗（默认） | 浮窗消失，回桌面，无迷你窗 | `zg2.png` |
+| 收成迷你浮窗 | 右上角迷你浮窗，任务存活 | `zh2.png` |
+
+单测 333 条全绿；行数门禁 `gate_exit=0`（`OutsideTapCloseHookInstaller.kt` 1451 / 上限 1500）。

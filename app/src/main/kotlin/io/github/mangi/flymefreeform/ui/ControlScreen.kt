@@ -109,6 +109,8 @@ internal fun ControlScreen(
     onWindowGestureZoomHandleDoubleChange: (WindowGestureAction) -> Unit,
     /** @author bomo 浮窗底部长按（2026-12-19）。 */
     onWindowGestureZoomHandleLongChange: (WindowGestureAction) -> Unit,
+    /** @author bomo 浮窗底部上滑（2026-12-19，默认关闭小窗）。 */
+    onWindowGestureZoomHandleSwipeUpChange: (WindowGestureAction) -> Unit,
     onCloseIncludesMiniChange: (Boolean) -> Unit,
     /** @author bomo 长按迷你窗静音（小窗域）。 */
     onMiniLongPressActionChange: (String) -> Unit,
@@ -363,6 +365,8 @@ internal fun ControlScreen(
                                 onWindowGestureZoomHandleDoubleChange,
                             onWindowGestureZoomHandleLongChange =
                                 onWindowGestureZoomHandleLongChange,
+                            onWindowGestureZoomHandleSwipeUpChange =
+                                onWindowGestureZoomHandleSwipeUpChange,
                             onCloseIncludesMiniChange = onCloseIncludesMiniChange,
                             onMiniLongPressActionChange = onMiniLongPressActionChange,
                 onFloatStripLongPressActionChange = onFloatStripLongPressActionChange,

@@ -96,8 +96,10 @@ internal data class ModuleSettingsSnapshot(
     val windowGestureZoomHandleSingle: WindowGestureAction = WindowGestureAction.None,
     val windowGestureZoomHandleDouble: WindowGestureAction = WindowGestureAction.None,
     val windowGestureZoomHandleLong: WindowGestureAction = WindowGestureAction.None,
-    val handleSwipeUpToMiniEnabled: Boolean =
-        ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
+
+    /** @author bomo 小窗底部手柄上滑（默认关闭小窗，见 [ModulePreferences] 同名注释）。 */
+    val windowGestureZoomHandleSwipeUp: WindowGestureAction =
+        ModulePreferences.DEFAULT_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
     val pauseInGameMode: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_GAME_MODE,
     /** @author bomo 扇形悬停超时（毫秒；0 = 禁用自动悬停）。 */
@@ -475,10 +477,6 @@ internal data class ModuleSettingsSnapshot(
     val statusScrollActive: Boolean
         get() = categoryNotifyEnabled && statusScrollEnabled
 
-    /** @author bomo 「把手柄上滑收起为小窗」是否生效（受系统增强大类总闸约束）。 */
-    val effectiveSwipeUpToMiniEnabled: Boolean
-        get() = categorySystemEnabled && handleSwipeUpToMiniEnabled
-
     fun writeTo(editor: SharedPreferences.Editor): SharedPreferences.Editor {
         editor
             .putBoolean(ModulePreferences.KEY_MODULE_ENABLED, enabled)
@@ -595,7 +593,10 @@ internal data class ModuleSettingsSnapshot(
                 ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_LONG,
                 windowGestureZoomHandleLong.storedValue,
             )
-            .putBoolean(ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED, handleSwipeUpToMiniEnabled)
+            .putInt(
+                ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP,
+                windowGestureZoomHandleSwipeUp.storedValue,
+            )
             .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
             .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
             .putInt(ModulePreferences.KEY_INNER_SPIN_DAMPING_PERCENT, ModulePreferences.coerceInnerSpinDampingPercent(innerSpinDampingPercent))
@@ -814,10 +815,7 @@ internal data class ModuleSettingsSnapshot(
             val windowGestureZoomHandleSingle = gestures.zoomHandleSingle
             val windowGestureZoomHandleDouble = gestures.zoomHandleDouble
             val windowGestureZoomHandleLong = gestures.zoomHandleLong
-            val handleSwipeUpToMiniEnabled =
-                preferences.getBoolean(                    ModulePreferences.KEY_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
-                    ModulePreferences.DEFAULT_HANDLE_SWIPE_UP_TO_MINI_ENABLED,
-                )
+            val windowGestureZoomHandleSwipeUp = gestures.zoomHandleSwipeUp
             val fillOuterWithRecent =
                 preferences.getBoolean(
                     ModulePreferences.KEY_FILL_OUTER_WITH_RECENT,
@@ -858,8 +856,7 @@ internal data class ModuleSettingsSnapshot(
                     value = { key -> preferences.getBoolean(key, true) },
                     radialFallback = leftEnabled || rightEnabled,
                     systemFallback =
-                        handleSwipeUpToMiniEnabled ||
-                            outsideTapCloseMode != OutsideTapCloseMode.Disabled ||
+                        outsideTapCloseMode != OutsideTapCloseMode.Disabled ||
                             outsideTapAction != OutsideTapAction.Default,
                 )
             val categoryRadialEnabled = gates.radial
@@ -989,7 +986,7 @@ internal data class ModuleSettingsSnapshot(
                 windowGestureZoomHandleSingle = windowGestureZoomHandleSingle,
                 windowGestureZoomHandleDouble = windowGestureZoomHandleDouble,
                 windowGestureZoomHandleLong = windowGestureZoomHandleLong,
-                handleSwipeUpToMiniEnabled = handleSwipeUpToMiniEnabled,
+                windowGestureZoomHandleSwipeUp = windowGestureZoomHandleSwipeUp,
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(
                     ModulePreferences.KEY_PAUSE_IN_LANDSCAPE,

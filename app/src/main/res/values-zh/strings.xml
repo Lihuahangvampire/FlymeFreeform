@@ -121,6 +121,9 @@
     <string name="window_gesture_zoom_handle_double_summary">连着点两下浮窗底部手势条时执行。配了动作后，第一下不会先触发单击的功能</string>
     <string name="window_gesture_zoom_handle_long_title">浮窗底部长按</string>
     <string name="window_gesture_zoom_handle_long_summary">按住浮窗底部手势条约半秒再松手时执行。系统在这个位置只定义了滑动（上滑关闭、下滑全屏、左右快甩收浮标）和拖动缩放，长按是空位，所以这里不抢事件，只在松手后补一个动作</string>
+    <!-- @author bomo 浮窗底部上滑：系统这一位原本是退后台（表现为收成迷你窗），改为可配 -->
+    <string name="window_gesture_zoom_handle_swipe_up_title">浮窗底部上滑</string>
+    <string name="window_gesture_zoom_handle_swipe_up_summary">在浮窗底部快速上滑时执行。系统原生是关闭浮窗，本模块早前把它改成了收成迷你窗，现在这一格由你选，默认按系统关窗</string>
     <string name="zoom_gesture_section_handle">浮窗底部</string>
     <string name="zoom_gesture_section_corner">四角与侧边</string>
     <string name="zoom_gesture_section_outside">窗口外</string>

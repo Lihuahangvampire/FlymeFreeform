@@ -21,6 +21,8 @@ internal class WindowGestureRead(
     val zoomHandleDouble: WindowGestureAction,
     /** @author bomo 2026-12-19：浮窗底部手柄长按（系统该区域只认滑动，这个位置是空的）。 */
     val zoomHandleLong: WindowGestureAction,
+    /** @author bomo 2026-12-19：浮窗底部上滑（系统自带，默认改为关闭小窗）。 */
+    val zoomHandleSwipeUp: WindowGestureAction,
 )
 
 internal fun readWindowGestures(
@@ -59,6 +61,15 @@ internal fun readWindowGestures(
         zoomHandleSingle = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_SINGLE),
         zoomHandleDouble = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_DOUBLE),
         zoomHandleLong = readAction(preferences, ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_LONG),
+
+        // 上滑这一位系统本来就会执行（原生＝关闭浮窗），模块以前无条件改成收迷你窗，
+        // 所以默认值不是「无动作」而是关闭小窗。
+        zoomHandleSwipeUp =
+            readAction(
+                preferences,
+                ModulePreferences.KEY_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP,
+                ModulePreferences.DEFAULT_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP.storedValue,
+            ),
     )
 }
 

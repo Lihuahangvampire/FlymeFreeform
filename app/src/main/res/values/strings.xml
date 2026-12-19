@@ -121,6 +121,8 @@
     <string name="window_gesture_zoom_handle_double_summary">Runs when you tap the float bottom gesture bar twice. Once it has an action, the first tap never fires the single-tap action</string>
     <string name="window_gesture_zoom_handle_long_title">Long press the float bottom</string>
     <string name="window_gesture_zoom_handle_long_summary">Runs when you hold the float bottom gesture bar for about half a second and let go. The system only defines swipes (up to close, down to fullscreen, side fling to pill) and drag-to-resize there, so long press is free: nothing is intercepted, the action fires after you lift.</string>
+    <string name="window_gesture_zoom_handle_swipe_up_title">Float bottom swipe up</string>
+    <string name="window_gesture_zoom_handle_swipe_up_summary">Runs when you swipe up quickly on the float bottom bar. The system closes the float; this module used to remap it to a mini window. Now you choose, and the default follows the system.</string>
     <string name="zoom_gesture_section_handle">Float bottom</string>
     <string name="zoom_gesture_section_corner">Corners and edges</string>
     <string name="zoom_gesture_section_outside">Outside the window</string>

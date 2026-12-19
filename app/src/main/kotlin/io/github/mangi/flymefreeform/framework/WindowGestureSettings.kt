@@ -44,3 +44,8 @@ internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleDouble(acti
 internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleLong(action: WindowGestureAction) {
     updateSettings { it.copy(windowGestureZoomHandleLong = action) }
 }
+
+/** @author bomo 浮窗底部手柄上滑（2026-12-19）。默认关闭小窗；选「交给系统」时放行原厂退后台。 */
+internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleSwipeUp(action: WindowGestureAction) {
+    updateSettings { it.copy(windowGestureZoomHandleSwipeUp = action) }
+}
