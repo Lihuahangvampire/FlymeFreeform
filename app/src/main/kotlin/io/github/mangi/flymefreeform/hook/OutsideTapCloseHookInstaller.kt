@@ -206,6 +206,15 @@ internal class OutsideTapCloseHookInstaller(
         private var boundController: Any? = null
         private var multiSkipLogged = false
 
+        /**
+         * @author bomo 控制器 → Context 的一次性缓存（2026-12-19）。
+         *
+         * 白条带判定要从 `mContext` 取 density，而这个字段跟着控制器实例不变；
+         * 每次点击都反射一遍没有意义。只缓存「同一个实例」，控制器换了自动失效。
+         */
+        private var contextCacheOwner: Any? = null
+        private var contextCache: Context? = null
+
         /** 收起动作的幂等时间窗终点（uptimeMillis）。见 collapseNow 注释。 */
         private var collapsingUntil = 0L
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -483,29 +492,22 @@ internal class OutsideTapCloseHookInstaller(
                     }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        val reject =
-                            if (handleEngine == null) {
-                                "INACTIVE"
-                            } else if (event.pointerCount != 1) {
-                                "MULTI"
-                            } else {
-                                handleBandReject(controller, event.rawX, event.rawY)
-                            }
-                        // 临时探针（2026-12-19）：一条日志带齐白条判定的输入与结论（诊断有节流，
-                        // 分两条打必然被吞掉第二条）。
-                        onDiagnostic(
-                            "OUTSIDE_DOWN_r" + event.rawX.toInt() + "_" + event.rawY.toInt() +
-                                "_l" + event.x.toInt() + "_" + event.y.toInt() +
-                                "_hs" + handleSingle + "_hd" + handleDouble +
-                                "_h" + (reject ?: "OK"),
-                        )
-                        if (reject == null && handleEngine != null) {
+                        // @author bomo 2026-12-19 提速：白条带判定挪到 UP（只在真的点击时才判）。
+                        // 原来每次按下都要 4 次反射（取顶层任务 / 判普通小窗 / 取可见区 / 取 context）
+                        // 才决定这一按归谁，滑动手势也要白付这个成本。现在按下只记坐标，
+                        // 两条引擎并行起跑，UP 时再用「是不是点击 + 落点在不在带上」裁决。
+                        if (handleEngine != null && event.pointerCount == 1) {
                             handleEngine.begin(event.rawX, event.rawY, event.eventTime)
-                            // 这一按归白条，窗外点击的引擎保持空转。
-                            engine.interrupt()
-                            return@synchronized null
                         }
-                        beginOutsideTap(engine, controller, event)
+                        if (settings.debugGestureTrace) {
+                            onDiagnostic(
+                                "OUTSIDE_DOWN_r" + event.rawX.toInt() + "_" + event.rawY.toInt() +
+                                    "_l" + event.x.toInt() + "_" + event.y.toInt() +
+                                    "_hs" + handleSingle + "_hd" + handleDouble,
+                            )
+                        }
+                        if (needsRegion) beginOutsideTap(engine, controller, event)
+                        null
                     }
 
                     MotionEvent.ACTION_MOVE -> {
@@ -516,10 +518,22 @@ internal class OutsideTapCloseHookInstaller(
                     MotionEvent.ACTION_UP -> {
                         val kind = handleEngine?.finish(event.rawX, event.rawY, event.eventTime)
                         if (kind != null) {
-                            applyHandleTap(controller, handleEngine, kind, settings, "HANDLE")
-                            return@synchronized null
+                            val reject = handleBandReject(controller, event.rawX, event.rawY)
+                            if (reject == null) {
+                                // 这一按归白条：窗外那条作废（DOWN 时可能已经记了一笔）。
+                                engine.interrupt()
+                                applyHandleTap(controller, handleEngine, kind, settings, "HANDLE")
+                                return@synchronized null
+                            }
+                            if (settings.debugGestureTrace) onDiagnostic("HANDLE_BAND_REJECT_" + reject)
+                            handleEngine.interrupt()
                         }
-                        finishOutsideTap(engine, listener, controller, event, settings, single)
+                        if (needsRegion) {
+                            finishOutsideTap(engine, listener, controller, event, settings, single)
+                        } else {
+                            engine.interrupt()
+                            null
+                        }
                     }
 
                     MotionEvent.ACTION_POINTER_DOWN,
@@ -620,7 +634,7 @@ internal class OutsideTapCloseHookInstaller(
             if (!isOrdinaryZoom(controller, task)) return "NOT_ORDINARY"
             val bounds = getVisibleBounds.invokeUnwrapped(controller, task) as? Rect ?: return "NO_BOUNDS"
             if (bounds.isEmpty) return "EMPTY_BOUNDS"
-            val context = contextField.get(controller) as? Context ?: return "NO_CONTEXT"
+            val context = contextOf(controller) ?: return "NO_CONTEXT"
             val density = context.resources.displayMetrics.density
             val box = "_b" + bounds.left + "_" + bounds.top + "_" + bounds.right + "_" + bounds.bottom + "_d" + density
             if (kotlin.math.abs(x - bounds.exactCenterX()) > bounds.width() * HANDLE_BAND_WIDTH_RATIO) {
@@ -629,6 +643,17 @@ internal class OutsideTapCloseHookInstaller(
             if (y < bounds.bottom - HANDLE_BAND_UP_DP * density) return "Y_UP$box"
             if (y > bounds.bottom + HANDLE_BAND_DOWN_DP * density) return "Y_DOWN$box"
             return null
+        }
+
+        /** 取控制器自带的 Context，同一个控制器只反射一次。 */
+        private fun contextOf(controller: Any): Context? {
+            if (contextCacheOwner === controller) {
+                contextCache?.let { return it }
+            }
+            val context = contextField.get(controller) as? Context ?: return null
+            contextCacheOwner = controller
+            contextCache = context
+            return context
         }
 
         fun runGlobalAction(action: WindowGestureAction, includeMini: Boolean) {

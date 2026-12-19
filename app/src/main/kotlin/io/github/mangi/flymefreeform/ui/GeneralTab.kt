@@ -28,6 +28,7 @@ internal fun LazyListScope.generalTab(
     onRequestScopes: () -> Unit,
     onSettingsRestore: (ModuleSettingsSnapshot) -> Unit,
     onNavigateToLogCenter: () -> Unit,
+    onDebugGestureTraceChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
     onPauseInGameModeChange: (Boolean) -> Unit,
 ) {
@@ -67,7 +68,11 @@ internal fun LazyListScope.generalTab(
         BackupCard(state = state, onRestore = onSettingsRestore)
     }
     item(key = "log_center") {
-        LogCenterCard(onNavigateToLogCenter = onNavigateToLogCenter)
+        LogCenterCard(
+            state = state,
+            onNavigateToLogCenter = onNavigateToLogCenter,
+            onDebugGestureTraceChange = onDebugGestureTraceChange,
+        )
     }
     item(key = "environment") {
         EnvironmentCard(

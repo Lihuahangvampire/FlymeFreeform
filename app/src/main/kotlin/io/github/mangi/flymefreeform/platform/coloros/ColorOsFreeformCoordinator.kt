@@ -504,14 +504,15 @@ internal class ColorOsFreeformCoordinator(
                 MotionEvent.ACTION_DOWN ->
                     gestureEngine.down(event.getPointerId(0), event.x, event.y, config).also {
                         diagMoveCount = 0
-                        logger(
-                            Log.INFO,
-                            "GESTURE_DOWN_" + (if (activeGestureConfig != null) "cfgov" else "cfg?") +
-                                "_x=" + event.x.toInt() + "_y=" + event.y.toInt() +
-                                "_in=" + config.inwardThreshold.toInt() +
-                                "_up=" + config.upwardThreshold.toInt(),
-                            null,
-                        )
+                        if (settings.debugGestureTrace) {
+                            logger(
+                                Log.INFO,
+                                "GESTURE_DOWN_" + (if (activeGestureConfig != null) "cfgov" else "cfg?") +
+                                    "_x=" + event.x.toInt() + "_y=" + event.y.toInt() + "_in=" +
+                                    config.inwardThreshold.toInt() + "_up=" + config.upwardThreshold.toInt(),
+                                null,
+                            )
+                        }
                     }
                 MotionEvent.ACTION_MOVE -> {
                     val index = event.findPointerIndex(event.getPointerId(0)).coerceAtLeast(0)
@@ -526,13 +527,12 @@ internal class ColorOsFreeformCoordinator(
                             config,
                         )
                         .also { moveAction ->
-                            if (diagMoveCount < 3) {
+                            if (settings.debugGestureTrace && diagMoveCount < 3) {
                                 diagMoveCount++
                                 logger(
                                     Log.INFO,
                                     "GESTURE_MOVE_" + moveAction.javaClass.simpleName +
-                                        "_x=" + moveX.toInt() + "_y=" + moveY.toInt() +
-                                        "_pc=" + event.pointerCount,
+                                        "_x=" + moveX.toInt() + "_y=" + moveY.toInt() + "_pc=" + event.pointerCount,
                                     null,
                                 )
                             }

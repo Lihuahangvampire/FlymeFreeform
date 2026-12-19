@@ -138,6 +138,8 @@ internal fun ControlScreen(
     onSideSwipeModeChange: (Int) -> Unit,
     onSideSwipeDistanceDpChange: (Int) -> Unit,
     onNavigateToLogCenter: () -> Unit,
+    /** @author bomo 通用页：手势调试日志开关（探针，默认关）。 */
+    onDebugGestureTraceChange: (Boolean) -> Unit,
     onGameSilenceExtrasChange: (Boolean) -> Unit,
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
@@ -477,6 +479,7 @@ internal fun ControlScreen(
                             onRequestScopes = onRequestScopes,
                             onSettingsRestore = onSettingsRestore,
                             onNavigateToLogCenter = onNavigateToLogCenter,
+                            onDebugGestureTraceChange = onDebugGestureTraceChange,
                             onPauseInLandscapeChange = onPauseInLandscapeChange,
                             onPauseInGameModeChange = onPauseInGameModeChange,
                         )

@@ -82,6 +82,17 @@ internal object ModulePreferences {
      * 现在做成可配：默认关闭小窗，想保留以前的手感就选「收成迷你浮窗」。
      */
     const val KEY_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP = "window_gesture_zoom_handle_swipe_up_v1"
+
+    /**
+     * @author bomo 手势调试日志（2026-12-19，默认关）。
+     *
+     * 调手感那阵子在三条热路径上留了探针：`OUTSIDE_DOWN_*`（每次按下都打）、
+     * `GESTURE_DOWN_* / GESTURE_MOVE_*`（角落手势每帧前三条）、`MINI_TOUCH_MISS_*`（静音链路每次按下）。
+     * 它们只在调参时需要，正式使用会刷屏、也会让日志中心全是噪声，所以默认关掉；
+     * 需要复现问题的人在「通用 → 日志中心」里打开即可。
+     */
+    const val KEY_DEBUG_GESTURE_TRACE = "debug_gesture_trace_v1"
+    const val DEFAULT_DEBUG_GESTURE_TRACE = false
     const val KEY_PAUSE_IN_LANDSCAPE = "pause_in_landscape"
     const val KEY_PAUSE_IN_GAME_MODE = "pause_in_game_mode"
 

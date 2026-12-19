@@ -49,3 +49,8 @@ internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleLong(action
 internal fun FrameworkConnectionRepository.setWindowGestureZoomHandleSwipeUp(action: WindowGestureAction) {
     updateSettings { it.copy(windowGestureZoomHandleSwipeUp = action) }
 }
+
+/** @author bomo 手势调试日志开关（2026-12-19，默认关）。只影响探针日志，不影响任何行为。 */
+internal fun FrameworkConnectionRepository.setDebugGestureTrace(enabled: Boolean) {
+    updateSettings { it.copy(debugGestureTrace = enabled) }
+}

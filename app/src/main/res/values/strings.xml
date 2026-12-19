@@ -384,6 +384,8 @@
     <string name="log_center_title">Logs</string>
     <string name="log_center_row_title">Log center</string>
     <string name="log_center_row_summary">Connection, storage and push records kept by the module; export the whole set when something goes wrong</string>
+    <string name="debug_gesture_trace_title">Gesture debug log</string>
+    <string name="debug_gesture_trace_summary">Records touch-down coordinates, candidate windows and gesture verdicts. Turn on only while reproducing a problem</string>
     <string name="log_center_row_value">%1$d KB</string>
     <string name="log_export_title">Export logs</string>
     <string name="log_export_summary">Saves a text file for feedback; it includes device, system and version details but no app list</string>

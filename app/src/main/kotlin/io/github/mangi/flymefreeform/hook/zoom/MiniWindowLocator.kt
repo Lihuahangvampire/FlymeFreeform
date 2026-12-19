@@ -21,10 +21,18 @@ internal class MiniWindowLocator(
     private val log: (priority: Int, code: String, throwable: Throwable?) -> Unit,
     /** 已经报过「按下了一个浮动窗口但不是迷你窗」的任务号。 */
     private val reportedNonMini: MutableSet<Int>,
+    /**
+     * @author bomo 手势调试日志开关（2026-12-19，默认关）。
+     *
+     * 这里几条日志是每次按下都会写的探针（把候选任务的可见矩形全打出来），
+     * 只在对坐标调参时需要。关掉时连字符串拼接一起跳过，不给每次点击加负担。
+     */
+    private val trace: () -> Boolean = { true },
 ) {
     private var lastMiniSeenLog = 0L
 
     fun miniWindowAt(x: Float, y: Float, quiet: Boolean = false): Any? {
+        val tracing = trace()
         val screenArea = metrics.widthPixels.toLong() * metrics.heightPixels
         val candidates = zoomTasks()
         if (candidates.isEmpty()) return null
@@ -43,7 +51,7 @@ internal class MiniWindowLocator(
             // 全屏窗口的可见矩形就是整块屏幕，按点判定必中，但它跟迷你窗没关系；空矩形
             // （在别的任务栈里、当前不可见）也不进日志，否则有效行会被几十条 0,0,0,0 挤掉。
             val floating = area > 0 && area * 100 < screenArea * 80
-            if (floating && shown < 12) {
+            if (tracing && floating && shown < 12) {
                 shown++
                 trace
                     .append("|t").append(OemReflect.taskIdOf(task))
@@ -55,7 +63,7 @@ internal class MiniWindowLocator(
             }
             // 不管这一下按没按中，只要树里存在迷你窗就每秒记一次：命中判定失手时也能从
             // 日志看出「迷你窗在哪、当时判成了什么」，不用再猜。
-            if (apiSaysMini == true || state == ColorOsFlexibleWindowState.MINI) {
+            if (tracing && (apiSaysMini == true || state == ColorOsFlexibleWindowState.MINI)) {
                 seenMini
                     .append("|t").append(OemReflect.taskIdOf(task))
                     .append("_vb").append(rectText(visible))
@@ -75,7 +83,7 @@ internal class MiniWindowLocator(
                     else -> false
                 }
             if (mini) {
-                if (!quiet) {
+                if (tracing && !quiet) {
                     log(
                         Log.INFO,
                         "MINI_LONG_PRESS_ARMED_x" + x.toInt() + "_y" + y.toInt() + "_api$apiSaysMini" +
@@ -95,7 +103,7 @@ internal class MiniWindowLocator(
                         (OemReflect.callNoArg(task, "getBasePackageName") as? String)
             }
         }
-        if (seenMini.isNotEmpty()) {
+        if (tracing && seenMini.isNotEmpty()) {
             val now = SystemClock.uptimeMillis()
             if (now - lastMiniSeenLog > 1000L) {
                 lastMiniSeenLog = now
@@ -104,17 +112,19 @@ internal class MiniWindowLocator(
         }
         if (nonMiniHit != null) {
             // 每个窗口只报一次，用来区分「判据说不是迷你窗」和「事件根本没到」。
-            if (reportedNonMini.add(OemReflect.taskIdOf(nonMiniHit))) {
+            if (tracing && reportedNonMini.add(OemReflect.taskIdOf(nonMiniHit))) {
                 log(Log.INFO, "MINI_LONG_PRESS_NOT_MINI$nonMiniTrace", null)
             }
             return null
         }
         // 一下都没命中：把候选任务的可见矩形都打出来，直接对坐标就知道差在哪。
-        log(
-            Log.INFO,
-            "MINI_TOUCH_MISS_x" + x.toInt() + "_y" + y.toInt() + "_n" + candidates.size + trace,
-            null,
-        )
+        if (tracing) {
+            log(
+                Log.INFO,
+                "MINI_TOUCH_MISS_x" + x.toInt() + "_y" + y.toInt() + "_n" + candidates.size + trace,
+                null,
+            )
+        }
         return null
     }
 

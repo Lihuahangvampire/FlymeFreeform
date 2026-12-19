@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.framework.setCloseIncludesMini
+import io.github.mangi.flymefreeform.framework.setDebugGestureTrace
 import io.github.mangi.flymefreeform.framework.setWindowGestureHandleDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureHandleSingle
 import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleDouble
@@ -178,6 +179,7 @@ class MainActivity : ComponentActivity() {
                     onFillOuterWithRecentChange = repository::setFillOuterWithRecent,
                     onPauseInLandscapeChange = repository::setPauseInLandscape,
                     onPauseInGameModeChange = repository::setPauseInGameMode,
+                    onDebugGestureTraceChange = repository::setDebugGestureTrace,
                     onCategoryEnabledChange = repository::setCategoryEnabled,
                     onRequestScopes = repository::requestMissingScopes,
                     onPinnedComponentsChange = repository::setPinnedComponents,

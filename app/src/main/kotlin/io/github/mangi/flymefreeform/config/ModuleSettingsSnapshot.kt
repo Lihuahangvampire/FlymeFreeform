@@ -100,6 +100,8 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 小窗底部手柄上滑（默认关闭小窗，见 [ModulePreferences] 同名注释）。 */
     val windowGestureZoomHandleSwipeUp: WindowGestureAction =
         ModulePreferences.DEFAULT_WINDOW_GESTURE_ZOOM_HANDLE_SWIPE_UP,
+    /** @author bomo 手势调试日志（默认关，见 [ModulePreferences] 同名注释）。 */
+    val debugGestureTrace: Boolean = ModulePreferences.DEFAULT_DEBUG_GESTURE_TRACE,
     val pauseInLandscape: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
     val pauseInGameMode: Boolean = ModulePreferences.DEFAULT_PAUSE_IN_GAME_MODE,
     /** @author bomo 扇形悬停超时（毫秒；0 = 禁用自动悬停）。 */
@@ -598,6 +600,7 @@ internal data class ModuleSettingsSnapshot(
                 windowGestureZoomHandleSwipeUp.storedValue,
             )
             .putBoolean(ModulePreferences.KEY_FILL_OUTER_WITH_RECENT, fillOuterWithRecent)
+            .putBoolean(ModulePreferences.KEY_DEBUG_GESTURE_TRACE, debugGestureTrace)
             .putInt(ModulePreferences.KEY_HOVER_TIMEOUT_MS, ModulePreferences.coerceHoverTimeoutMs(hoverTimeoutMs))
             .putInt(ModulePreferences.KEY_INNER_SPIN_DAMPING_PERCENT, ModulePreferences.coerceInnerSpinDampingPercent(innerSpinDampingPercent))
             .putBoolean(ModulePreferences.KEY_INNER_SPIN_DEPTH_EFFECT, innerSpinDepthEffect)
@@ -976,25 +979,24 @@ internal data class ModuleSettingsSnapshot(
             outsideTapAction = outsideTapAction,
                 windowGestureOutsideSingle = windowGestureOutsideSingle,
                 windowGestureOutsideDouble = windowGestureOutsideDouble,
-                closeIncludesMini =
-                    preferences.getBoolean(
-                        ModulePreferences.KEY_CLOSE_INCLUDES_MINI,
-                        ModulePreferences.DEFAULT_CLOSE_INCLUDES_MINI,
-                    ),
+                closeIncludesMini = preferences.getBoolean(
+                    ModulePreferences.KEY_CLOSE_INCLUDES_MINI, ModulePreferences.DEFAULT_CLOSE_INCLUDES_MINI,
+                ),
                 windowGestureHandleSingle = windowGestureHandleSingle,
                 windowGestureHandleDouble = windowGestureHandleDouble,
                 windowGestureZoomHandleSingle = windowGestureZoomHandleSingle,
                 windowGestureZoomHandleDouble = windowGestureZoomHandleDouble,
                 windowGestureZoomHandleLong = windowGestureZoomHandleLong,
                 windowGestureZoomHandleSwipeUp = windowGestureZoomHandleSwipeUp,
+                debugGestureTrace = preferences.getBoolean(
+                    ModulePreferences.KEY_DEBUG_GESTURE_TRACE, ModulePreferences.DEFAULT_DEBUG_GESTURE_TRACE,
+                ),
                 fillOuterWithRecent = fillOuterWithRecent,
                 pauseInLandscape = preferences.getBoolean(
-                    ModulePreferences.KEY_PAUSE_IN_LANDSCAPE,
-                    ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
+                    ModulePreferences.KEY_PAUSE_IN_LANDSCAPE, ModulePreferences.DEFAULT_PAUSE_IN_LANDSCAPE,
                 ),
                 pauseInGameMode = preferences.getBoolean(
-                    ModulePreferences.KEY_PAUSE_IN_GAME_MODE,
-                    ModulePreferences.DEFAULT_PAUSE_IN_GAME_MODE,
+                    ModulePreferences.KEY_PAUSE_IN_GAME_MODE, ModulePreferences.DEFAULT_PAUSE_IN_GAME_MODE,
                 ),
                 hoverTimeoutMs = hoverTimeoutMs,
                 innerSpinDampingPercent = innerSpinDampingPercent,

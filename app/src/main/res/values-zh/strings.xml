@@ -386,6 +386,8 @@
     <string name="log_center_title">日志</string>
     <string name="log_center_row_title">日志中心</string>
     <string name="log_center_row_summary">看模块自己记下的连接、落盘与下发记录；出问题时可整份导出</string>
+    <string name="debug_gesture_trace_title">手势调试日志</string>
+    <string name="debug_gesture_trace_summary">记录每次按下的坐标、候选窗口与手势判定结论。只在复现问题时打开，平时开着会刷屏</string>
     <string name="log_center_row_value">%1$d KB</string>
     <string name="log_export_title">导出日志</string>
     <string name="log_export_summary">存成文本文件，方便贴到反馈里；含机型/系统/版本等摘要，不含应用清单</string>

@@ -65,6 +65,7 @@ internal class MiniWindowMute(
         zoomTasks = ::zoomTasks,
         log = logger,
         reportedNonMini = reportedNonMini,
+        trace = { configuration.snapshot.debugGestureTrace },
     )
 
     /**

@@ -165,6 +165,8 @@ internal fun FlymeFreeformNavHost(
     onFillOuterWithRecentChange: (Boolean) -> Unit,
     onPauseInLandscapeChange: (Boolean) -> Unit,
     onPauseInGameModeChange: (Boolean) -> Unit,
+    /** @author bomo 通用页：手势调试日志开关（探针，默认关）。 */
+    onDebugGestureTraceChange: (Boolean) -> Unit,
     /** @author bomo 功能大类总闸变更（三级门禁第二级）。 */
     onCategoryEnabledChange: (ModuleCategory, Boolean) -> Unit,
     onRequestScopes: () -> Unit,
@@ -251,6 +253,7 @@ internal fun FlymeFreeformNavHost(
                 onSideSwipeModeChange = onSideSwipeModeChange,
                 onSideSwipeDistanceDpChange = onSideSwipeDistanceDpChange,
                 onNavigateToLogCenter = navigateToLogCenter,
+                onDebugGestureTraceChange = onDebugGestureTraceChange,
                 onGameSilenceExtrasChange = onGameSilenceExtrasChange,
                 onGameSilenceBubbleChange = onGameSilenceBubbleChange,
                 onGameSilenceSuggestionChange = onGameSilenceSuggestionChange,
