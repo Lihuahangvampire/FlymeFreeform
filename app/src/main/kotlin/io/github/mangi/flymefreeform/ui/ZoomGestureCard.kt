@@ -135,7 +135,7 @@ internal fun ZoomGestureCard(
                 },
             )
         }
-        item { SystemGestureRow(R.string.system_gesture_swipe_up, R.string.system_action_close_float) }
+        item { SystemGestureRow(R.string.system_gesture_swipe_up, R.string.system_action_to_mini_back) }
         item { SystemGestureRow(R.string.system_gesture_swipe_down, R.string.system_action_fullscreen) }
         item { SystemGestureRow(R.string.system_gesture_swipe_side, R.string.system_action_side_pill) }
         item { SystemGestureRow(R.string.system_gesture_drag, R.string.system_action_resize) }

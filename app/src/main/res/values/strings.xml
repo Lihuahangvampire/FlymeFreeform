@@ -138,6 +138,7 @@
     <string name="system_gesture_outer_drag">Outer drag</string>
     <string name="system_gesture_drag_to_edge">Drag to edge</string>
     <string name="system_action_close_float">Close float window</string>
+    <string name="system_action_to_mini_back">Shrink to mini (to background)</string>
     <string name="system_action_fullscreen">Go fullscreen</string>
     <string name="system_action_side_pill">Collapse to side pill</string>
     <string name="system_action_resize">Resize</string>

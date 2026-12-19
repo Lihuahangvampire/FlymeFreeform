@@ -139,6 +139,7 @@
     <string name="system_gesture_outer_drag">外圈拖动</string>
     <string name="system_gesture_drag_to_edge">拖到边缘</string>
     <string name="system_action_close_float">关闭浮窗</string>
+    <string name="system_action_to_mini_back">收成迷你窗（退后台）</string>
     <string name="system_action_fullscreen">切全屏</string>
     <string name="system_action_side_pill">收侧边浮标</string>
     <string name="system_action_resize">缩放</string>
