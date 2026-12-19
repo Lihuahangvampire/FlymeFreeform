@@ -24,10 +24,6 @@ internal class NavHandleGestureEngine(
     private val slopPx: Float = DEFAULT_SLOP_DP,
     private val longPressMs: Long = DEFAULT_LONG_PRESS_MS,
     private val doubleTapMs: Long = DEFAULT_DOUBLE_TAP_MS,
-    /** 上滑要移动的竖向距离（px），由调用方按 dp 折算传入。 */
-    private val swipeUpPx: Float = DEFAULT_SWIPE_UP_DP,
-    /** 上滑允许的最长耗时，超过就当成慢速拖动（缩放）而不是甩。 */
-    private val swipeUpMaxMs: Long = DEFAULT_SWIPE_UP_MAX_MS,
 ) {
     private var downX = 0f
     private var downY = 0f
@@ -77,24 +73,6 @@ internal class NavHandleGestureEngine(
     }
 
     /**
-     * @author bomo 浮窗底部上滑判定（2026-12-19）。
-     *
-     * 只在 `ACTION_UP` 问一次（系统那套也一样：MOVE 里只做缩放跟随，结论全在 UP 出）。
-     * 判据取「上移够远 + 以竖为主 + 够快」，和系统那三条（角度 35~145°、
-     * `|yVel| > 可视高×0.6`、Δy > 75dp）同一个思路，但阈值放宽，避免「滑了没反应」。
-     *
-     * 不清状态：判定成功后由调用方 `interrupt()`，这样同一次 UP 还能接着走点击判定。
-     */
-    fun isSwipeUp(x: Float, y: Float, at: Long): Boolean {
-        if (!tracking) return false
-        val dy = y - downY
-        val dx = x - downX
-        if (dy > -swipeUpPx) return false
-        if (kotlin.math.abs(dy) <= kotlin.math.abs(dx) * 1.4f) return false
-        return at - downAt <= swipeUpMaxMs
-    }
-
-    /**
      * 到点检查：挂起的单击还没被第二击吃掉，就交出去执行。
      *
      * 只有「双击位配了动作」的调用方才需要问这一句 —— 那种情况下单击不能当场执行，
@@ -132,12 +110,6 @@ internal class NavHandleGestureEngine(
 
         /** 与系统 `ViewConfiguration.getDoubleTapTimeout()` 一致。 */
         const val DEFAULT_DOUBLE_TAP_MS = 300L
-
-        /** 上滑最小竖向位移：系统要 75dp，这里收到 40dp，换来「轻轻一甩也认」。 */
-        const val DEFAULT_SWIPE_UP_DP = 40f
-
-        /** 上滑最长耗时：超过这个时长当作慢速拖动缩放，不判上滑。 */
-        const val DEFAULT_SWIPE_UP_MAX_MS = 600L
 
         fun slopOf(configuration: ViewConfiguration): Float =
             configuration.scaledTouchSlop.toFloat()

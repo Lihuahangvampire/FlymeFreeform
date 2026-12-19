@@ -466,20 +466,8 @@ internal class OutsideTapCloseHookInstaller(
                     if (active) settings.effectiveWindowGestureZoomHandleSingle else WindowGestureAction.None
                 val handleDouble =
                     if (active) settings.effectiveWindowGestureZoomHandleDouble else WindowGestureAction.None
-                // @author bomo 2026-12-19：浮窗底部上滑。实测在 C16 上，不论 `getGestureMode` 返回原生
-                // mode 0 还是重映射的 4，最终都是「退后台 → 收成迷你窗」，光改 mode 变不成本地关窗。
-                // 所以「关闭小窗」这一档改为在 UP 时由我们先关（原厂随后收迷你窗时任务已不存在）；
-                // 「收成迷你浮窗」那一档完全不介入，交给原厂。
-                val swipeUpClose =
-                    if (active) {
-                        settings.effectiveWindowGestureZoomHandleSwipeUp == WindowGestureAction.Close
-                    } else {
-                        false
-                    }
                 val handleActive =
-                    handleSingle != WindowGestureAction.None ||
-                        handleDouble != WindowGestureAction.None ||
-                        swipeUpClose
+                    handleSingle != WindowGestureAction.None || handleDouble != WindowGestureAction.None
                 if (!needsRegion && !handleActive) return@synchronized null
                 val controller = controllerField.get(listener) ?: run {
                     engine.interrupt()
@@ -526,16 +514,6 @@ internal class OutsideTapCloseHookInstaller(
                     }
 
                     MotionEvent.ACTION_UP -> {
-                        // 上滑优先于点击：位移这么大不可能是点击。先关，原厂随后的「收迷你窗」会因任务已移除而空转。
-                        if (handleEngine != null &&
-                            swipeUpClose &&
-                            handleEngine.isSwipeUp(event.rawX, event.rawY, event.eventTime)
-                        ) {
-                            handleEngine.interrupt()
-                            onDiagnostic("HANDLE_SWIPE_UP_CLOSE")
-                            runGlobalActionOf(controller, WindowGestureAction.Close, settings.closeIncludesMini)
-                            return@synchronized null
-                        }
                         val kind = handleEngine?.finish(event.rawX, event.rawY, event.eventTime)
                         if (kind != null) {
                             applyHandleTap(controller, handleEngine, kind, settings, "HANDLE")
@@ -622,12 +600,10 @@ internal class OutsideTapCloseHookInstaller(
                 runCatching { contextField.get(controller) as? Context }.getOrNull()
                     ?: return NavHandleGestureEngine()
             val configuration = ViewConfiguration.get(context)
-            val density = context.resources.displayMetrics.density
             return NavHandleGestureEngine(
                 slopPx = NavHandleGestureEngine.slopOf(configuration),
                 longPressMs = ViewConfiguration.getLongPressTimeout().toLong(),
                 doubleTapMs = NavHandleGestureEngine.doubleTapOf(configuration),
-                swipeUpPx = NavHandleGestureEngine.DEFAULT_SWIPE_UP_DP * density,
             )
         }
 

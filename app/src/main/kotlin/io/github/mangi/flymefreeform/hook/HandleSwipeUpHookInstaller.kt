@@ -14,7 +14,15 @@ import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 将 ColorOS 普通小窗底部手柄的原生上滑模式重映射为原生 MINI 模式。 */
+/**
+ * 浮窗底部上滑的「动作」可配：默认走系统原生（关闭浮窗），也可改成收成迷你浮窗。
+ *
+ * 系统「操作教程」第 1 页原文就是「快速上滑关闭 — 从浮窗底部快速上滑，关闭浮窗」，
+ * 所以原生 `getGestureMode` 返回的 mode 0 本身就是刷不刷都关窗；模块唯一该做的事，
+ * 是在用户显式选了「收成迷你浮窗」时把这个 0 改写成 4（角手势模式），其余一律透传。
+ *
+ * @author bomo 2026-12-19
+ */
 @SuppressLint("PrivateApi")
 internal class HandleSwipeUpHookInstaller(
     private val module: XposedModule,
@@ -55,9 +63,9 @@ internal class HandleSwipeUpHookInstaller(
                     if (!environment.isModuleAllowed()) {
                         return@intercept originalResult
                     }
-                    // @author bomo 2026-12-19：这一位原来是被我们无条件改成「收成迷你窗」的，
-                    // 系统原生结果其实是 mode 0（关闭浮窗）。现在按配置走：只有选了「收成迷你浮窗」
-                    // 才重映射成 MINI，其余一律原样交回系统。
+                    // @author bomo 2026-12-19：原生 mode 0 = 关闭浮窗（系统教程第 1 页写得很明白）。
+                    // 只有用户选了「收成迷你浮窗」才重映射成 4，其余一律原样交回系统，
+                    // 连关闭转场都由系统自己播，模块不碰触摸事件。
                     if (settings.effectiveWindowGestureZoomHandleSwipeUp != WindowGestureAction.MiniFloat) {
                         return@intercept originalResult
                     }
