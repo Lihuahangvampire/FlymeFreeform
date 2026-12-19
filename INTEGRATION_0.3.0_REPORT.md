@@ -1421,3 +1421,64 @@ B6 的真机覆盖没做成：要把「收迷你浮窗」挂到某个手势位�
   `testDebugUnitTest` 均 BUILD SUCCESSFUL。
 - `gate_exit=0`；冻结区 `git diff --name-only 80daefc..HEAD` 命中 0 条。
 - `hook/OutsideTapCloseHookInstaller.kt` 1255 行（超 700，不在基线，未阻断）。
+---
+
+## §21.16 第十九批：小窗自己的底部白条（单击 / 双击）
+
+用户澄清：「我说的小白条是小窗窗口下方的小白条，不是全局的」。据此把两条白条彻底分开 ——
+SystemUI 那条 `OplusNavigationHandle` 是全局的、只在小窗之外的桌面上出现；小窗自己那条是
+`FlexibleCaptionView` 里 `mBottomHandleView` 画出来的圆角横条，跟着窗口走。
+
+### 一、先按 caption 走，走不通
+
+第一版把识别挂在 `FlexibleCaptionView#dispatchTouchEvent` 上：`before` 只拷标量
+（action / x / y / eventTime / pointerCount），`proceed` 之后才进识别，避免 `MotionEvent` 被回收。
+反编译确认子类 `FlexibleTaskCaptionView extends FlexibleCaptionView` 且**没有覆盖** `dispatchTouchEvent`，
+所以基类 hook 理应吃到所有 caption 触摸。
+
+真机结论是否定的：点标题条 (620,300) 能打出 `CAPTION_DOWN_OUT_RECT_...`，点底部白条 (620,2046)
+一条日志都没有。也就是说，这条白条根本不在 caption 的触摸树里，同一次按下只送到了
+`FlexibleTaskController$TouchListener#onPointerEvent`（探针日志 `OUTSIDE_DOWN_r620_2046_l620_2046`）。
+第一次日志里 `OUT_RECT` 附带的那组数字也印证了坐标系：条在 caption 树里的累计 top ≈ 2169（整屏口径），
+而同一按的本地 y ≈ -42，两者对不上，只能比屏幕坐标。
+
+于是把这条死通道整体删掉（约 143 行），改为挂在已经被证明能看到这条白条的
+`onPointerEvent` 上，和「点击窗外」共用同一个 listener、但用**完全独立的引擎**：
+
+- `HANDLE_TAP_READY`：安装完成即打一条，省得下次再猜 hook 有没有装上。
+- `ACTION_DOWN`：先判 `isWindowHandleBand`，命中就 `begin` 白条引擎并 `interrupt` 窗外引擎，
+  这一按不再参与「窗外点击」；未命中才走原来的 `beginOutsideTap`。
+- `ACTION_UP`：先问白条引擎，`finish` 出 `TapKind` 就执行并直接返回；否则才走 `finishOutsideTap`。
+- `ACTION_MOVE` 不动白条引擎（`finish` 会消费状态），交给 `UP` 自己按 slop 判。
+- 白条两档都选「无动作」时不参与；窗外两档都选「无动作」时白条照样能用（两者互不依赖）。
+
+### 二、白条带怎么算
+
+窗口里拿不到那条 view 的可靠坐标，所以按可见区域推：横向取窗口宽度 ±`HANDLE_BAND_WIDTH_RATIO`（0.20），
+纵向取窗口下沿 `-6dp ~ +16dp`。实测该机窗口底边 y≈2034、条中心 y≈2049、条宽约 350px（窗口宽 994），
+恰好落在带内；`coloros` 各机型条的位置只随窗口走，不需要额外适配。
+
+### 三、手势位与文案
+
+`ModulePreferences` 加 `window_gesture_zoom_handle_single_v1` / `..._double`，默认沿用
+`DEFAULT_WINDOW_GESTURE_HANDLE=0`（无动作）；`ModuleSettingsSnapshot` 加两个字段；
+`WindowGestureEffective` 加两个 `effective` 与两个 `deferred`（与既有手势位共用同一个总闸）；
+`WindowGestureSettings` 加两个 setter。
+
+「窗口交互」卡从四行扩到六行：单击窗外 / 双击窗外 / **导航条单击 / 导航条双击** /
+**小窗小白条单击 / 小窗小白条双击**。「同时关闭迷你浮窗」开关的出现条件再扩到六个手势位。
+英文串里 `window's` 会触发 aapt「Invalid unicode escape」，改写为 `the floating window bottom bar`。
+
+### 四、行数门禁
+
+加完两个手势位后 `hook/OutsideTapCloseHookInstaller.kt` 涨到 **1596**，超硬上限 1500，门禁 FAIL。
+处理是删掉上面那条走不通的 caption 通道（连同 `captionEngines`、`mBottomHandleView` /
+`mBottomHandleLongView` 两个字段、`captionTapReject` / `handleRectInCaption` / `bottomHandle` /
+`newCaptionEngine` / `applyCaptionTap`），回落 **1402**，`gate_exit=0`。
+
+### 五、真机状态
+
+装机 + 重启 zygote 后：设置页六行就位、值可改，「小窗小白条单击」设为「收成迷你浮窗」；
+`HANDLE_TAP_READY` 已打。**但本批收尾时未能完成白条手势的端到端点击验证** —— 测试机上的
+系统「无障碍菜单」长期占着左右边缘手势，扇形菜单呼不出来，脚本无法稳定造出一个普通小窗。
+逻辑与门禁都已就绪，留待用户手动验收。
