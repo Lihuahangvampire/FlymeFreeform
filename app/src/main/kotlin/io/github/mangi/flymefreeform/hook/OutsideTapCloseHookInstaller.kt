@@ -677,6 +677,12 @@ internal class OutsideTapCloseHookInstaller(
                     WindowGestureAction.MiniFloat -> collapseAllToMiniOf(controller)
                     WindowGestureAction.MiniBubble -> collapseAllToBubbleOf(controller)
                     WindowGestureAction.Home -> goHomeOf(controller)
+                    WindowGestureAction.Exchange -> {
+                        if (environmentAllowed()) {
+                            io.github.mangi.flymefreeform.hook.zoom.WindowGestureExchange
+                                .swap(controller, null) { code -> onDiagnostic(code) }
+                        }
+                    }
                     WindowGestureAction.None -> Unit
                 }
             }.onFailure { onDiagnostic("NAV_TAP_ACTION_FAILED") }
@@ -718,6 +724,9 @@ internal class OutsideTapCloseHookInstaller(
                 WindowGestureAction.MiniFloat -> collapseAllToMini(listener)
                 WindowGestureAction.MiniBubble -> collapseAllToBubble(listener)
                 WindowGestureAction.Home -> goHome(listener)
+                WindowGestureAction.Exchange ->
+                    io.github.mangi.flymefreeform.hook.zoom.WindowGestureExchange
+                        .swap(controllerField.get(listener), task) { code -> onDiagnostic(code) }
                 WindowGestureAction.None -> Unit
             }
         }

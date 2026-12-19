@@ -10,6 +10,7 @@ package io.github.mangi.flymefreeform.config
  *
  * 五档都已接线（2026-12-19）：[Close] 走 `exitFlexibleTask`、[MiniFloat] 走 `switchStateAll(2)`、
  * [MiniBubble] 走 `notifyFlexibleTaskEvent(2002)`、[Home] 起 HOME intent。
+ * 第六档 [Exchange] 于 2026-12-20 接入，走 `notifyFlexibleTaskEvent(2004)`。
  *
  * 存储值属于配置格式，新增只能追加。
  */
@@ -28,6 +29,16 @@ internal enum class WindowGestureAction(val storedValue: Int) {
 
     /** 回到桌面。 */
     Home(4),
+
+    /**
+     * @author bomo 交换应用（2026-12-20）。
+     *
+     * 与浮窗三点菜单里的「交换应用」、迷你浮窗双击是**同一条系统链路**：
+     * `notifyFlexibleTaskEvent(taskId, 2004)` → `FlexibleTaskController#handleFlexibleExChange(task, "fromMenu")`。
+     * 语义是「当前浮窗 ↔ 它下面那个全屏应用」互换位置：浮窗变全屏、全屏应用缩成迷你浮窗，
+     * 带 350ms 弹簧动画（`FlexibleExChange`）。下方没有可交换的全屏应用时系统自己弹 toast，不动窗口。
+     */
+    Exchange(5),
     ;
 
     /** 是否需要在窗外接住点击（= 需要把标题栏触摸区扩成整屏）。 */

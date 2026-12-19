@@ -64,6 +64,7 @@ internal fun ZoomGestureCard(
             WindowGestureAction.MiniFloat,
             WindowGestureAction.MiniBubble,
             WindowGestureAction.Home,
+            WindowGestureAction.Exchange,
         )
     val gestureLabels =
         listOf(
@@ -72,6 +73,7 @@ internal fun ZoomGestureCard(
             stringResource(R.string.window_gesture_action_mini),
             stringResource(R.string.window_gesture_action_bubble),
             stringResource(R.string.window_gesture_action_home),
+            stringResource(R.string.window_gesture_action_exchange),
         )
     // @author bomo 2026-12-19：下拉里给「系统原生的那一档」加后缀，用户不用点开猜。
     // 无动作＝系统原样（这一格不拦截）；上滑的关闭小窗＝系统原本的上滑行为。

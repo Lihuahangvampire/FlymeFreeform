@@ -167,6 +167,7 @@
     <string name="system_gesture_readonly_row">%1$s: %2$s</string>
     <string name="window_gesture_action_bubble">Collapse to mini bubble</string>
     <string name="window_gesture_action_home">Go home</string>
+<string name="window_gesture_action_exchange">Swap with app below</string>
     <string name="handle_swipe_up_to_mini_title">Swipe up quickly to switch to mini window</string>
     <string name="handle_swipe_up_to_mini_summary">Swipe up quickly on the bottom bar of a normal freeform window to turn it into a mini window</string>
     <string name="mini_long_press_mute_title">Long press a mini window or edge handle to mute</string>

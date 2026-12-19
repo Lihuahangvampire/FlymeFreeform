@@ -169,6 +169,7 @@
     <string name="system_gesture_readonly_row">%1$s：%2$s</string>
     <string name="window_gesture_action_bubble">收成迷你气泡</string>
     <string name="window_gesture_action_home">回桌面</string>
+<string name="window_gesture_action_exchange">与下方应用交换</string>
     <string name="handle_swipe_up_to_mini_title">快速上滑切换为迷你窗</string>
     <string name="handle_swipe_up_to_mini_summary">在普通小窗底部横条快速向上滑，切换为迷你小窗</string>
     <string name="mini_long_press_mute_title">长按迷你窗 / 侧边小条静音</string>

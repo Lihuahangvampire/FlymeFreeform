@@ -1808,3 +1808,118 @@ C16 真机（PHP110 / ColorOS 16，装包后 `setprop ctl.restart zygote` 等 12
 
 单测 333 条全绿；行数门禁 `gate_exit=0`；提交 `6c278b3`。
 
+## 21.24 「交换应用」接入手势体系 + 最近任务里小窗不动不是 bug（2026-12-20，0.3.3）
+
+### 一、系统里「交换应用」到底怎么实现
+
+反编译 `oplus-services.jar`（`C:\Users\lihh\AppData\Local\Temp\ojar2`，`com.android.server.wm.*`）
+把这条链路查到了方法级。核心只有**一个方法**：
+
+```
+FlexibleTaskController#handleFlexibleExChange(Task task, String source)
+```
+
+系统里给它挂了两个入口，没有第三个：
+
+| 入口 | 调用点 | source |
+|---|---|---|
+| 浮窗标题栏三点菜单 →「交换应用」 | `FlexibleTaskController` 的 `notifyFlexibleTaskEvent` → `case 2004` | `"fromMenu"` |
+| **双击迷你浮窗** | `FlexibleTaskCaptionView` 第 317 行 | `"fromMiniDoubleTap"` |
+
+也就是说，ColorOS 原生就把「双击迷你浮窗」绑成了交换应用，不是隐藏玩法；我们做「长按迷你小窗」时
+没有占用这一格，两者不冲突。
+
+`handleFlexibleExChange` 内部按顺序做四件事：
+
+1. `getFullTaskUnderFlexibleTask(task)` 取浮窗下面那个全屏任务。之后逐条判：目标是桌面、
+   锁屏/画布/同包、已有交换在跑（`getFullChangeToMiniTask() != null || mFullToMiniAnimating || mSwitchStateAnimating`）
+   —— 任一条命中就 `showFlexibleWindowToast` 并直接返回，不动窗口；
+2. `fullTask.setFullTaskChangingToMini(true)` + `task.setChangedFlexibleTask(true)`，
+   同时 `mAtms.mUiHandler.postDelayed(mExchangeTimeOutRunnable, 5000)` 起 5 秒兜底；
+3. 多窗时先 `switchStateAll(2, "DelayForExchange")` 把其它浮窗收迷你，再让当前浮窗走
+   `ExitFlexibleTaskToFullStrategy` 变全屏；
+4. transition 结束时 `FlexibleTaskTransitionController#finishTransition` 判
+   `getExChangeEnable() && transition.mType == 6 && maximizingTask != null && getFullChangeToMiniTask() != null`
+   → `changeFullToMiniWindow(exchangeTask)` → `startFullToMiniAnim` 播 350ms `FlexibleExChange`
+   弹簧动画（`createFlexibleStartEnterAnimation`：Scale 0.3→1 + Alpha 0→1，COUI 弹簧插值），
+   把那个全屏应用收成**迷你浮窗**（不是气泡、不是浮标）。
+
+顺带把 `notifyFlexibleTaskEvent` 的事件码表补全，后面接新动作直接查这张表：
+
+| code | 动作 | 落点 |
+|---|---|---|
+| 2001 | 浮窗 → 全屏 | `ExitFlexibleTaskToFullStrategy` |
+| 2002 | 收成迷你气泡 | `ExitFlexibleTaskToFloatStrategy(source=2)` |
+| 2003 | 关闭浮窗 | `ExitFlexibleTaskToBackStrategy` |
+| **2004** | **交换应用** | `handleFlexibleExChange(task, "fromMenu")` |
+| 2101 | 二分屏进迷你 | `enterTwoSplitToMini` |
+| 2100 | 菜单进分屏 | `handleFlexibleMenuForSplitEvent` |
+
+### 二、怎么接进我们的手势体系
+
+新增第六档动作 `WindowGestureAction.Exchange(5)`（`storedValue = 5`，属于配置格式，只追加）。
+执行时**只投 2004**，不自己拼动画、不碰 bounds：
+
+```kotlin
+notifyFlexibleTaskEvent(taskId, 2004, null)
+```
+
+理由：系统那条链路自带全部前置判断、5 秒兜底与 toast；自己拼一遍等于把一份会随 ROM 变化的
+状态机复制到模块里，一旦判错就出现「窗口动一半卡住」。投事件码则最差情况是系统弹一句
+「无法交换」，窗口保持原样。
+
+落地改动：
+
+- 新文件 `hook/zoom/WindowGestureExchange.kt`：`swap(controller, task, onDiagnostic)`，
+  内部反射 `notifyFlexibleTaskEvent`、`getTopZoomTask`，把 `EXCHANGE_DONE / EXCHANGE_NO_TASK /
+  EXCHANGE_NO_ID / EXCHANGE_NO_METHOD / EXCHANGE_FAIL_*` 打进现有诊断通道；
+- `hook/OutsideTapCloseHookInstaller.kt` 两处分派（`runGlobalActionOf` 与 `dispatch`）各加一支，
+  `dispatch` 用手势落点那个 Task、小白条通道取最上层浮窗；
+- `ui/ZoomGestureCard.kt` 与 `ui/ExtensionCard.kt` 的选项表都加「与下方应用交换」
+  （英文 `Swap with app below`），不加「（原生）」后缀 —— 它是可选动作，不是该位的系统默认；
+- 抽出独立文件是为了行数门禁：`OutsideTapCloseHookInstaller.kt` 加到 1509 行会越过 1500 硬上限，
+  抽走后回到 1452。
+
+上滑（浮窗底部）这一格仍是两档「关闭小窗 / 收成迷你浮窗」，不塞交换 —— 那一格是**原生模式重映射**，
+只改 `getGestureMode` 的返回值，没有第三档的可靠依据。
+
+### 三、「呼出最近任务时小窗不动」—— 这是系统设计，不是 bug
+
+先把「正确动作」定下来：**浮窗保持原位、继续盖在最近任务之上**。
+
+依据三条，都是系统自己的代码/日志，不是我们的推测：
+
+1. `FlexibleWindowManagerService#moveTaskToFront` 里，`flexibleWindowScenario` 分支每次有任务被提到
+   前台都会调 `setFlexibleTaskAlwaysOnTopIfNeed(dc)`；该方法对每个 root task 判
+   `isFlexibleTaskAndHasCaption && shouldBeVisible && !isTaskCanvas && isAlwaysOnTop() && !rootTask.isAlwaysOnTop()`
+   → `rootTask.setAlwaysOnTopOnly(true)`。也就是说浮窗的「单独置顶」是系统主动维持的。
+2. `prepareSurfaces` 对「经最近任务进入浮窗」这条路径显式 `return`（日志原文
+   `Task is entering flexibleTask by recentsTransition, do not scale!`），不缩放、不重定位。
+3. 模块侧 `hook/recents/RecentsHideHook.kt` 只在「最近任务隐藏迷你窗卡片」开关开启时，按
+   `key_flexible_task_state ∈ {2,5,8}` 隐藏**迷你窗卡片**；普通浮窗的显示/位置/缩放一行都不碰。
+
+实机复验（C16，模块开启）：小窗在桌面 → `keyevent 187` 呼出最近任务，浮窗 bounds 完全不变，
+仍带三点菜单盖在最近任务卡片之上（`r3.png`）；同一时刻 logcat 里
+`setAlwaysOnTopOnly alwaysOnTop false this Task{... lzlnb.cnm.hook}` 与
+`ShellRecents: RecentsTransitionHandler.startAnimation: no controller found` 也印证了
+「系统把浮窗从独占置顶降级、但不改变其位置」这条路径。
+
+结论：不是 bug，也不需要修。真正会动浮窗的是「交换应用」「收迷你」「收浮标」这类显式动作。
+
+### 四、验证
+
+C16 真机 378f0d32，装 0.3.3（106）后 `setprop ctl.restart zygote`，等 102 秒：
+
+- 设置页「小窗 → 窗口外 → 窗外单击」下拉共六项，新增「与下方应用交换」（`s7.png`）；
+- 设为交换后：系统设置全屏 + 小窗「模了个块」浮在之上（`s10.png`）→ 点窗口**上方**空白
+  (620, 200) → logcat 依次出现模块 `EXCHANGE_DONE`、系统
+  `handleFlexibleExChange ... real handle changing fullTask = Task{#949 com.android.settings.root}`、
+  `startFlexibleTask ExChange Animation`、`finishTransition FlexibleExChange start changeFullToMiniWindow`、
+  `startFlexibleChangeAnimation ... onAnimationEnd`；截图 `s14.png`：模了个块变全屏、系统设置缩成
+  右上角迷你浮窗 —— 与菜单「交换应用」的表现一致；
+- 踩坑记录：点 (1200, 600) 不会走窗外点击，那个坐标落在了系统的浮窗底部手柄区
+  （`isInFlexibleWindowHandleRegion`、`startScaleSpringAnimInAnimHandler mStartHandleBottomPoint=Point(1200, 600)`），
+  测窗外要选窗口上方那条空白带（本机窗口 bounds 123,334-1117,2102，取 y≈200）；
+- 验证完成后已把「窗外单击」恢复为用户原值「关闭小窗」（`ui6.xml` 复核）；
+- 单测 333 条全绿（failures 0 / errors 0）；行数门禁 `gate_exit=0`。
+

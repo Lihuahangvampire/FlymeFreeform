@@ -41,6 +41,7 @@ internal fun ExtensionCard(
             WindowGestureAction.MiniFloat,
             WindowGestureAction.MiniBubble,
             WindowGestureAction.Home,
+            WindowGestureAction.Exchange,
         )
     val gestureLabels =
         listOf(
@@ -49,6 +50,7 @@ internal fun ExtensionCard(
             stringResource(R.string.window_gesture_action_mini),
             stringResource(R.string.window_gesture_action_bubble),
             stringResource(R.string.window_gesture_action_home),
+            stringResource(R.string.window_gesture_action_exchange),
         )
     val handleSingle = state.settings.windowGestureHandleSingle
     val handleDouble = state.settings.windowGestureHandleDouble
