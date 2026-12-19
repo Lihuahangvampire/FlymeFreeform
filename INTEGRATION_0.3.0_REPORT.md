@@ -1482,3 +1482,51 @@ SystemUI 那条 `OplusNavigationHandle` 是全局的、只在小窗之外的桌�
 `HANDLE_TAP_READY` 已打。**但本批收尾时未能完成白条手势的端到端点击验证** —— 测试机上的
 系统「无障碍菜单」长期占着左右边缘手势，扇形菜单呼不出来，脚本无法稳定造出一个普通小窗。
 逻辑与门禁都已就绪，留待用户手动验收。
+
+## §21.17 第十九批收口：白条带位置修正与菜单「呼不出」的真相
+
+上一节留下的两件事都查清了，结论如下。
+
+### 一、扇形菜单并没有坏
+
+现象是手势被 claim（`LAUNCHER_CORNER_INPUT_CLAIMED`）、菜单目录已下发
+（`RADIAL_CATALOG_RELAYED outer=6 total=15`），但 `dumpsys window windows` 里查不到窗口、截图也没有。
+真相是**时序**：`FlymeFreeformCornerOverlay` 窗口从构建到真正 draw 完要 **2～3 秒**
+（脚本用 `input swipe ... 1000` + 1.5 秒截图，每次都只是抢在 addView 之前）。
+`VRI[FlymeFreeformCornerOverlay] draw finished. seqId=0` 与
+`OplusScrollToTopManager: FlymeFreeformCornerOverlay ... change focus to true` 就是窗口真正上屏的证据。
+把等待拉到 3 秒后，菜单每次都稳定出现，图标位置与早前记录一致。
+排查过程中还顺手收拾过 `com.android.systemui.accessibility.accessibilitymenu` 抢占边缘的问题
+（改 `enabled_accessibility_services` 后已恢复原串），那次改动把状态搞乱了，多绕了一轮 zygote 重启。
+
+### 二、白条带原来是压在窗口里面
+
+`HANDLE_DOWN` 一直不触发，加的探针给出唯一一条关键日志：
+
+```
+OUTSIDE_DOWN_r620_2049_l620_2049_hsMiniFloat_hdNone_hY_UP_b123_334_1117_2102_d3.5
+```
+
+`b123_334_1117_2102` 是当前小窗的可见 bounds，底边在 **2102**；白条实测在 **2049**。
+也就是说条**不在窗口下沿外侧**，而是落在窗口内部、条心距底边约 **15dp**（53px / 3.5）。
+上一版按「外侧」给的是 `bottom-6dp ~ bottom+16dp`，于是整条带落在条的下方，永远命不中。
+
+修正只动了两个常量（`HANDLE_BAND_UP_DP` 6 → 26、`HANDLE_BAND_DOWN_DP` 16 → 8），
+顺带删掉 caption 时代遗留、已无引用的 `MIN_CAPTION_HANDLE_PAD_PX`。
+
+判定函数也从布尔改成返回原因串（`handleBandReject`），DOWN 时把结论和输入一起打：
+`..._h<OK|INACTIVE|MULTI|NO_TASK|NOT_ORDINARY|NO_BOUNDS|X_OUT|Y_UP|Y_DOWN>`，
+后面跟 bounds 与 density。之所以塞进同一条日志，是因为 `onDiagnostic` 有 900ms 节流，
+分两条打必然吞掉第二条 —— 第一次调试就是栽在这上面。
+
+### 三、端到端验证（已通过）
+
+真机 OnePlus PHK110 / ColorOS 16：扇形菜单 → 点电话 → 普通小窗打开
+（`mCurrentFocus=com.android.contacts/com.android.contacts.DialtactsActivityAlias`，bounds 123,334-1117,2102）
+→ 点窗口底部白条 `(620,2049)` → 日志 `_hOK` → 电话小窗收成右上角迷你浮窗。
+「小窗小白条单击 = 收成迷你浮窗」这条通道端到端成立；双击走同一个引擎、按间隔分流，逻辑同源。
+
+### 四、门禁
+
+`hook/OutsideTapCloseHookInstaller.kt` 现 **1413** 行（硬上限 1500），`gate_exit=0`；
+`:app:testDebugUnitTest` BUILD SUCCESSFUL。

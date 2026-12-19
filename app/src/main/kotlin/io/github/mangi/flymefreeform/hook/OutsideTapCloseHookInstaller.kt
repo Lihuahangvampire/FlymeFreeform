@@ -481,17 +481,23 @@ internal class OutsideTapCloseHookInstaller(
                     }
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        // 临时探针（2026-12-19）：确认小窗底部白条的按点是否进得到这条通道。
+                        val reject =
+                            if (handleEngine == null) {
+                                "INACTIVE"
+                            } else if (event.pointerCount != 1) {
+                                "MULTI"
+                            } else {
+                                handleBandReject(controller, event.rawX, event.rawY)
+                            }
+                        // 临时探针（2026-12-19）：一条日志带齐白条判定的输入与结论（诊断有节流，
+                        // 分两条打必然被吞掉第二条）。
                         onDiagnostic(
                             "OUTSIDE_DOWN_r" + event.rawX.toInt() + "_" + event.rawY.toInt() +
-                                "_l" + event.x.toInt() + "_" + event.y.toInt(),
+                                "_l" + event.x.toInt() + "_" + event.y.toInt() +
+                                "_hs" + handleSingle + "_hd" + handleDouble +
+                                "_h" + (reject ?: "OK"),
                         )
-                        if (
-                            handleEngine != null &&
-                                event.pointerCount == 1 &&
-                                isWindowHandleBand(controller, event.rawX, event.rawY)
-                        ) {
-                            onDiagnostic("HANDLE_DOWN_r" + event.rawX.toInt() + "_" + event.rawY.toInt())
+                        if (reject == null && handleEngine != null) {
                             handleEngine.begin(event.rawX, event.rawY, event.eventTime)
                             // 这一按归白条，窗外点击的引擎保持空转。
                             engine.interrupt()
@@ -594,20 +600,23 @@ internal class OutsideTapCloseHookInstaller(
          *
          * 带的位置只能由窗口可见区域的底边推：条浮在窗口下沿外侧一点，宽度约为窗口的
          * 两成，所以横向按中心 ±[HANDLE_BAND_WIDTH_RATIO] 收，纵向按 dp 上下留一点余量。
+         *
+         * 返回 null 表示命中；否则返回原因（连尺寸一起打出来），真机上照日志调参，不靠猜。
          */
-        private fun isWindowHandleBand(controller: Any, x: Float, y: Float): Boolean {
-            val task = getTopZoomTask.invokeUnwrapped(controller) ?: return false
-            if (!isOrdinaryZoom(controller, task)) return false
-            val bounds = getVisibleBounds.invokeUnwrapped(controller, task) as? Rect ?: return false
-            if (bounds.isEmpty) return false
-            val context = contextField.get(controller) as? Context ?: return false
+        private fun handleBandReject(controller: Any, x: Float, y: Float): String? {
+            val task = getTopZoomTask.invokeUnwrapped(controller) ?: return "NO_TASK"
+            if (!isOrdinaryZoom(controller, task)) return "NOT_ORDINARY"
+            val bounds = getVisibleBounds.invokeUnwrapped(controller, task) as? Rect ?: return "NO_BOUNDS"
+            if (bounds.isEmpty) return "EMPTY_BOUNDS"
+            val context = contextField.get(controller) as? Context ?: return "NO_CONTEXT"
             val density = context.resources.displayMetrics.density
+            val box = "_b" + bounds.left + "_" + bounds.top + "_" + bounds.right + "_" + bounds.bottom + "_d" + density
             if (kotlin.math.abs(x - bounds.exactCenterX()) > bounds.width() * HANDLE_BAND_WIDTH_RATIO) {
-                return false
+                return "X_OUT$box"
             }
-            val top = bounds.bottom - HANDLE_BAND_UP_DP * density
-            val bottom = bounds.bottom + HANDLE_BAND_DOWN_DP * density
-            return y >= top && y <= bottom
+            if (y < bounds.bottom - HANDLE_BAND_UP_DP * density) return "Y_UP$box"
+            if (y > bounds.bottom + HANDLE_BAND_DOWN_DP * density) return "Y_DOWN$box"
+            return null
         }
 
         fun runGlobalAction(action: WindowGestureAction, includeMini: Boolean) {
@@ -1293,13 +1302,15 @@ internal class OutsideTapCloseHookInstaller(
         const val SCALE_TOLERANCE = 0.02f
         const val FAILURE_LOG_INTERVAL_MS = 10_000L
 
-        /** 小窗底部小白条的命中容差下限（px）：条本身很矮，半条高往往不到这个值。 */
-        const val MIN_CAPTION_HANDLE_PAD_PX = 24
-
-        /** 底部白条带：横向取窗口宽度的这一比例（半宽），纵向按 dp 在窗口下沿上下留量。 */
+        /**
+         * 底部白条带：横向取窗口宽度的这一比例（半宽），纵向按 dp 从窗口可见底边往上找。
+         *
+         * 真机实测（2026-12-19）：条并不在窗口下沿外侧，而是落在窗口内部、条心距底边约 15dp，
+         * 所以上界要给到它上面，下界只留一点点余量。
+         */
         const val HANDLE_BAND_WIDTH_RATIO = 0.20f
-        const val HANDLE_BAND_UP_DP = 6f
-        const val HANDLE_BAND_DOWN_DP = 16f
+        const val HANDLE_BAND_UP_DP = 26f
+        const val HANDLE_BAND_DOWN_DP = 8f
         const val MULTI_CLOSE_DELAY_MS = 450L
 
         /**
