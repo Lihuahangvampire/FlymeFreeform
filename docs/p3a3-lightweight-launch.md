@@ -91,10 +91,44 @@ system_server 分不出通知点击，但 SystemUI 分得出 —— 它手里有
     圆角、遮罩、顶部三点柄都在，尺寸是 ROM 自己的小窗尺寸（不是柔性窗口的大半屏）
 - 锁屏状态点击：`ZOOM_LAUNCH_SKIP_KEYGUARD`，保持全屏（否则小窗会浮在锁屏之上）
 
+### ColorOS 16（Android 16 / PHK110）补测（2026-12-20）
+
+在真机逐项验证时发现两条 ColorOS 17 写法在 16 上失效，已补齐：
+
+1. **通知点击**：ColorOS 16 由 SystemUI 直接发出通知应用的 `contentIntent`（PendingIntent），
+   `ActivityStarter` 里 `callingPackage` 是通知所属应用（不是 `android`），
+   `originatingPendingIntent` 的创建方也是目标应用。现在除 `android` 握手外，
+   还按「PendingIntent 创建方 == 目标应用」识别，并允许 `callingPackage == target` 消费时间戳握手。
+2. **控制中心磁贴**：ColorOS 16 磁贴由 SystemUI 直接发起、不带 PendingIntent，
+   action 也不含 `quicksettings`（计算器是 `oplus.intent.action.CALCULATOR`）。
+   现在补了 `fromSystemUi` 判定（包名 / uid 双保险），SystemUI 发起的非 PendingIntent 启动按磁贴处理。
+
+真机结果（三个开关均开启，`FlymeFreeform-0.3.3-Debug.apk`）：
+
+| 场景 | 操作 | 日志 | 结果 |
+| --- | --- | --- | --- |
+| 通知点击 | 点 MacroDroid 常驻通知 | `ZOOM_LAUNCH_TAKEOVER_notification_tgcom.arlosoft.macrodroid_uid10456` | 小窗（`_tmp_view/final_notif_macro.png`） |
+| 控制中心磁贴 | 控制中心第二页点「计算器」 | `ZOOM_LAUNCH_TAKEOVER_control_center_tgcom.coloros.calculator_uid0` | 小窗，面板正常收起（`_tmp_view/final_qs.png`） |
+| 应用间跳转 | Via 页面点击 `bilibili://home` | `ZOOM_LAUNCH_TAKEOVER_link_jump_tgtv.danmaku.bili_uid0` | 小窗（`_tmp_view/final_inter.png`） |
+
+开关关闭回落验证（逐项关闭对应开关，其余保持原状）：
+
+| 关闭的开关 | 操作 | 结果 |
+| --- | --- | --- |
+| 点通知开小窗 | 点 MacroDroid「模式: 工作」通知 | MacroDroid 全屏（`_tmp_view/off_notice.png`） |
+| 控制中心磁贴开小窗 | 控制中心第二页点「计算器」 | 计算器全屏（`_tmp_view/off_cc.png`） |
+| 应用间跳转开小窗 | Via 页面点击 `bilibili://home` | 先弹 ColorOS「Via 想要打开哔哩哔哩」确认框（`_tmp_view/off_inter.png`），仅本次允许后哔哩哔哩全屏（`_tmp_view/off_inter_2.png`） |
+
+验证完成后三个开关已恢复为开启状态。
+
+（截图位于本地 `_tmp_view/`，未入库。）
+
 ## 已知边界
 
 - 应用已在后台且走「无缝转场」那条时，时间戳仍然只由 SystemUI 打，转场耗时更长，
   超过 5 秒就会退回全屏 —— 退化成全屏是可接受的下限，不会出现「点了没反应」。
 - 场景排除 / 禁用浮窗名单（Free 有）本轮没做，等三个开关在真机跑一段再补。
-- 控制中心磁贴与应用间跳转共用同一条 `ZoomWindowStarter`，判定靠
-  `start_from_systemui_qs` / action 形态 / 双方都是第三方；这两条尚未在真机逐项验证。
+- SystemUI 侧 `SystemUiNotificationZoomHook` 在 ColorOS 16 上实际命中的派发点参数是
+  `(String, Boolean, String)`，拿不到 `NotificationEntry` 包名（日志 `NOTIF_ZOOM_FIRST_pkg=null_args=String,Boolean,String`）；
+  通知过滤改由 system_server 侧的目标包黑名单兜底。
+- 桌面插件（`appWidgetId`）与锁屏相机（`STILL_IMAGE_CAMERA`）保持全屏，避免被跨版本泛化判定误伤。

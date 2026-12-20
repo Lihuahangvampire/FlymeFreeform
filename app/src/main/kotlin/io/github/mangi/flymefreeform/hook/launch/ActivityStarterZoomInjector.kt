@@ -50,6 +50,12 @@ internal class ActivityStarterZoomInjector(
     /** 临时诊断（cp=android 的字段/键名）次数预算。 */
     private val debugDumps = java.util.concurrent.atomic.AtomicInteger(0)
 
+    private val systemUiUid: Int by lazy {
+        runCatching {
+            systemContext()?.packageManager?.getApplicationInfo(SYSTEM_UI_PACKAGE, 0)?.uid ?: 0
+        }.getOrDefault(0)
+    }
+
     fun install(classLoader: ClassLoader) {
         val starter =
             runCatching { classLoader.loadClass(ACTIVITY_STARTER_CLASS) }.getOrNull()
@@ -112,7 +118,12 @@ internal class ActivityStarterZoomInjector(
         val callingUid = (OemReflect.readField(starter, "mCallingUid") as? Int)?.takeIf { it > 0 }
             ?: (request?.let { OemReflect.readField(it, "callingUid") as? Int })?.takeIf { it > 0 }
             ?: 0
-        val callingPackage = request?.let { OemReflect.readField(it, "callingPackage") as? String }
+        val realCallingUid = (OemReflect.readField(starter, "mRealCallingUid") as? Int) ?: 0
+        val requestRealUid = (request?.let { OemReflect.readField(it, "realCallingUid") as? Int }) ?: -1
+        val callingPackage =
+            (OemReflect.readField(starter, "mCallingPackage") as? String)?.takeIf { it.isNotEmpty() }
+                ?: (request?.let { OemReflect.readField(it, "callingPackage") as? String })
+        val fromSystemUi = isFromSystemUi(callingPackage, callingUid, realCallingUid, requestRealUid)
         val pendingIntent = request?.let { OemReflect.readField(it, "originatingPendingIntent") }
         val hasResultTo = request?.let { OemReflect.readField(it, "resultTo") } != null
         val target = resolveTarget(intent, request) ?: return false
@@ -122,13 +133,14 @@ internal class ActivityStarterZoomInjector(
             logger(
                 Log.INFO,
                 "ZOOM_LAUNCH_ENTRY_cp=" + callingPackage + "_pi=" + (pendingIntent != null) +
-                    "_uid=" + callingUid + "_ac=" + intent.action + "_tg=" + target +
+                    "_uid=" + callingUid + "_ru=" + realCallingUid + "_rr=" + requestRealUid +
+                    "_su=" + fromSystemUi + "_ac=" + intent.action + "_tg=" + target +
                     "_rt=" + hasResultTo,
                 null,
             )
         }
         val reason =
-            scenarioFor(intent, target, callingPackage, pendingIntent, hasResultTo) ?: return false
+            scenarioFor(intent, target, callingPackage, pendingIntent, hasResultTo, fromSystemUi) ?: return false
         if (ZoomLaunchSpec.alreadyZoom(original)) {
             reportOnce("native_" + reason, "ZOOM_LAUNCH_NATIVE_CHANNEL_" + reason + "_tg" + target)
             return false
@@ -178,17 +190,26 @@ internal class ActivityStarterZoomInjector(
         callingPackage: String?,
         pendingIntent: Any?,
         hasResultTo: Boolean,
+        fromSystemUi: Boolean,
     ): String? {
         val settings = configuration.snapshot
         if (intent.action == ACTION_GLOBAL_SEARCH) return null
+        // 桌面插件点击（intent 带 appWidgetId）按系统默认全屏：插件创建方同样是 PendingIntent
+        // 的创建方，不排除会被误判成通知点击。
+        if (intent.hasExtra(EXTRA_APP_WIDGET_ID)) return null
+        // 锁屏相机 / 拍照流程不改成小窗。
+        if (intent.action?.startsWith(ACTION_STILL_IMAGE_CAMERA) == true) return null
         if (target in SKIP_TARGETS) return null
 
-        // 0. 通知点击：只认 SystemUI 侧留下的时间戳握手（见 ZoomLaunchSpec.GLOBAL_NOTICE_CLICK）。
+        // 0. 通知点击（Android 17 握手）：只认 SystemUI 侧留下的时间戳握手（见 ZoomLaunchSpec.GLOBAL_NOTICE_CLICK）。
         //    17 上这里拿不到 callingPackage / originatingPendingIntent / caller，options 里
         //    写进去的标记也会被重打包丢掉，所以由看得见通知条目的 SystemUI 打时间戳。
-        //    只在 `callingPackage == android` 时消费：通知点击落到这里就是这个形态，
-        //    别的时间点读到残留值不该被当成通知。
-        if (settings.zoomLaunchNoticeActive && callingPackage == ANDROID_CALLER && consumeNoticeClick()) {
+        //    17 上 callingPackage 是 android；ColorOS 16 上则是通知所属应用自己的包名，
+        //    两种形态都要消费，否则 16 上第三方通知点击永远命不中。
+        if (settings.zoomLaunchNoticeActive &&
+            (callingPackage == ANDROID_CALLER || callingPackage == target) &&
+            consumeNoticeClick()
+        ) {
             return "notification"
         }
 
@@ -198,18 +219,29 @@ internal class ActivityStarterZoomInjector(
             return "control_center"
         }
 
-        // 2. 通知点击（老路径）：经 PendingIntent 下发、发起方还能读到 SystemUI 的老 ROM。
-        val systemUiPending = pendingIntent != null && callingPackage == SYSTEM_UI_PACKAGE
-        if (systemUiPending) {
+        // 2. 通知点击（Android 16 / 老路径）：SystemUI 直接发出应用自己的 PendingIntent，
+        //    ActivityStarter 里的 callingPackage 是通知所属应用的包名、originatingPendingIntent
+        //    的创建方也是它。按「PendingIntent 创建方 == 目标应用」识别，避免把普通自启算进来。
+        val systemUiPending = pendingIntent != null && (callingPackage == SYSTEM_UI_PACKAGE || fromSystemUi)
+        val appPending = pendingIntent != null && pendingIntentCreator(pendingIntent) == target
+        if (systemUiPending || appPending) {
             if (!settings.zoomLaunchNoticeActive) return null
             return "notification"
         }
 
-        // 3. 流程界面不改写：文件选择、分享中转、通话、授权/权限页。
+        // 3. 控制中心（ColorOS 16）：磁贴直接由 SystemUI 发起、不带 PendingIntent，action 也不是
+        //    quicksettings 形态（例如计算器是 oplus.intent.action.CALCULATOR）。只要发起方是
+        //    SystemUI 且不是 PendingIntent 下发，就按磁贴/快捷入口处理。
+        if (fromSystemUi) {
+            if (!settings.zoomLaunchControlCenterActive) return null
+            return "control_center"
+        }
+
+        // 4. 流程界面不改写：文件选择、分享中转、通话、授权/权限页。
         if (intent.action in PICKER_ACTIONS || intent.action == ACTION_CHOOSER) return null
         if (intent.action == ACTION_CALL || intent.action == ACTION_DIAL) return null
 
-        // 4. 应用间跳转：双方都是第三方，且不是回到自己。
+        // 5. 应用间跳转：双方都是第三方，且不是回到自己。
         if (callingPackage != null && callingPackage != target &&
             isThirdParty(callingPackage) && isThirdParty(target)
         ) {
@@ -249,6 +281,31 @@ internal class ActivityStarterZoomInjector(
         val action = intent.action.orEmpty()
         return action.contains("quicksettings", ignoreCase = true) ||
             action.contains("QS_TILE", ignoreCase = true)
+    }
+
+    /**
+     * 是否来自 SystemUI：优先看包名；ColorOS 16 有些入口的 callingPackage 为 null 或
+     * 指向代理包，再用 uid（callingUid / realCallingUid / request.realCallingUid）兜底。
+     */
+    private fun isFromSystemUi(
+        callingPackage: String?,
+        callingUid: Int,
+        realCallingUid: Int,
+        requestRealUid: Int,
+    ): Boolean {
+        if (callingPackage == SYSTEM_UI_PACKAGE || callingPackage == SMARTSIDEBAR_PACKAGE) return true
+        val uid = systemUiUid
+        return uid > 0 && (callingUid == uid || realCallingUid == uid || requestRealUid == uid)
+    }
+
+    /** 取 PendingIntent 的创建方包名（ColorOS 16 通知点击：创建方 == 通知所属应用）。 */
+    private fun pendingIntentCreator(pendingIntent: Any?): String? {
+        if (pendingIntent == null) return null
+        (OemReflect.readField(pendingIntent, "packageName") as? String)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return it }
+        val key = OemReflect.readField(pendingIntent, "key")
+        return (OemReflect.readField(key, "packageName") as? String)?.takeIf { it.isNotEmpty() }
     }
 
     private fun resolveTarget(intent: Intent, request: Any?): String? {
@@ -334,9 +391,14 @@ internal class ActivityStarterZoomInjector(
         const val ACTIVITY_STARTER_CLASS = "com.android.server.wm.ActivityStarter"
         const val SYSTEM_UI_PACKAGE = "com.android.systemui"
 
+        /** ColorOS 16 分离式控制中心的代理包名。 */
+        const val SMARTSIDEBAR_PACKAGE = "com.coloros.smartsidebar"
+
         /** 通知点击改写后的 callingPackage。 */
         const val ANDROID_CALLER = "android"
         const val EXTRA_QUICK_SETTINGS = "start_from_systemui_qs"
+        const val EXTRA_APP_WIDGET_ID = "appWidgetId"
+        const val ACTION_STILL_IMAGE_CAMERA = "android.media.action.STILL_IMAGE_CAMERA"
         const val ACTION_GLOBAL_SEARCH = "com.oplus.appplatform.globalsearch.action.SEARCH"
         const val ACTION_CHOOSER = "android.intent.action.CHOOSER"
         const val ACTION_CALL = "android.intent.action.CALL"

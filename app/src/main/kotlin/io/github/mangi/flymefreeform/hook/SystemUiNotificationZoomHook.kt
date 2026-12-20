@@ -82,7 +82,7 @@ internal class SystemUiNotificationZoomHook(
         // 锁屏时点通知要先进解锁流程，此时开小窗会表现为「小窗浮在全屏之上」。
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (keyguard?.isKeyguardLocked == true) return
-        val pkg = packageOf(args.firstOrNull { it?.javaClass?.name?.contains("NotificationEntry") == true })
+        val pkg = packageOf(args)
         if (pkg != null && (pkg in SKIP_PACKAGES || pkg == context.packageName)) return
         runCatching {
             android.provider.Settings.Global.putString(
@@ -92,16 +92,35 @@ internal class SystemUiNotificationZoomHook(
             )
         }
         if (reported.compareAndSet(false, true)) {
-            module.log(Log.INFO, TAG, "NOTIF_ZOOM_FIRST_pkg=" + pkg, null)
+            val argTypes = args.joinToString(",") { it?.javaClass?.simpleName ?: "null" }
+            module.log(Log.INFO, TAG, "NOTIF_ZOOM_FIRST_pkg=" + pkg + "_args=" + argTypes, null)
         }
     }
 
-    private fun packageOf(entry: Any?): String? {
-        if (entry == null) return null
-        return runCatching {
-            val sbn = entry.javaClass.getMethod("getSbn").invoke(entry)
-            sbn?.javaClass?.getMethod("getPackageName")?.invoke(sbn) as? String
-        }.getOrNull()
+    private fun packageOf(args: List<Any?>): String? {
+        for (arg in args) {
+            if (arg == null) continue
+            if (arg is android.service.notification.StatusBarNotification) return arg.packageName
+            val className = arg.javaClass.name
+            if (!className.contains("NotificationEntry") &&
+                !className.contains("StatusBarNotification") &&
+                !className.contains("NotificationRecord")
+            ) {
+                continue
+            }
+            val sbn =
+                OemReflect.callNoArg(arg, "getSbn")
+                    ?: OemReflect.readField(arg, "mSbn")
+                    ?: OemReflect.readField(arg, "sbn")
+            val pkg =
+                when (sbn) {
+                    is android.service.notification.StatusBarNotification -> sbn.packageName
+                    null -> null
+                    else -> OemReflect.callNoArg(sbn, "getPackageName") as? String
+                } ?: (OemReflect.callNoArg(arg, "getPackageName") as? String)
+            if (!pkg.isNullOrEmpty()) return pkg
+        }
+        return null
     }
 
     private companion object {
