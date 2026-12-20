@@ -17,14 +17,16 @@ import android.provider.Settings
  */
 internal class GameModeWatcher(
     private val context: Context,
-    private val onChange: (Boolean) -> Unit,
+    // 不能叫 onChange：ContentObserver 自带同签名方法，`onChange(read())` 会被解析成递归自调用，
+    // 游戏模式切换时直接 StackOverflow 崩掉 SystemUI（表现为打开游戏后回到锁屏）。
+    private val onGameModeChanged: (Boolean) -> Unit,
 ) {
     @Volatile private var registered = false
 
     private val observer =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                onChange(read())
+                onGameModeChanged(read())
             }
         }
 
@@ -46,7 +48,7 @@ internal class GameModeWatcher(
                     )
                 true
             }.getOrDefault(false)
-        onChange(read())
+        onGameModeChanged(read())
     }
 
     fun stop() {
