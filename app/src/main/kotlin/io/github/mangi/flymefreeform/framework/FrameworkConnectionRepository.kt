@@ -287,6 +287,10 @@ internal class FrameworkConnectionRepository(
     fun setEdgeDragFullScreen(enabled: Boolean) =
         updateSettings { it.copy(edgeDragFullScreen = enabled) }
 
+    /** @author bomo 小窗手势卡片里系统默认手势只读行的显示开关（纯界面观感）。 */
+    fun setShowSystemGestures(enabled: Boolean) =
+        updateSettings { it.copy(showSystemGestures = enabled) }
+
     /** @author bomo 通知域：状态栏滚动通知总开关。 */
     fun setStatusScrollEnabled(enabled: Boolean) =
         updateSettings { it.copy(statusScrollEnabled = enabled) }

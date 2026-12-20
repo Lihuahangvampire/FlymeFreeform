@@ -124,6 +124,9 @@
     <!-- @author bomo 浮窗底部上滑：系统这一位原本是退后台（表现为收成迷你窗），改为可配 -->
     <string name="window_gesture_zoom_handle_swipe_up_title">浮窗底部上滑</string>
     <string name="window_gesture_zoom_handle_swipe_up_summary">在浮窗底部快速上滑时执行。系统原生是关闭浮窗，本模块早前把它改成了收成迷你窗，现在这一格由你选，默认按系统关窗</string>
+    <!-- @author bomo 系统默认手势只读行的显示开关（2026-12-20，默认隐藏） -->
+    <string name="zoom_show_system_gestures_title">系统默认手势</string>
+    <string name="zoom_show_system_gestures_summary">打开后，小窗手势各卡片会显示系统自带手势的只读说明行（灰字 + 锁图标）；关闭则隐藏，只保留可配置的手势位</string>
     <string name="zoom_gesture_section_handle">浮窗底部</string>
     <string name="zoom_gesture_section_corner">四角与侧边</string>
     <string name="zoom_gesture_section_outside">窗口外</string>

@@ -271,6 +271,14 @@ internal object ModulePreferences {
     const val KEY_ZOOM_EDGE_DRAG_FULL_SCREEN = "zoom_edge_drag_full_screen_v1"
 
     /**
+     * @author bomo 2026-12-20 小窗手势卡片里「系统默认手势」只读行的显示开关（纯界面观感）。
+     *
+     * 默认关：只读行默认隐藏，避免可配手势被系统说明淹没；打开后各卡片展示系统原生动作说明。
+     */
+    const val KEY_ZOOM_SHOW_SYSTEM_GESTURES = "zoom_show_system_gestures_v1"
+    const val DEFAULT_ZOOM_SHOW_SYSTEM_GESTURES = false
+
+    /**
      * @author bomo 平行小窗（P4-F）：应用正停在全屏「二级页」时，再以小窗打开同一应用
      * 不再把那页缩成小窗，而是另开一个显示主界面的小窗，全屏那页原地留着。
      *

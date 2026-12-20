@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
                     onCascadeStepDpChange = repository::setCascadeStepDp,
                     onZoomAllowAnyAppChange = repository::setZoomAllowAnyApp,
                     onEdgeDragFullScreenChange = repository::setEdgeDragFullScreen,
+                    onShowSystemGesturesChange = repository::setShowSystemGestures,
                     onParallelZoomChange = repository::setParallelZoomEnabled,
                     onNavHandleImmersiveChange = repository::setNavHandleImmersive,
                     onRecentsClearOnBootChange = repository::setRecentsClearOnBoot,

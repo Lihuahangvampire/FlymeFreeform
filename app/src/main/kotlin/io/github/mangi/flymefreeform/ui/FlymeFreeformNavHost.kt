@@ -103,6 +103,8 @@ internal fun FlymeFreeformNavHost(
     onZoomAllowAnyAppChange: (Boolean) -> Unit,
     /** @author bomo 边缘拖动变全屏。 */
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
+    /** @author bomo 小窗手势卡片里系统默认手势只读行的显示开关。 */
+    onShowSystemGesturesChange: (Boolean) -> Unit,
     /** @author bomo 平行小窗（应用停在全屏二级页时另开主界面小窗）。 */
     onParallelZoomChange: (Boolean) -> Unit,
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条）。 */
@@ -245,6 +247,7 @@ internal fun FlymeFreeformNavHost(
                 onCascadeStepDpChange = onCascadeStepDpChange,
                 onZoomAllowAnyAppChange = onZoomAllowAnyAppChange,
                 onEdgeDragFullScreenChange = onEdgeDragFullScreenChange,
+                onShowSystemGesturesChange = onShowSystemGesturesChange,
                 onParallelZoomChange = onParallelZoomChange,
                 onNavHandleImmersiveChange = onNavHandleImmersiveChange,
                 onRecentsClearOnBootChange = onRecentsClearOnBootChange,

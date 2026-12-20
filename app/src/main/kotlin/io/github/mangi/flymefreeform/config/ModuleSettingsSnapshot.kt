@@ -135,6 +135,9 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 平行小窗：应用停在全屏二级页时，另开小窗显示主界面。 */
     val parallelZoomEnabled: Boolean = ModulePreferences.DEFAULT_PARALLEL_ZOOM,
 
+    /** @author bomo 小窗手势卡片里系统默认手势只读行的显示开关（纯界面观感，默认隐藏）。 */
+    val showSystemGestures: Boolean = ModulePreferences.DEFAULT_ZOOM_SHOW_SYSTEM_GESTURES,
+
     /** @author bomo 横条沉浸（空闲时不绘制底部手势条，inset 不动）。 */
     val navHandleImmersive: Boolean = ModulePreferences.DEFAULT_SYSTEM_NAV_HANDLE_IMMERSIVE,
 
@@ -496,6 +499,7 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_ZOOM_ALLOW_ANY_APP, zoomAllowAnyApp)
             .putBoolean(ModulePreferences.KEY_ZOOM_EDGE_DRAG_FULL_SCREEN, edgeDragFullScreen)
             .putBoolean(ModulePreferences.KEY_PARALLEL_ZOOM, parallelZoomEnabled)
+            .putBoolean(ModulePreferences.KEY_ZOOM_SHOW_SYSTEM_GESTURES, showSystemGestures)
             .putBoolean(ModulePreferences.KEY_SYSTEM_NAV_HANDLE_IMMERSIVE, navHandleImmersive)
             .putBoolean(ModulePreferences.KEY_SYSTEM_RECENTS_CLEAR_BOOT, recentsClearOnBoot)
             .putBoolean(ModulePreferences.KEY_KEYGUARD_SLIDE, keyguardSlide)
@@ -877,21 +881,10 @@ internal data class ModuleSettingsSnapshot(
             val navHandleImmersive = systemSwitches.navHandleImmersive
             val recentsClearOnBoot = systemSwitches.recentsClearOnBoot
             val keyguardSlide = systemSwitches.keyguardSlide
-            val zoomLaunchNotice =
-                preferences.getBoolean(
-                    ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE,
-                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_NOTICE,
-                )
-            val zoomLaunchControlCenter =
-                preferences.getBoolean(
-                    ModulePreferences.KEY_ZOOM_LAUNCH_CONTROL_CENTER,
-                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER,
-                )
-            val zoomLaunchInterApp =
-                preferences.getBoolean(
-                    ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP,
-                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_INTER_APP,
-                )
+            val zoomLaunchNotice = zoomSwitches.zoomLaunchNotice
+            val zoomLaunchControlCenter = zoomSwitches.zoomLaunchControlCenter
+            val zoomLaunchInterApp = zoomSwitches.zoomLaunchInterApp
+            val showSystemGestures = zoomSwitches.showSystemGestures
             val zoomLandscapeSide =
                 ModulePreferences.coerceZoomLandscapeSide(
                     preferences.getInt(
@@ -1012,6 +1005,7 @@ internal data class ModuleSettingsSnapshot(
                 zoomAllowAnyApp = zoomAllowAnyApp,
                 edgeDragFullScreen = edgeDragFullScreen,
                 parallelZoomEnabled = parallelZoomEnabled,
+                showSystemGestures = showSystemGestures,
                 navHandleImmersive = navHandleImmersive,
                 recentsClearOnBoot = recentsClearOnBoot,
                 keyguardSlide = keyguardSlide,

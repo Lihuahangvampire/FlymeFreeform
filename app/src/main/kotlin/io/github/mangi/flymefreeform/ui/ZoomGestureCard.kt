@@ -127,6 +127,8 @@ internal fun ZoomGestureCard(
             }
         }
     val canChange = state.canChangeSettings
+    // @author bomo 2026-12-20：系统默认手势只读行默认隐藏，由小窗页顶部的「系统默认手势」开关控制。
+    val showSystemGestures = state.settings.showSystemGestures
     CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_handle)) {
         item {
             CouiPick(
@@ -186,15 +188,19 @@ internal fun ZoomGestureCard(
                 },
             )
         }
-        item { SystemGestureRow(R.string.system_gesture_swipe_down, R.string.system_action_fullscreen) }
-        item { SystemGestureRow(R.string.system_gesture_swipe_side, R.string.system_action_side_pill) }
-        item { SystemGestureRow(R.string.system_gesture_drag, R.string.system_action_resize) }
+        if (showSystemGestures) {
+            item { SystemGestureRow(R.string.system_gesture_swipe_down, R.string.system_action_fullscreen) }
+            item { SystemGestureRow(R.string.system_gesture_swipe_side, R.string.system_action_side_pill) }
+            item { SystemGestureRow(R.string.system_gesture_drag, R.string.system_action_resize) }
+        }
     }
     CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_corner)) {
-        item { SystemGestureRow(R.string.system_gesture_corner_up, R.string.system_action_to_mini) }
-        item { SystemGestureRow(R.string.system_gesture_corner_down, R.string.system_action_restore) }
-        item { SystemGestureRow(R.string.system_gesture_corner_drag, R.string.system_action_resize) }
-        item { SystemGestureRow(R.string.system_gesture_outer_drag, R.string.system_action_move) }
+        if (showSystemGestures) {
+            item { SystemGestureRow(R.string.system_gesture_corner_up, R.string.system_action_to_mini) }
+            item { SystemGestureRow(R.string.system_gesture_corner_down, R.string.system_action_restore) }
+            item { SystemGestureRow(R.string.system_gesture_corner_drag, R.string.system_action_resize) }
+            item { SystemGestureRow(R.string.system_gesture_outer_drag, R.string.system_action_move) }
+        }
         item {
             CouiSwitch(
                 icon = Icons.Rounded.OpenInFull,
@@ -241,7 +247,9 @@ internal fun ZoomGestureCard(
         // @author bomo 2026-12-19：原来这里有两行只读标注「系统单击 → 隐藏浮窗」「双击 → 无动作」，
         // 那是照 C16 反编译矩阵写的；C17 实机无模块时，窗外单击与双击都不碰小窗，直接落到下方应用。
         // 留着会误导，删掉换成一句准确的：系统原生对窗外点击不拦截。
-        item { SystemGestureRow(R.string.system_gesture_outside_tap, R.string.system_action_passthrough) }
+        if (showSystemGestures) {
+            item { SystemGestureRow(R.string.system_gesture_outside_tap, R.string.system_action_passthrough) }
+        }
         // 只有某个手势位选了「关闭小窗」时，这一行才有意义。
         if (single == WindowGestureAction.Close ||
             double == WindowGestureAction.Close ||
@@ -264,10 +272,12 @@ internal fun ZoomGestureCard(
     CouiCardGroup(title = stringResource(R.string.zoom_gesture_section_mini)) {
         // @author bomo 2026-12-19：这四行是系统原生在迷你浮窗上的动作，改写成「对谁做什么」的说法，
         // 以前只写「单击 / 展开」这种，分不清说的是迷你浮窗还是普通小窗。
-        item { SystemGestureRow(R.string.mini_gesture_tap, R.string.mini_action_expand) }
-        item { SystemGestureRow(R.string.mini_gesture_swipe_up, R.string.mini_action_close) }
-        item { SystemGestureRow(R.string.mini_gesture_drag, R.string.mini_action_move) }
-        item { SystemGestureRow(R.string.mini_gesture_drag_to_edge, R.string.mini_action_edge_pill) }
+        if (showSystemGestures) {
+            item { SystemGestureRow(R.string.mini_gesture_tap, R.string.mini_action_expand) }
+            item { SystemGestureRow(R.string.mini_gesture_swipe_up, R.string.mini_action_close) }
+            item { SystemGestureRow(R.string.mini_gesture_drag, R.string.mini_action_move) }
+            item { SystemGestureRow(R.string.mini_gesture_drag_to_edge, R.string.mini_action_edge_pill) }
+        }
         // @author bomo 长按拆成两条（2026-12-19）：迷你小窗与应用浮标条各一个三态，互不影响。
         item {
             CouiPick(

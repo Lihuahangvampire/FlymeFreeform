@@ -123,6 +123,9 @@
     <string name="window_gesture_zoom_handle_long_summary">Runs when you hold the float bottom gesture bar for about half a second and let go. The system only defines swipes (up to close, down to fullscreen, side fling to pill) and drag-to-resize there, so long press is free: nothing is intercepted, the action fires after you lift.</string>
     <string name="window_gesture_zoom_handle_swipe_up_title">Float bottom swipe up</string>
     <string name="window_gesture_zoom_handle_swipe_up_summary">Runs when you swipe up quickly on the float bottom bar. The system closes the float; this module used to remap it to a mini window. Now you choose, and the default follows the system.</string>
+    <!-- @author bomo show/hide read-only system gesture rows (hidden by default) -->
+    <string name="zoom_show_system_gestures_title">System default gestures</string>
+    <string name="zoom_show_system_gestures_summary">When on, the zoom gesture cards show read-only rows for the system\'s built-in gestures (grey text and lock icon). When off, those rows are hidden and only configurable gestures remain.</string>
     <string name="zoom_gesture_section_handle">Float bottom</string>
     <string name="zoom_gesture_section_corner">Corners and edges</string>
     <string name="zoom_gesture_section_outside">Outside the window</string>

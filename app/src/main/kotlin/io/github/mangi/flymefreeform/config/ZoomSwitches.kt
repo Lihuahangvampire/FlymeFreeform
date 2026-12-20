@@ -24,6 +24,12 @@ internal object ZoomSwitches {
         val edgeDragFullScreen: Boolean,
         /** 平行小窗：停在全屏二级页时另开主界面小窗。 */
         val parallelZoom: Boolean,
+        /** 轻量打开：通知点击 / 控制中心磁贴 / 应用间跳转。 */
+        val zoomLaunchNotice: Boolean,
+        val zoomLaunchControlCenter: Boolean,
+        val zoomLaunchInterApp: Boolean,
+        /** 小窗手势卡片里系统默认手势只读行是否显示（纯界面观感）。 */
+        val showSystemGestures: Boolean,
     )
 
     fun read(preferences: SharedPreferences): Values =
@@ -56,6 +62,26 @@ internal object ZoomSwitches {
                 preferences.getBoolean(
                     ModulePreferences.KEY_PARALLEL_ZOOM,
                     ModulePreferences.DEFAULT_PARALLEL_ZOOM,
+                ),
+            zoomLaunchNotice =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_LAUNCH_NOTICE,
+                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_NOTICE,
+                ),
+            zoomLaunchControlCenter =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_LAUNCH_CONTROL_CENTER,
+                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER,
+                ),
+            zoomLaunchInterApp =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_LAUNCH_INTER_APP,
+                    ModulePreferences.DEFAULT_ZOOM_LAUNCH_INTER_APP,
+                ),
+            showSystemGestures =
+                preferences.getBoolean(
+                    ModulePreferences.KEY_ZOOM_SHOW_SYSTEM_GESTURES,
+                    ModulePreferences.DEFAULT_ZOOM_SHOW_SYSTEM_GESTURES,
                 ),
         )
 }

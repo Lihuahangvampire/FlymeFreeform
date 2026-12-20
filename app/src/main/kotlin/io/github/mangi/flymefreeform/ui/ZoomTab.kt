@@ -25,6 +25,7 @@ internal fun LazyListScope.zoomTab(
     onCascadeStepDpChange: (Int) -> Unit,
     onZoomAllowAnyAppChange: (Boolean) -> Unit,
     onEdgeDragFullScreenChange: (Boolean) -> Unit,
+    onShowSystemGesturesChange: (Boolean) -> Unit,
     onParallelZoomChange: (Boolean) -> Unit,
     onZoomLaunchNoticeChange: (Boolean) -> Unit,
     onZoomLaunchControlCenterChange: (Boolean) -> Unit,
@@ -63,6 +64,16 @@ internal fun LazyListScope.zoomTab(
             )
         }
         return
+    }
+    // @author bomo 2026-12-20：系统默认手势只读行的显示开关，紧跟在「小窗」总闸下面。
+    item(key = "zoom_show_system_gestures") {
+        CouiSwitchRow(
+            title = stringResource(R.string.zoom_show_system_gestures_title),
+            summary = stringResource(R.string.zoom_show_system_gestures_summary),
+            checked = cardState.settings.showSystemGestures,
+            enabled = cardState.canChangeSettings,
+            onCheckedChange = onShowSystemGesturesChange,
+        )
     }
     item(key = "zoom_limit") {
         ZoomLimitCard(

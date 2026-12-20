@@ -50,6 +50,20 @@ class ModuleSettingsSnapshotTest {
         assertEquals(WindowGestureAction.MiniBubble, restored.windowGestureZoomHandleSwipeUp)
     }
 
+    /** @author bomo 小窗手势卡片系统默认手势只读行：默认隐藏，可独立写入并回读。 */
+    @Test
+    fun showSystemGesturesDefaultsOffAndRoundTrips() {
+        assertFalse(ModuleSettingsSnapshot().showSystemGestures)
+
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(showSystemGestures = true).writeTo(preferences.edit()).commit()
+
+        assertTrue(
+            preferences.getBoolean(ModulePreferences.KEY_ZOOM_SHOW_SYSTEM_GESTURES, false),
+        )
+        assertTrue(ModuleSettingsSnapshot.readFrom(preferences).showSystemGestures)
+    }
+
     /** @author bomo 三级门禁第二级：大类总闸默认全开，且写入 / 读回不变形。 */
     @Test
     fun categoryGatesDefaultOnAndSurviveRoundTrip() {
