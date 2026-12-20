@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
@@ -7,6 +8,13 @@ plugins {
 
 val flymeFreeformVersionCode = providers.gradleProperty("flymeFreeformVersionCode").get().toInt()
 val flymeFreeformVersionName = providers.gradleProperty("flymeFreeformVersionName").get()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val hasReleaseKeystore = keystorePropertiesFile.isFile
+val keystoreProperties = Properties().apply {
+    if (hasReleaseKeystore) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
 
 android {
     namespace = "io.github.mangi.flymefreeform"
@@ -22,12 +30,31 @@ android {
         versionName = flymeFreeformVersionName
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             optimization {
                 enable = true
             }
         }
+    }
+
+    lint {
+        // Xposed 模块需要反射系统隐藏 API，BlockedPrivateApi 不适用于本项目的 Release 构建。
+        disable += "BlockedPrivateApi"
     }
 
     compileOptions {
@@ -49,7 +76,11 @@ android {
 
 androidComponents {
     onVariants(selector().all()) { variant ->
-        val suffix = if (variant.buildType == "debug") "-Debug" else ""
+        val suffix = when (variant.buildType) {
+            "debug" -> "-Debug"
+            "release" -> "-Release"
+            else -> "-${variant.buildType}"
+        }
         variant.outputs.forEach { output ->
             output.outputFileName.set(
                 output.versionName.map { version -> "FlymeFreeform-$version$suffix.apk" },
