@@ -18,18 +18,27 @@
 
 补三处，缺一不可：
 
-1. `FlexibleCaptionViewTouchRegionMgr#updateTouchRegion`：把左右各 12dp 一条并进 caption 的
-   `mRegion`（不并进去，触摸到不了 caption，后面改判也没机会执行）；顶部 72dp 以下才开始计入，
-   底部 96dp 让给应用输入行，避免吃掉应用顶栏与底部发送按钮的点击；
-2. `getFlexibleTaskActionFlag`：原始返回 0（不在任何缩放区）且落在左右两条里时改判为 5 / 7；
+1. `FlexibleCaptionViewTouchRegionMgr#updateTouchRegion`：**系统已有原生左右缩放热区时不叠加**
+   （全景工作台 / 小屏多比例机型会填充 `mLeftEdgeScaleBoundRegion` /
+   `mRightEdgeScaleBoundRegion`）；原生态为空时才按当前窗口几何把左右两条并进 caption 的
+   `mRegion`（不并进去，触摸到不了 caption，后面改判也没机会执行）：
+   - 侧边带宽 = 窗口宽度 4%，夹在物理 8~16dp（按窗口缩放折算回本地 px）；
+   - 顶部 = `max(系统工具栏实际底部 + 本地 56dp, 窗口高度 12%)`；
+   - 底部让位 = `max(剩余高度 20%, 本地 64dp)`，与 ColorOS 各屏幕参数类自身的规则一致；
+2. `getFlexibleTaskActionFlag`：原始返回 0（不在任何缩放区）且落在本次注入的同一份几何里时
+   改判为 5 / 7；
 3. `FlexibleTaskScaleManager#isInMaxingRegion`：只看「被拖的那一侧是否朝屏幕外走」，
    超过 12dp 即判定最大化，松手由系统自己的 `fullScreenByScale` 全屏。
 
 口径细节（都是 Free 实测踩出来的，别自行"优化"）：
 
-- **侧边宽度与顶部留白都要除以窗口缩放**：系统自己的区域也是 `dp * density / scale`，
-  不折算时横屏只有一半宽，横竖屏手感不一致；
-- **顶部用固定 dp 不用比例**：横屏窗口矮，按比例会把侧边可拖区吃掉一大块；
+- **纯函数 `EdgeDragGeometry` 独立计算几何并有单测**：竖屏、横屏、不同 density/缩放下
+  自动跟随，不再写死 12/72/96dp 这类只在 PKJ110 上验证过的数值；
+- **侧边宽度与物理 dp 夹取都除以窗口缩放**，顶部应用栏预留、底部最小让位用应用本地 dp
+  （只乘 density），两者不能混；系统工具栏底部优先取 `getToolbarModeFrame().height`，
+  取不到时退回 `mTopHandleMoveRegion.bottom` / 40dp；
+- **原生热区优先**：先让 `chain.proceed()` 算完，检测到任一侧原生 Rect 非空就跳过自定义侧带，
+  避免在已有系统热区的机型上重复叠加再次吃掉边缘点击；
 - **按任务记「这次拖的是哪一侧」**：横屏窗口小，实际抓到的是角上的 4/6 而不是侧边 5/7，
   不记的话只能退回「离屏幕中心」，横屏就迟钝；
 - 一次拖动 = 连续一串询问，间隔 > 400ms 视为重新起手，否则起点永远是第一次触碰的位置。
