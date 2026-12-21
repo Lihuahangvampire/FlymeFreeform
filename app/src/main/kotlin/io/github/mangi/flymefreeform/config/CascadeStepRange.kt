@@ -38,8 +38,14 @@ internal object CascadeStepRange {
     /** 硬上限：可见高的 25%，再大就只剩一条边露出来。 */
     const val MAX_RATIO = 0.25f
 
-    /** 小窗可见高 / 屏高（本机 2069/3168）。 */
+    /** 小窗可见高 / 屏高（1440×3168 参考机 2069/3168）。 */
     const val WINDOW_VISIBLE_RATIO = 0.653f
+
+    /** 小窗可见宽 / 屏宽（参考机 1164/1440 ≈ 0.808）。 */
+    const val WINDOW_WIDTH_RATIO = 0.808f
+
+    /** 小窗可见宽高比：两代 ColorOS 小屏实测都约 0.5627。 */
+    const val WINDOW_ASPECT_RATIO = 0.5627f
 
     /** 首扇小窗顶边 / 屏高（本机 366/3168）。 */
     const val WINDOW_TOP_RATIO = 0.1155f
@@ -70,14 +76,22 @@ internal object CascadeStepRange {
         return Range(MIN_STEP_DP, max, recommended)
     }
 
-    /** 只知道屏高时的估算（设置页用；比例取自真机实测）。 */
-    fun estimate(displayHeightDp: Int, windowCount: Int): Range {
+    /** 按屏高、屏宽估算；有屏宽时用「宽度比例 ÷ 固定窗宽高比」推可见高，适配不同分辨率。 */
+    fun estimate(displayHeightDp: Int, windowCount: Int, displayWidthDp: Int = 0): Range {
         if (displayHeightDp <= 0) return Range(MIN_STEP_DP, MIN_STEP_DP, MIN_STEP_DP)
-        val visible = (displayHeightDp * WINDOW_VISIBLE_RATIO).roundToInt()
+        val visible = visibleHeightDp(displayHeightDp, displayWidthDp)
         val topBase = (displayHeightDp * WINDOW_TOP_RATIO).roundToInt()
         val topMax = (displayHeightDp * BOTTOM_RATIO).roundToInt() - visible
         return of(visible, topBase, topMax, windowCount)
     }
+
+    /** 没有屏宽时退回参考机高度比；有屏宽时按实际宽度和固定宽高比换算。 */
+    private fun visibleHeightDp(displayHeightDp: Int, displayWidthDp: Int): Int =
+        if (displayWidthDp > 0) {
+            (displayWidthDp * WINDOW_WIDTH_RATIO / WINDOW_ASPECT_RATIO).roundToInt()
+        } else {
+            (displayHeightDp * WINDOW_VISIBLE_RATIO).roundToInt()
+        }
 
     /**
      * 屏高对应的「推荐同时开几个」：让推荐步长还放得下的最大数量。
@@ -85,9 +99,9 @@ internal object CascadeStepRange {
      * 本机余量 140dp、推荐步长 62dp → `140/62+1 = 3`，即 2～3 扇都能用最舒服的幅度；
      * 从第 4 扇起量程被余量压下来，推荐值只能跟着变小。
      */
-    fun recommendedCount(displayHeightDp: Int): Int {
+    fun recommendedCount(displayHeightDp: Int, displayWidthDp: Int = 0): Int {
         if (displayHeightDp <= 0) return 2
-        val visible = (displayHeightDp * WINDOW_VISIBLE_RATIO).roundToInt()
+        val visible = visibleHeightDp(displayHeightDp, displayWidthDp)
         val topBase = (displayHeightDp * WINDOW_TOP_RATIO).roundToInt()
         val topMax = (displayHeightDp * BOTTOM_RATIO).roundToInt() - visible
         val room = (topMax - topBase).coerceAtLeast(0)

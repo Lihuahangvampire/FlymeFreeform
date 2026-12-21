@@ -191,9 +191,13 @@ internal class ContactBarHook(
         val mode = runCatching { info.javaClass.getField("windowingMode").getInt(info) }.getOrDefault(0)
         if (mode == WINDOWING_SPLIT || mode == WINDOWING_PINNED) return false
         if (mode == WINDOWING_FREEFORM || mode == WINDOWING_MULTI) return true
-        return bounds.width() < controller.screenWidth() - FLOAT_MARGIN ||
-            bounds.height() < controller.screenHeight() - FLOAT_MARGIN
+        val margin = floatMargin()
+        return bounds.width() < controller.screenWidth() - margin ||
+            bounds.height() < controller.screenHeight() - margin
     }
+
+    private fun floatMargin(): Int =
+        maxOf(1, (FLOAT_MARGIN_DP * context.resources.displayMetrics.density).toInt())
 
 
     private fun tryLoad(classLoader: ClassLoader) {
@@ -459,7 +463,7 @@ internal class ContactBarHook(
                 booleanArrayOf(true, true),
             )
 
-        /** 矩形比屏幕小这么多像素就算小窗（兜住 windowingMode 读不到的机型）。 */
-        const val FLOAT_MARGIN = 8
+        /** 矩形比屏幕小这么多 dp 就算小窗（兜住 windowingMode 读不到的机型，参考机 4x 为 8px）。 */
+        const val FLOAT_MARGIN_DP = 2f
     }
 }

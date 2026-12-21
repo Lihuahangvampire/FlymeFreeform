@@ -30,7 +30,7 @@ import io.github.mangi.flymefreeform.hook.ProcessConfiguration
  *
  * ## 手感
  *
- * 和服务端另一条（迷你窗）一致：按住 [HOLD_MS] 且位移不超过 [SLOP_PX] 才算长按；
+ * 和服务端另一条（迷你窗）一致：按住 [HOLD_MS] 且位移不超过 [SLOP_DP] 才算长按；
  * 触发后吞掉这次抬手，避免系统再把它当成单击去把窗口展开。读取目标是浮标自己的
  * `getFloatHandleInfoList()`（一个浮标里可能并排两个图标，取第一个并记一行数量诊断）。
  */
@@ -41,6 +41,10 @@ internal class PillTouchMuteHook(
     private val onToggle: (packageName: String, taskId: Int) -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
+
+    /** 位移容差按当前系统显示密度折算（参考机 640dpi 为 80px）。 */
+    private val slopPx: Float
+        get() = SLOP_DP * android.content.res.Resources.getSystem().displayMetrics.density
 
     private class PressState {
         var downAt = 0L
@@ -163,7 +167,7 @@ internal class PillTouchMuteHook(
                 if (!state.armed) return false
                 val dx = event.x - state.x
                 val dy = event.y - state.y
-                if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) cancel(state)
+                if (dx * dx + dy * dy > slopPx * slopPx) cancel(state)
             }
             MotionEvent.ACTION_UP -> {
                 // 抬手只是收尾：定时器还没到就跑完的（手快的人），在这里补判一次；
@@ -370,7 +374,7 @@ internal class PillTouchMuteHook(
          */
         const val HOLD_MS = 450L
 
-        /** 位移容差：超过就不算「按住不动」。 */
-        const val SLOP_PX = 80f
+        /** 位移容差：20dp（参考机 640dpi 为 80px）。 */
+        const val SLOP_DP = 20f
     }
 }

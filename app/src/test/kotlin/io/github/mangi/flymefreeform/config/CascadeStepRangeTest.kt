@@ -56,6 +56,14 @@ internal class CascadeStepRangeTest {
     }
 
     @Test
+    fun `C16 小屏按真实屏宽估算可见高`() {
+        // 1240×2772 @3.5x => 354×792dp；可见高按屏宽 354*.808/.5627≈508dp。
+        val range = CascadeStepRange.estimate(792, 2, displayWidthDp = 354)
+        assertEquals(CascadeStepRange.Range(24, 127, 61), range)
+        assertEquals(3, CascadeStepRange.recommendedCount(792, 354))
+    }
+
+    @Test
     fun `屏高未知时退化成最小档`() {
         val fallback = CascadeStepRange.estimate(0, 3)
         assertEquals(CascadeStepRange.Range(24, 24, 24), fallback)

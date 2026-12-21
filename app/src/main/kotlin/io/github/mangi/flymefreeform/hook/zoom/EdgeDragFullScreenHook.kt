@@ -62,6 +62,12 @@ internal class EdgeDragFullScreenHook(
     /** 本次拖的是哪一侧：5 = 左边缘，7 = 右边缘（由动作判定钩子写入）。 */
     private val sides = ConcurrentHashMap<Int, Int>()
 
+    /** 本次拖动是否由自定义侧带发起（区别于系统原生底角缩放区）。 */
+    private val injectedSides = ConcurrentHashMap<Int, Int>()
+
+    /** ColorOS 16 同比例缩放只读 rawY；记录当前手指 rawX，给侧带补上横向伸缩。 */
+    private val lastFingerX = ConcurrentHashMap<Int, Float>()
+
     /**
      * 每个 caption 触摸区管理器当前的自适应几何：仅注入自定义侧带时存在。
      * 弱键 + 同步访问：强键会拖住已销毁窗口的区域管理器，system_server 慢泄漏。
@@ -70,6 +76,7 @@ internal class EdgeDragFullScreenHook(
 
     private val reportedGeometry = AtomicBoolean(false)
     private val reportedNativeSkip = AtomicBoolean(false)
+    private val reportedMaxProbe = AtomicBoolean(false)
 
     /** 已见 caption（弱引用）：开关变化时逐个触发触摸区重算，及时并入/撤销左右触摸带。 */
     private val captions = WeakHashMap<Any, Unit>()
@@ -88,7 +95,21 @@ internal class EdgeDragFullScreenHook(
             logger(Log.WARN, "EDGE_DRAG_NO_CLASS", null)
             return
         }
-        val installed = hookActionFlag(regionClass) + hookMaxingRegion(scaleClass) + hookTouchRegion(regionClass)
+        val touchRegion = regionClass.declaredMethods.firstOrNull { candidate ->
+            candidate.name == "updateTouchRegion" && touchRegionIndices(candidate) != null
+        }
+        val legacyCornerFlags = touchRegion?.parameterCount?.let { it <= 6 } == true
+        val installed =
+            hookActionFlag(regionClass, legacyCornerFlags) +
+                hookMaxingRegion(scaleClass) +
+                hookTouchRegion(regionClass, touchRegion) +
+                if (legacyCornerFlags) {
+                    // C16 小屏走同比例缩放：系统只按 rawY 改尺寸，且只有宽度顶到最大值才询问
+                    // isInMaxingRegion。补三处让侧带横向外拖也能走原生 fullScreenByScale。
+                    hookLegacySameRatio(scaleClass)
+                } else {
+                    0
+                }
         if (installed == 0) {
             logger(Log.WARN, "EDGE_DRAG_NO_METHOD", null)
             return
@@ -135,7 +156,7 @@ internal class EdgeDragFullScreenHook(
      * `getFlexibleTaskActionFlag(x, y, caption)` 返回 0 表示「不在任何缩放区」，
      * 4/5 = 左侧（角/边），6/7 = 右侧。
      */
-    private fun hookActionFlag(regionClass: Class<*>): Int {
+    private fun hookActionFlag(regionClass: Class<*>, legacyCornerFlags: Boolean): Int {
         val method = OemReflect.method(regionClass, "getFlexibleTaskActionFlag", 3) ?: return 0
         return hook(method, "flymefreeform.edge_drag.flag") { chain ->
             val original = chain.proceed() as? Int ?: 0
@@ -152,7 +173,10 @@ internal class EdgeDragFullScreenHook(
                 4, 5 -> if (taskId >= 0) sides[taskId] = 5
                 6, 7 -> if (taskId >= 0) sides[taskId] = 7
             }
-            if (original != 0) return@hook original
+            if (original != 0) {
+                if (taskId >= 0) injectedSides.remove(taskId)
+                return@hook original
+            }
             // 窗外防穿透会把坐标空间扩到窗口外，仅窗口内且位于可拖带内才改判。
             if (width <= 0 || height <= 0 || x <= 0 || x >= width || y < 0) return@hook original
             // 复用 updateTouchRegion 刚刚计算并注入的同一份几何，避免两边口径漂移。
@@ -163,10 +187,21 @@ internal class EdgeDragFullScreenHook(
             if (y < metrics.top || y > metrics.bottom) return@hook original
             if (x > metrics.band && x < width - metrics.band) return@hook original
             val side = if (x <= metrics.band) 5 else 7
+            if (taskId >= 0) {
+                sides[taskId] = side
+                injectedSides[taskId] = side
+            }
             if (reported.compareAndSet(false, true)) {
                 logger(Log.INFO, "EDGE_DRAG_FLAG_FIRST_x" + x + "_y" + y + "_w" + width + "_h" + height + "_side" + side, null)
             }
-            side
+            // ColorOS 16 的缩放动作只识别 4/6（左/右角），没有 5/7 的「边」语义；
+            // 返回 7 会被 isInScaleAction 放行却在 ScaleManager 里无分支可走。C16 注入的侧带
+            // 复用左右角标志 4/6；C17 仍返回边标志 5/7。
+            when {
+                !legacyCornerFlags -> side
+                side == 5 -> 4
+                else -> 6
+            }
         }
     }
 
@@ -195,6 +230,8 @@ internal class EdgeDragFullScreenHook(
                         lastSeen.remove(staleId)
                         startPoints.remove(staleId)
                         sides.remove(staleId)
+                        injectedSides.remove(staleId)
+                        lastFingerX.remove(staleId)
                     }
                 }
                 startPoints[taskId] = point.x
@@ -224,11 +261,90 @@ internal class EdgeDragFullScreenHook(
             ) {
                 hit = true
             }
+            if (reportedMaxProbe.compareAndSet(false, true)) {
+                logger(
+                    Log.INFO,
+                    "EDGE_DRAG_MAX_PROBE_x" + point.x + "_y" + point.y + "_w" + width +
+                        "_sx" + startX + "_side" + (sides[taskId] ?: 0) + "_out" + movedOut.toInt() +
+                        "_hit" + hit,
+                    null,
+                )
+            }
             if (hit && reported.compareAndSet(false, true)) {
                 logger(Log.INFO, "EDGE_DRAG_MAXING_FIRST_x" + point.x + "_sx" + startX + "_w" + width + "_m" + movedOut.toInt(), null)
             }
             hit
         }
+    }
+
+    /**
+     * ColorOS 16 小屏没有多比例缩放：`updateFlexibleTaskPos` 只由 rawY 驱动，
+     * 横向拖侧边不会改变尺寸；且 `isMaxingWaitState` 要等宽度顶到 maxVisualWidth
+     * 才会询问最大化区。这三处钩子只对「自定义侧带发起的拖动」生效，把横向位移
+     * 折算成同比例可见高度，并让系统按现有阈值询问 [isInMaxingRegion]。
+     */
+    private fun hookLegacySameRatio(scaleClass: Class<*>): Int {
+        val motion =
+            hook(
+                OemReflect.method(scaleClass, "updateCurrMotionEvent", 2) ?: return 0,
+                "flymefreeform.edge_drag.legacy_motion",
+            ) { chain ->
+                val x = (chain.getArg(0) as? Number)?.toFloat() ?: -1f
+                if (x >= 0f) {
+                    val taskId = taskIdOf(chain.thisObject)
+                    if (taskId >= 0 && injectedSides.containsKey(taskId)) {
+                        lastFingerX[taskId] = x
+                    }
+                }
+                chain.proceed()
+            }
+        val pos =
+            hook(
+                OemReflect.method(scaleClass, "updateFlexibleTaskPos", 3) ?: return motion,
+                "flymefreeform.edge_drag.legacy_pos",
+            ) { chain ->
+                val taskId = taskIdOf(chain.thisObject)
+                val side = injectedSides[taskId] ?: return@hook chain.proceed()
+                val rawX = lastFingerX[taskId] ?: return@hook chain.proceed()
+                val start = chain.getArg(2) as? Point ?: return@hook chain.proceed()
+                val task = OemReflect.readField(chain.thisObject, "mTask") ?: return@hook chain.proceed()
+                val bounds = OemReflect.callNoArg(task, "getBounds") as? Rect
+                    ?: return@hook chain.proceed()
+                if (bounds.width() <= 0 || bounds.height() <= 0) return@hook chain.proceed()
+                val outward = if (side == 7) rawX - start.x else start.x - rawX
+                val value = (chain.getArg(0) as? Number)?.toFloat() ?: return@hook chain.proceed()
+                val aspect = bounds.height().toFloat() / bounds.width().toFloat()
+                val adjusted = (value + outward * aspect).coerceAtLeast(1f)
+                chain.proceed(arrayOf(adjusted, chain.getArg(1), start))
+            }
+        val notify =
+            hook(
+                OemReflect.method(scaleClass, "notifyTaskStateChangedIfNeed", 5) ?: return motion + pos,
+                "flymefreeform.edge_drag.legacy_notify",
+            ) { chain ->
+                val taskId = taskIdOf(chain.thisObject)
+                val side = injectedSides[taskId]
+                val rawX = lastFingerX[taskId]
+                val start = chain.getArg(0) as? Point
+                if (side != null && rawX != null && start != null) {
+                    val outward = if (side == 7) rawX - start.x else start.x - rawX
+                    if (outward > 0f) {
+                        val maxWidth = (chain.getArg(3) as? Number)?.toFloat()
+                        if (maxWidth != null) {
+                            return@hook chain.proceed(
+                                arrayOf(start, maxWidth, chain.getArg(2), chain.getArg(3), chain.getArg(4)),
+                            )
+                        }
+                    }
+                }
+                chain.proceed()
+            }
+        return motion + pos + notify
+    }
+
+    private fun taskIdOf(scaleManager: Any?): Int {
+        val task = OemReflect.readField(scaleManager, "mTask") ?: return -1
+        return OemReflect.readInt(task, "mTaskId", -1)
     }
 
     // ------------------------------------------------------------ 侧边触摸区
@@ -245,11 +361,12 @@ internal class EdgeDragFullScreenHook(
      *
      * 参数序（7 参）：height, width, ..., scale, caption。只取用得到的这几个，其余不管。
      */
-    private fun hookTouchRegion(regionClass: Class<*>): Int {
-        val method = OemReflect.method(regionClass, "updateTouchRegion", 7) ?: return 0
+    private fun hookTouchRegion(regionClass: Class<*>, method: Method?): Int {
+        if (method == null) return 0
+        val indices = touchRegionIndices(method) ?: return 0
         return hook(method, "flymefreeform.edge_drag.region") { chain ->
             val result = chain.proceed()
-            val caption = chain.getArg(5)
+            val caption: Any? = chain.getArg(indices.caption)
             val manager = chain.thisObject
             if (caption != null) {
                 synchronized(captions) { captions[caption] = Unit }
@@ -262,20 +379,19 @@ internal class EdgeDragFullScreenHook(
             // 原生热区命中或计算失败都不会让 action flag 用到过期尺寸。
             synchronized(edgeMetrics) { edgeMetrics.remove(manager) }
             runCatching {
-                val height = chain.getArg(0) as? Int ?: return@runCatching
-                val width = chain.getArg(1) as? Int ?: return@runCatching
+                val height = chain.getArg(indices.height) as? Int ?: return@runCatching
+                val width = chain.getArg(indices.width) as? Int ?: return@runCatching
                 if (width <= 0 || height <= 0) return@runCatching
                 val region = OemReflect.readField(manager, "mRegion") as? Region
                     ?: return@runCatching
-                val scale = (chain.getArg(4) as? Float)?.takeIf { it > 0f } ?: 1f
+                val scale = (chain.getArg(indices.scale) as? Float)?.takeIf { it > 0f } ?: 1f
                 val currentDensity = density
                 val toolbar = toolbarBottom(caption, manager, currentDensity)
                 val metrics =
                     EdgeDragGeometry.metrics(width, height, scale, currentDensity, toolbar)
                         ?: return@runCatching
                 // 原生优先：只有系统左右热区已经完整覆盖本轮自适应几何时才不叠加；
-                // 实测 ColorOS 原生内侧仅约 5dp（PKJ110 约 20px），远窄于所需带宽，
-                // 这时仍要并上自适应侧带，否则边缘拖动会被系统缩小成极难命中的细条。
+                // 实测 ColorOS 原生内侧仅约 5dp~底角区域，远窄于所需带宽，仍要并上自适应侧带。
                 if (nativeCoversGeometry(manager, width, metrics)) {
                     if (reportedNativeSkip.compareAndSet(false, true)) {
                         logger(
@@ -307,6 +423,33 @@ internal class EdgeDragFullScreenHook(
     }
 
     /**
+     * 兼容 C16 的 6 参 `(h,w,mini,scale,caption,simple)` 与 C17 的 7 参
+     * `(h,w,mini,full,scale,caption,simple)`：按参数类型定位，不写死版本号。
+     */
+    private fun touchRegionIndices(method: Method): TouchRegionIndices? {
+        val types = method.parameterTypes
+        val ints = types.withIndex().filter { it.value == Int::class.javaPrimitiveType }
+        val height = ints.getOrNull(0)?.index ?: return null
+        val width = ints.getOrNull(1)?.index ?: return null
+        val scale = types.indexOfFirst { it == Float::class.javaPrimitiveType }
+        if (scale < 0) return null
+        val caption =
+            types.indexOfLast { type ->
+                type.name == "com.android.server.wm.FlexibleCaptionView" ||
+                    type.simpleName == "FlexibleCaptionView"
+            }
+        if (caption < 0) return null
+        return TouchRegionIndices(height, width, scale, caption)
+    }
+
+    private data class TouchRegionIndices(
+        val height: Int,
+        val width: Int,
+        val scale: Int,
+        val caption: Int,
+    )
+
+    /**
      * 系统原生左右边缘热区是否已经完整覆盖本轮所需的自适应几何。
      *
      * 仅“非空”不算：ColorOS 原生热区内侧通常只有约 5dp，且顶部从工具栏底边开始，
@@ -317,9 +460,10 @@ internal class EdgeDragFullScreenHook(
         width: Int,
         metrics: EdgeDragGeometry.Metrics,
     ): Boolean {
-        val left = OemReflect.readField(manager, "mLeftEdgeScaleBoundRegion") as? Rect
+        // C17 是 mLeft/RightEdgeScaleBoundRegion(Rect)；C16 只有底角缩放区 Region。
+        val left = nativeRegionBounds(manager, "mLeftEdgeScaleBoundRegion", "mLeftCornerScaleBoundRegion")
             ?: return false
-        val right = OemReflect.readField(manager, "mRightEdgeScaleBoundRegion") as? Rect
+        val right = nativeRegionBounds(manager, "mRightEdgeScaleBoundRegion", "mRightCornerScaleBoundRegion")
             ?: return false
         if (!left.hasArea() || !right.hasArea()) return false
         val leftInside = minOf(left.right, width) - maxOf(left.left, 0)
@@ -330,6 +474,21 @@ internal class EdgeDragFullScreenHook(
                 right.top <= metrics.top &&
                 right.bottom >= metrics.bottom
         return verticalCovered && leftInside >= metrics.band && rightInside >= metrics.band
+    }
+
+    private fun nativeRegionBounds(manager: Any, vararg fieldNames: String): Rect? {
+        for (name in fieldNames) {
+            val value = OemReflect.readField(manager, name) ?: continue
+            when (value) {
+                is Rect -> if (value.hasArea()) return Rect(value)
+                is Region -> if (!value.isEmpty) {
+                    val bounds = Rect()
+                    value.getBounds(bounds)
+                    if (bounds.hasArea()) return bounds
+                }
+            }
+        }
+        return null
     }
 
     private fun Rect?.hasArea(): Boolean = this != null && width() > 0 && height() > 0

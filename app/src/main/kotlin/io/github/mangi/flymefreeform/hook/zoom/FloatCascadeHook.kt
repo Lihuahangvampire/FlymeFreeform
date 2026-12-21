@@ -173,6 +173,7 @@ internal class FloatCascadeHook(
                 others = spans,
                 topMin = topMin,
                 topMax = topMax,
+                density = density,
                 stepPx = stepPx,
             )
         val diag = "_s" + scale + "_h" + visibleHeight + "_max" + topMax + "_b" + bottom + "_st" + stepPx + "_n" + settings.zoomMaxWindows + "_ot" + otherTops

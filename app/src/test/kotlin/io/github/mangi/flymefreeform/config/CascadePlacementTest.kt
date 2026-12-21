@@ -30,6 +30,16 @@ internal class CascadePlacementTest {
     }
 
     @Test
+    fun `步长上下限按当前 density 折算而不是固定像素`() {
+        // 640dpi(4x)：15dp/60dp => 60/240px；C16 560dpi(3.5x)：52.5≈53 / 210px。
+        assertEquals(60, CascadePlacement.step(100, density = 4f))
+        assertEquals(240, CascadePlacement.step(4000, density = 4f))
+        assertEquals(53, CascadePlacement.step(100, density = 3.5f))
+        assertEquals(210, CascadePlacement.step(4000, density = 3.5f))
+        assertEquals(210, CascadePlacement.step(1768, density = 3.5f))
+    }
+
+    @Test
     fun `头顶正上方有窗就往下挪一个步长`() {
         val top =
             CascadePlacement.cascadedTop(

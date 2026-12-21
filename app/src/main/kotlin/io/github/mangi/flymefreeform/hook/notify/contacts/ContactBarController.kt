@@ -635,7 +635,7 @@ internal class ContactBarController(
         // 补间期间真实矩形还没变（恢复动画不写这个字段）：让补间独占变换，别每拍把迷你值拍回去。
         if (restoreTween != null) {
             val base = tweenBaseRect
-            if (box == null || base == null || !sameRect(box, base, TWEEN_RECT_TOLERANCE_PX)) {
+            if (box == null || base == null || !sameRect(box, base, tweenRectTolerance())) {
                 cancelRestoreTween("real")
             } else {
                 return false
@@ -643,7 +643,7 @@ internal class ContactBarController(
         }
         // 补间跑完、终态还没到：保持补间终点，等真实矩形一变就交还控制权。
         tweenHoldRect?.let { hold ->
-            if (box == null || sameRect(box, hold, TWEEN_RECT_TOLERANCE_PX)) return false
+            if (box == null || sameRect(box, hold, tweenRectTolerance())) return false
             tweenHoldRect = null
             log(Log.INFO, "CONTACT_BAR_TWEEN_RELEASE_r" + box.toShortString(), null)
         }
@@ -766,7 +766,7 @@ internal class ContactBarController(
                 displayH = displayH,
                 w0 = normalWindowRef(displayW, displayH),
                 dx0 = 0f,
-                dy0 = ANCHOR_DY0_PX,
+                dy0 = dpFloat(ANCHOR_DY0_DP),
             )
             log(
                 Log.INFO,
@@ -777,11 +777,12 @@ internal class ContactBarController(
             return true
         }
         val prev = lastSeenRect
+        val anchorStable = anchorStablePx()
         val same = prev != null &&
-            kotlin.math.abs(prev.left - rect.left) <= ANCHOR_STABLE_PX &&
-            kotlin.math.abs(prev.top - rect.top) <= ANCHOR_STABLE_PX &&
-            kotlin.math.abs(prev.right - rect.right) <= ANCHOR_STABLE_PX &&
-            kotlin.math.abs(prev.bottom - rect.bottom) <= ANCHOR_STABLE_PX
+            kotlin.math.abs(prev.left - rect.left) <= anchorStable &&
+            kotlin.math.abs(prev.top - rect.top) <= anchorStable &&
+            kotlin.math.abs(prev.right - rect.right) <= anchorStable &&
+            kotlin.math.abs(prev.bottom - rect.bottom) <= anchorStable
         stableHits = if (same) stableHits + 1 else 1
         lastSeenRect = Rect(
             rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt(),
@@ -814,11 +815,7 @@ internal class ContactBarController(
         ) {
             return RectF(seen)
         }
-        val w = displayW * DEFAULT_WIN_W_RATIO
-        val h = displayH * DEFAULT_WIN_H_RATIO
-        val cx = displayW / 2f
-        val cy = displayH / 2f
-        return RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+        return ContactBarGeometry.defaultWindowRect(displayW, displayH)
     }
 
     /** 屏幕安全区：状态栏/挖孔在上、手势条在下，避免气泡压进系统栏点不到。 */
@@ -828,11 +825,12 @@ internal class ContactBarController(
             val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
             )
+            val maxInset = maxInsetPx()
             SafeInsets(
-                left = insets.left.coerceIn(0, MAX_INSET_PX),
-                top = insets.top.coerceIn(0, MAX_INSET_PX),
-                right = insets.right.coerceIn(0, MAX_INSET_PX),
-                bottom = insets.bottom.coerceIn(0, MAX_INSET_PX),
+                left = insets.left.coerceIn(0, maxInset),
+                top = insets.top.coerceIn(0, maxInset),
+                right = insets.right.coerceIn(0, maxInset),
+                bottom = insets.bottom.coerceIn(0, maxInset),
             )
         }.getOrDefault(SafeInsets())
 
@@ -893,12 +891,13 @@ internal class ContactBarController(
             // 就一直高频采样 —— 恢复小窗是系统动画，等它把状态刷出来才动就已经晚了。
             val now = state?.zoomRect
             val prev = lastTickRect
+            val stablePx = anchorStablePx()
             val moving = now != null && (
                 prev == null ||
-                    kotlin.math.abs(prev.left - now.left) > ANCHOR_STABLE_PX ||
-                    kotlin.math.abs(prev.top - now.top) > ANCHOR_STABLE_PX ||
-                    kotlin.math.abs(prev.right - now.right) > ANCHOR_STABLE_PX ||
-                    kotlin.math.abs(prev.bottom - now.bottom) > ANCHOR_STABLE_PX
+                    kotlin.math.abs(prev.left - now.left) > stablePx ||
+                    kotlin.math.abs(prev.top - now.top) > stablePx ||
+                    kotlin.math.abs(prev.right - now.right) > stablePx ||
+                    kotlin.math.abs(prev.bottom - now.bottom) > stablePx
                 )
             lastTickRect = now?.let { Rect(it) }
             // 迷你态 / 侧边气泡态一律高频：这两种状态下小窗随时会被点开，恢复动画只有几百毫秒，
@@ -1340,7 +1339,19 @@ internal class ContactBarController(
     private fun rowsOf(count: Int, max: Int): Int =
         ((count + max - 1) / max).coerceIn(1, MAX_ROWS)
 
-    private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * density()).toInt()
+
+    private fun dpFloat(value: Float): Float = value * density()
+
+    private fun density(): Float =
+        context.resources.displayMetrics.density.takeIf { it.isFinite() && it > 0f } ?: 1f
+
+    private fun tweenRectTolerance(): Int =
+        maxOf(1, Math.round(TWEEN_RECT_TOLERANCE_DP * density()))
+
+    private fun anchorStablePx(): Float = maxOf(1f, ANCHOR_STABLE_DP * density())
+
+    private fun maxInsetPx(): Int = (MAX_INSET_DP * density()).toInt().coerceAtLeast(1)
 
     /**
      * 迷你窗：往上滑之后缩成一小块的那种形态。
@@ -1426,12 +1437,10 @@ internal class ContactBarController(
         /** 状态抖成「侧边气泡」后等这么久再拆窗口：躲开迷你窗 ⇄ 小窗切换的瞬态帧。 */
         const val SIDE_GRACE_MS = 220L
 
-        /** 「迷你窗直开」时反推正常小窗尺寸用的屏幕比例（本机实测 1164×2069 / 1440×3168）。 */
-        const val DEFAULT_WIN_W_RATIO = 0.808f
-        const val DEFAULT_WIN_H_RATIO = 0.653f
+        /** 「迷你窗直开」时反推正常小窗尺寸由屏宽与统一窗形推出，见 [ContactBarGeometry.defaultWindowRect]。 */
 
-        /** 气泡顶边相对小窗底边的默认间距（px）：迷你态按 s 等比缩小。 */
-        const val ANCHOR_DY0_PX = 45f
+        /** 气泡顶边相对小窗底边的默认间距（dp）：迷你态按 s 等比缩小。 */
+        const val ANCHOR_DY0_DP = 11.25f
 
         /**
          * 迷你窗 → 小窗的本地补间时长（ms）。真机实测（19:44 段）：抬手到终态矩形 851ms，
@@ -1445,8 +1454,8 @@ internal class ContactBarController(
         /** 缩放差小于这个值就不补间，直接落位（避免为 1~2px 起动画）。 */
         const val MINI_TWEEN_MIN_DELTA = 0.15f
 
-        /** 补间期间判定「真实矩形变了」的容差（px）。 */
-        const val TWEEN_RECT_TOLERANCE_PX = 2
+        /** 补间期间判定「真实矩形变了」的容差（dp）。 */
+        const val TWEEN_RECT_TOLERANCE_DP = 0.5f
 
         /** 补间正常收尾后等真实矩形的上限（ms）：超了说明这一拍没恢复窗口，撤回跟随真实几何。 */
         const val HOLD_WATCHDOG_MS = 400L
@@ -1457,14 +1466,14 @@ internal class ContactBarController(
          */
         val TWEEN_INTERPOLATOR = PathInterpolator(0.15f, 0f, 0.5f, 1f)
 
-        /** 判定「矩形没动」的像素容差，同时用于基准采样去抖。 */
-        const val ANCHOR_STABLE_PX = 2f
+        /** 判定「矩形没动」的容差（dp），同时用于基准采样去抖。 */
+        const val ANCHOR_STABLE_DP = 0.5f
 
         /** 同一矩形连续命中这么多拍才认定基准稳定（避开入场/回弹动画的中间帧）。 */
         const val ANCHOR_STABLE_HITS = 2
 
-        /** 系统栏 Insets 的合理上限（px），用于挡掉异常值把气泡顶飞。 */
-        const val MAX_INSET_PX = 200
+        /** 系统栏 Insets 的合理上限（dp），用于挡掉异常值把气泡顶飞。 */
+        const val MAX_INSET_DP = 50f
 
         /** 点完头像等目标页面起来再重算。 */
         const val OPEN_SETTLE_MS = 600L

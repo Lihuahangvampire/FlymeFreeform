@@ -44,6 +44,31 @@ internal data class SafeInsets(
 
 internal object ContactBarGeometry {
 
+    /** 没有采样到真实正常小窗时的兜底：宽度占比 × 固定宽高比（C16/C17 实测均约 0.5627）。 */
+    const val DEFAULT_WIN_WIDTH_RATIO = 0.808f
+    const val DEFAULT_WIN_ASPECT_RATIO = 0.5627f
+
+    /** 兜底高度最多占屏高比例，防止极端宽屏算出超高矩形。 */
+    const val DEFAULT_WIN_MAX_HEIGHT_RATIO = 0.75f
+
+    /** 屏宽/宽高比推出的可见尺寸，不依赖 framework 类型，便于单测。 */
+    data class WindowSize(val width: Float, val height: Float)
+
+    fun defaultWindowSize(displayW: Int, displayH: Int): WindowSize {
+        val w = (displayW * DEFAULT_WIN_WIDTH_RATIO).coerceAtLeast(1f)
+        val h = minOf(w / DEFAULT_WIN_ASPECT_RATIO, displayH * DEFAULT_WIN_MAX_HEIGHT_RATIO)
+            .coerceAtLeast(1f)
+        return WindowSize(w, h)
+    }
+
+    /** 屏宽/宽高比推出的小窗可见矩形：不同分辨率只依赖屏宽与统一窗形，不再写死屏高比例。 */
+    fun defaultWindowRect(displayW: Int, displayH: Int): RectF {
+        val size = defaultWindowSize(displayW, displayH)
+        val cx = displayW / 2f
+        val cy = displayH / 2f
+        return RectF(cx - size.width / 2f, cy - size.height / 2f, cx + size.width / 2f, cy + size.height / 2f)
+    }
+
     /** 老版本几何：屏幕横向居中、距底 120dp，气泡分布完全不变。 */
     fun legacyTransform(
         displayW: Int,

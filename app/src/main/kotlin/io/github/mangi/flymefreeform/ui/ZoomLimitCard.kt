@@ -46,15 +46,18 @@ internal fun ZoomLimitCard(
     // @author bomo P4-E2 错开幅度按「屏幕 + 数量」分档：屏高取系统真实值，
     // 小窗几何用本机实测比例估（本机 792dp → 可见 517dp、余量 140dp）。
     val density = LocalDensity.current.density
+    val metrics = Resources.getSystem().displayMetrics
+    val displayWidthDp =
+        remember(density) { (metrics.widthPixels / density).roundToInt() }
     val displayHeightDp =
         remember(density) {
-            (Resources.getSystem().displayMetrics.heightPixels / density).roundToInt()
+            (metrics.heightPixels / density).roundToInt()
         }
-    val recommendedCount = CascadeStepRange.recommendedCount(displayHeightDp)
+    val recommendedCount = CascadeStepRange.recommendedCount(displayHeightDp, displayWidthDp)
     val maxWindows = state.settings.zoomMaxWindows
     val stepRange =
-        remember(displayHeightDp, maxWindows) {
-            CascadeStepRange.estimate(displayHeightDp, maxWindows.coerceAtLeast(2))
+        remember(displayHeightDp, displayWidthDp, maxWindows) {
+            CascadeStepRange.estimate(displayHeightDp, maxWindows.coerceAtLeast(2), displayWidthDp)
         }
     val confirmedStep = CascadeStepRange.resolve(state.settings.cascadeStepDp, stepRange)
     var draftStep by rememberSaveable { mutableIntStateOf(confirmedStep) }
@@ -72,7 +75,7 @@ internal fun ZoomLimitCard(
                         R.string.zoom_limit_summary,
                         displayHeightDp,
                         recommendedCount,
-                        CascadeStepRange.estimate(displayHeightDp, recommendedCount).recommended,
+                        CascadeStepRange.estimate(displayHeightDp, recommendedCount, displayWidthDp).recommended,
                     ),
                 entries =
                     counts.map { count ->

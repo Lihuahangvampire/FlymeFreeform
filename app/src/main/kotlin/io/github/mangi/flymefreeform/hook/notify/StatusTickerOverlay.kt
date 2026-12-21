@@ -451,6 +451,7 @@ internal class StatusTickerOverlay(
             systemLeft = system,
             edgeInset = dp(2f),
             systemInset = dp(24f),
+            minUsableWidth = TickerBounds.MIN_USABLE_CHARS * ticker.paint.textSize,
         )
     }
 

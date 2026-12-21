@@ -87,8 +87,11 @@ internal object TickerMotion {
  */
 internal object TickerBounds {
 
-    /** 「够用」的下限（px）。低于它说明挖孔把区间压扁了。640dpi 上约 10 个 11sp 汉字。 */
+    /** 「够用」的参考下限（px，640dpi/4x 上约 10 个 11sp 汉字）；运行时优先用实际文字宽度。 */
     const val MIN_USABLE_WIDTH_PX = 400f
+
+    /** 至少能放下这么多个 11sp 汉字才算没被挖孔压扁。 */
+    const val MIN_USABLE_CHARS = 10f
 
     fun rightBoundary(
         left: Int,
@@ -97,13 +100,14 @@ internal object TickerBounds {
         systemLeft: Int,
         edgeInset: Int,
         systemInset: Int,
+        minUsableWidth: Float = MIN_USABLE_WIDTH_PX,
     ): Int {
         val systemCandidate = Math.max(0, systemLeft - systemInset)
         if (cameraLeft == null) return systemCandidate
         val cutoutCandidate = Math.max(0, cameraLeft - edgeInset)
         val cutoutBeyondRow = cameraRight != null && cameraRight <= systemCandidate
         if (cutoutBeyondRow) return Math.max(cutoutCandidate, systemCandidate)
-        if (cutoutCandidate - left >= MIN_USABLE_WIDTH_PX) return cutoutCandidate
+        if (cutoutCandidate - left >= minUsableWidth) return cutoutCandidate
         return Math.max(cutoutCandidate, systemCandidate)
     }
 }

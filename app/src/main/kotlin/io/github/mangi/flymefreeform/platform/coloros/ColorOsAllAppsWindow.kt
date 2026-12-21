@@ -161,7 +161,7 @@ internal class ColorOsAllAppsWindow(
             title = "FlymeFreeformAllApps"
             blurBehindFlag?.let { flags = flags or it }
             blurRadiusSetter?.let { setter ->
-                runCatching { setter.invoke(this, tunedInt(BLUR_RADIUS_KEY, BLUR_BEHIND_RADIUS_PX)) }
+                runCatching { setter.invoke(this, tunedInt(BLUR_RADIUS_KEY, defaultBlurRadius())) }
             }
         }
         // @author bomo 面板整体缩小：内容必须按原生尺寸布局（网格条目是固定 dp，直接缩窗会挤压变形），
@@ -452,14 +452,18 @@ internal class ColorOsAllAppsWindow(
      * 读调参覆盖值。改 `Settings.Global` 后下次打开面板即生效，无需重编译或重启：
      * `adb shell settings put global flymefreeform_blur_radius 200`
      */
+    /** 按当前显示密度折算默认模糊半径（75dp，参考机 640dpi 约 300px）。 */
+    private fun defaultBlurRadius(): Int =
+        (BLUR_BEHIND_RADIUS_DP * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+
     private fun tunedInt(key: String, fallback: Int): Int =
         runCatching {
             Settings.Global.getInt(context.contentResolver, key, fallback)
         }.getOrDefault(fallback)
 
     private companion object {
-        /** 窗口模糊回退路径的模糊半径（像素）默认值；对齐原生 integer/edit_panel_platform_blur_radius=300。 */
-        const val BLUR_BEHIND_RADIUS_PX = 300
+        /** 窗口模糊回退路径的模糊半径默认值（dp）；参考机 640dpi 上对齐原生 300px。 */
+        const val BLUR_BEHIND_RADIUS_DP = 75f
         const val BLUR_RADIUS_KEY = "flymefreeform_blur_radius"
 
         /**

@@ -38,7 +38,10 @@ internal object CascadePlacement {
     /** 每次错开占窗口可见高度的比例。 */
     const val STEP_RATIO = 0.12f
 
-    /** 单步像素下限 / 上限：太小像没挪，太大一屏放不下几个。 */
+    /** 参考密度（640dpi=4x）与单步下限 / 上限：按 dp 定义，运行时再乘当前显示密度。 */
+    const val REFERENCE_DENSITY = 4f
+    const val STEP_MIN_DP = 15f
+    const val STEP_MAX_DP = 60f
     const val STEP_MIN_PX = 60
     const val STEP_MAX_PX = 240
 
@@ -67,11 +70,14 @@ internal object CascadePlacement {
         others: List<Span>,
         topMin: Int,
         topMax: Int,
-        stepPx: Int = step(visibleHeight),
+        density: Float = REFERENCE_DENSITY,
+        stepPx: Int = step(visibleHeight, density),
     ): Int? {
         if (visibleHeight <= 0 || visibleWidth <= 0) return null
         if (topMax < topMin) return null
-        val step = stepPx.coerceAtLeast(STEP_MIN_PX)
+        val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: REFERENCE_DENSITY
+        val minPx = (STEP_MIN_DP * safeDensity).roundToInt().coerceAtLeast(1)
+        val step = stepPx.coerceAtLeast(minPx)
         val right = left + visibleWidth
         // 只跟「横向确实重叠」的小窗比纵向：左右分开摆的两个窗在同一高度完全正常。
         val overlapping =
@@ -86,17 +92,17 @@ internal object CascadePlacement {
         val anchor = overlapping.maxOf { it.top }
         // 余量不足一个步长就按余量走（ColorOS 17 的小窗本身接近满高，往往只剩一两百像素）。
         val next =
-            stepFor(step, topMax - anchor)
+            stepFor(step, topMax - anchor, minPx)
                 ?.let { searchDirection(anchor, it, topMin, topMax, overlapping) }
-                ?: stepFor(step, anchor - topMin)
+                ?: stepFor(step, anchor - topMin, minPx)
                     ?.let { searchDirection(anchor, -it, topMin, topMax, overlapping) }
                 ?: return null
         return next.takeIf { it != top }
     }
 
     /** 这个方向能走多长：余量不够最小步长就不走。 */
-    private fun stepFor(base: Int, room: Int): Int? =
-        if (room < STEP_MIN_PX) null else minOf(base, room)
+    private fun stepFor(base: Int, room: Int, minPx: Int): Int? =
+        if (room < minPx) null else minOf(base, room)
 
     /**
      * 从锚点出发，沿一个方向找第一个和其它窗至少差一整档的 top；
@@ -132,9 +138,13 @@ internal object CascadePlacement {
         return null
     }
 
-    /** 单步像素：按比例算完再夹到上下限。 */
-    fun step(visibleHeight: Int): Int =
-        (visibleHeight * STEP_RATIO).roundToInt().coerceIn(STEP_MIN_PX, STEP_MAX_PX)
+    /** 单步像素：按比例算完，再夹到按当前 density 折算的 15dp~60dp。 */
+    fun step(visibleHeight: Int, density: Float = REFERENCE_DENSITY): Int {
+        val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: REFERENCE_DENSITY
+        val minPx = (STEP_MIN_DP * safeDensity).roundToInt().coerceAtLeast(1)
+        val maxPx = (STEP_MAX_DP * safeDensity).roundToInt().coerceAtLeast(minPx)
+        return (visibleHeight * STEP_RATIO).roundToInt().coerceIn(minPx, maxPx)
+    }
 
     /**
      * 错开是否应当生效：**小窗大类总闸开着**、且用户把上限设成了 2 个以上。

@@ -331,7 +331,7 @@ internal class KeyguardSlideHook(
         if (cached > 0f) return cached
         val value =
             runCatching { ViewConfiguration.get(view.context).scaledTouchSlop * SLOP_SCALE }
-                .getOrDefault(48f)
+                .getOrElse { 12f * view.resources.displayMetrics.density }
         slopPx = value
         return value
     }
@@ -368,7 +368,8 @@ internal class KeyguardSlideHook(
         }
         walkKeys(root, 0)
         if (!any) return false
-        val pad = runCatching { ViewConfiguration.get(root.context).scaledTouchSlop }.getOrDefault(24)
+        val pad = runCatching { ViewConfiguration.get(root.context).scaledTouchSlop }
+            .getOrElse { (6f * root.resources.displayMetrics.density).toInt() }
         union.inset(-pad, -pad)
         return union.contains(rawX.toInt(), rawY.toInt())
     }

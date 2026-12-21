@@ -284,7 +284,7 @@ internal class ColorOsSidebarClient(
             val edgeX = if (leftSide) 0f else width.toFloat()
             // @author bomo 快速横滑（短距离+快速度）让系统按「默认展开」尺寸弹出面板，
             // 与用户手动呼出一致；慢速/长距拖拽会被系统识别为自由拖展（面板更高更靠上）。
-            val travel = 90f
+            val travel = 22.5f * metrics.density
             val steps = 6
             val downTime = SystemClock.uptimeMillis()
             val inputManagerClass =

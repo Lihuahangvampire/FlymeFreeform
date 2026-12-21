@@ -42,6 +42,10 @@ internal class MiniWindowMute(
 ) {
     private val longPressTimeout = MUTE_HOLD_MS
 
+    /** 位移容差按当前显示密度折算，避免高分屏灵敏度漂移。 */
+    private val slopPx: Float
+        get() = SLOP_DP * context.resources.displayMetrics.density
+
     private var pressedTask: Any? = null
     private var armed = false
     private var downX = 0f
@@ -87,7 +91,7 @@ internal class MiniWindowMute(
         boundsOf = locator::visibleBoundsOf,
         rectText = locator::rectText,
         log = logger,
-        slopPx = SLOP_PX,
+        slopPx = slopPx,
         maxTapMs = TAP_MAX_MS,
     )
 
@@ -270,7 +274,7 @@ internal class MiniWindowMute(
                 if (!armed) return fired
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) cancel()
+                if (dx * dx + dy * dy > slopPx * slopPx) cancel()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val held = SystemClock.uptimeMillis() - downAt
@@ -760,8 +764,8 @@ internal class MiniWindowMute(
     private var audioServiceCache: Any? = null
 
     private companion object {
-        /** 位移超过这个像素数就不再算长按。 */
-        const val SLOP_PX = 40f
+        /** 位移超过这个 dp 数就不再算长按（运行时乘 density）。 */
+        const val SLOP_DP = 10f
 
         /** 超过这个按住时长就按「长按（迷你窗菜单）」处理，不再当作「点开恢复」。 */
         const val TAP_MAX_MS = 400L

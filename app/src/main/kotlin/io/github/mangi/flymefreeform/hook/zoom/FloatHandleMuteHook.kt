@@ -27,7 +27,7 @@ import io.github.mangi.flymefreeform.hook.ProcessConfiguration
  *
  * ## 判定
  *
- * 只做「按住不放」这一件事：按住超过 [HOLD_MS]、位移不超过 [SLOP_PX] 才算数。
+ * 只做「按住不放」这一件事：按住超过 [HOLD_MS]、位移不超过 [SLOP_DP] 才算数。
  * 一旦触发，这一下抬手会被吞掉（返回 true），否则系统会把它当成单击去把小窗展开。
  *
  * ## 谁去静音
@@ -44,6 +44,10 @@ internal class FloatHandleMuteHook(
     private val context: Context,
 ) {
     private val handler = Handler(Looper.getMainLooper())
+
+    /** 位移容差按 dp 折算，随分辨率/显示大小变化。 */
+    private val slopPx: Float
+        get() = SLOP_DP * context.resources.displayMetrics.density
 
     /** 每个浮标 View 一套按压状态：浮标实例不固定，用身份表跟着实例走。 */
     private val states = java.util.Collections.synchronizedMap(
@@ -151,7 +155,7 @@ internal class FloatHandleMuteHook(
                 if (!state.armed) return false
                 val dx = event.x - state.x
                 val dy = event.y - state.y
-                if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) cancel(state)
+                if (dx * dx + dy * dy > slopPx * slopPx) cancel(state)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val wasFired = state.fired
@@ -211,7 +215,8 @@ internal class FloatHandleMuteHook(
         /** 与窗口侧同一套手感：按住 280ms 就算长按（比系统的长按阈值早一拍）。 */
         const val HOLD_MS = 280L
 
-        const val SLOP_PX = 40f
+        /** 位移容差：10dp（参考机 640dpi 为 40px）。 */
+        const val SLOP_DP = 10f
 
         /** 与 system_server 侧约定的请求键：`包名|任务号|序号`。 */
         const val REQUEST_KEY = "flymefreeform_mute_request"

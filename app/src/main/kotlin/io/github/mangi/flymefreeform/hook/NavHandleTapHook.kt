@@ -56,7 +56,7 @@ internal class NavHandleTapHook(
 
     private val slopPx: Float by lazy {
         runCatching { NavHandleGestureEngine.slopOf(ViewConfiguration.get(context)) }
-            .getOrDefault(24f)
+            .getOrDefault(8f * context.resources.displayMetrics.density)
     }
     private val doubleTapMs: Long by lazy {
         runCatching { NavHandleGestureEngine.doubleTapOf(ViewConfiguration.get(context)) }
