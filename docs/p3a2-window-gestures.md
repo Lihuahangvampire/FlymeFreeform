@@ -18,9 +18,10 @@
 
 补三处，缺一不可：
 
-1. `FlexibleCaptionViewTouchRegionMgr#updateTouchRegion`：**系统已有原生左右缩放热区时不叠加**
-   （全景工作台 / 小屏多比例机型会填充 `mLeftEdgeScaleBoundRegion` /
-   `mRightEdgeScaleBoundRegion`）；原生态为空时才按当前窗口几何把左右两条并进 caption 的
+1. `FlexibleCaptionViewTouchRegionMgr#updateTouchRegion`：**只有系统原生左右缩放热区完整覆盖
+   本轮几何时才不叠加**（不能只看“非空”：全景工作台 / 小屏多比例机型会填充
+   `mLeftEdgeScaleBoundRegion` / `mRightEdgeScaleBoundRegion`，但实测内侧仅约 5dp）；覆盖
+   不足时按当前窗口几何把左右两条并进 caption 的
    `mRegion`（不并进去，触摸到不了 caption，后面改判也没机会执行）：
    - 侧边带宽 = 窗口宽度 4%，夹在物理 8~16dp（按窗口缩放折算回本地 px）；
    - 顶部 = `max(系统工具栏实际底部 + 本地 56dp, 窗口高度 12%)`；
@@ -37,8 +38,10 @@
 - **侧边宽度与物理 dp 夹取都除以窗口缩放**，顶部应用栏预留、底部最小让位用应用本地 dp
   （只乘 density），两者不能混；系统工具栏底部优先取 `getToolbarModeFrame().height`，
   取不到时退回 `mTopHandleMoveRegion.bottom` / 40dp；
-- **原生热区优先**：先让 `chain.proceed()` 算完，检测到任一侧原生 Rect 非空就跳过自定义侧带，
-  避免在已有系统热区的机型上重复叠加再次吃掉边缘点击；
+- **原生热区优先但不盲信非空**：先让 `chain.proceed()` 算完；只有系统原生左右 Rect 的
+  内侧带宽、顶部和底部范围都完整覆盖本轮自适应几何时才跳过自定义侧带。PKJ110（C17）
+  实测原生内侧仅约 5dp（20px），不足以替代所需带宽，因此仍会补上自适应侧带，避免边缘拖动
+  退化成极窄热区；其他原生热区更完整的机型则不会重复叠加；
 - **按任务记「这次拖的是哪一侧」**：横屏窗口小，实际抓到的是角上的 4/6 而不是侧边 5/7，
   不记的话只能退回「离屏幕中心」，横屏就迟钝；
 - 一次拖动 = 连续一串询问，间隔 > 400ms 视为重新起手，否则起点永远是第一次触碰的位置。

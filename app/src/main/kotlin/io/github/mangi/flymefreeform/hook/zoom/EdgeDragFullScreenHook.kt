@@ -28,7 +28,7 @@ import kotlin.math.abs
  *
  * ## 补三处
  *
- * 1. `updateTouchRegion`：系统已有原生左右缩放热区时不叠加；没有时按当前窗口几何
+ * 1. `updateTouchRegion`：系统原生左右缩放热区已完整覆盖所需几何时不叠加；否则按当前窗口几何
  *    （见 [EdgeDragGeometry]）把左右两条并进 caption 的触摸区（不并进去，触摸到不了 caption，
  *    后面改判动作也没机会执行）；
  * 2. `getFlexibleTaskActionFlag`：原始判定为「没碰到任何区」时，按同一份已注入几何改判为 5 / 7；
@@ -265,16 +265,6 @@ internal class EdgeDragFullScreenHook(
                 val height = chain.getArg(0) as? Int ?: return@runCatching
                 val width = chain.getArg(1) as? Int ?: return@runCatching
                 if (width <= 0 || height <= 0) return@runCatching
-                if (hasNativeEdgeRegion(manager)) {
-                    if (reportedNativeSkip.compareAndSet(false, true)) {
-                        logger(
-                            Log.INFO,
-                            "EDGE_DRAG_NATIVE_REGION_SKIP_w" + width + "_h" + height,
-                            null,
-                        )
-                    }
-                    return@runCatching
-                }
                 val region = OemReflect.readField(manager, "mRegion") as? Region
                     ?: return@runCatching
                 val scale = (chain.getArg(4) as? Float)?.takeIf { it > 0f } ?: 1f
@@ -283,6 +273,20 @@ internal class EdgeDragFullScreenHook(
                 val metrics =
                     EdgeDragGeometry.metrics(width, height, scale, currentDensity, toolbar)
                         ?: return@runCatching
+                // 原生优先：只有系统左右热区已经完整覆盖本轮自适应几何时才不叠加；
+                // 实测 ColorOS 原生内侧仅约 5dp（PKJ110 约 20px），远窄于所需带宽，
+                // 这时仍要并上自适应侧带，否则边缘拖动会被系统缩小成极难命中的细条。
+                if (nativeCoversGeometry(manager, width, metrics)) {
+                    if (reportedNativeSkip.compareAndSet(false, true)) {
+                        logger(
+                            Log.INFO,
+                            "EDGE_DRAG_NATIVE_REGION_SKIP_w" + width + "_h" + height +
+                                "_band" + metrics.band,
+                            null,
+                        )
+                    }
+                    return@runCatching
+                }
                 synchronized(edgeMetrics) { edgeMetrics[manager] = metrics }
                 val merged = Region(region)
                 merged.op(Region(0, metrics.top, metrics.band, metrics.bottom), Region.Op.UNION)
@@ -302,11 +306,30 @@ internal class EdgeDragFullScreenHook(
         }
     }
 
-    /** 系统本轮是否已生成原生左右边缘缩放热区；任一非空即视为原生支持。 */
-    private fun hasNativeEdgeRegion(manager: Any): Boolean {
+    /**
+     * 系统原生左右边缘热区是否已经完整覆盖本轮所需的自适应几何。
+     *
+     * 仅“非空”不算：ColorOS 原生热区内侧通常只有约 5dp，且顶部从工具栏底边开始，
+     * 直接跳过会把自定义侧带整体关掉。必须带宽、顶底范围都不弱于本轮几何才交给系统。
+     */
+    private fun nativeCoversGeometry(
+        manager: Any,
+        width: Int,
+        metrics: EdgeDragGeometry.Metrics,
+    ): Boolean {
         val left = OemReflect.readField(manager, "mLeftEdgeScaleBoundRegion") as? Rect
+            ?: return false
         val right = OemReflect.readField(manager, "mRightEdgeScaleBoundRegion") as? Rect
-        return left.hasArea() || right.hasArea()
+            ?: return false
+        if (!left.hasArea() || !right.hasArea()) return false
+        val leftInside = minOf(left.right, width) - maxOf(left.left, 0)
+        val rightInside = minOf(right.right, width) - maxOf(right.left, 0)
+        val verticalCovered =
+            left.top <= metrics.top &&
+                left.bottom >= metrics.bottom &&
+                right.top <= metrics.top &&
+                right.bottom >= metrics.bottom
+        return verticalCovered && leftInside >= metrics.band && rightInside >= metrics.band
     }
 
     private fun Rect?.hasArea(): Boolean = this != null && width() > 0 && height() > 0
