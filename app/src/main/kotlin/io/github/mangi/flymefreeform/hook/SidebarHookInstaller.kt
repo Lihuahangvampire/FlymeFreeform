@@ -34,7 +34,20 @@ internal class SidebarHookInstaller(private val module: XposedModule, private va
             val adapter = allClass.getDeclaredMethod("getAllAppAdapter")
             require(adapter.returnType.name == ColorOsAllAppsContent.ADAPTER_CLASS)
             val mainClass = loader.loadClass(ColorOsAllAppsContent.MAIN_CLASS)
-            val changeState = mainClass.getDeclaredMethod("changeState", loader.loadClass("${ColorOsAllAppsContent.MAIN_CLASS}\$State"))
+            val stateClass = loader.loadClass("${ColorOsAllAppsContent.MAIN_CLASS}\$State")
+            // ColorOS 17 / SmartSideBar 17.13 起 changeState 被 R8 混淆（17.13 为 S(State)V）；
+            // 按参数类型定位唯一的非静态 void(State) 方法，兼容新旧侧边栏。
+            val changeState =
+                runCatching { mainClass.getDeclaredMethod("changeState", stateClass) }.getOrElse {
+                    mainClass.declaredMethods.firstOrNull { method ->
+                        !java.lang.reflect.Modifier.isStatic(method.modifiers) &&
+                            method.returnType == Void.TYPE &&
+                            method.parameterCount == 1 &&
+                            method.parameterTypes[0] == stateClass &&
+                            !method.isSynthetic &&
+                            !method.name.contains("$")
+                    } ?: throw NoSuchMethodException("PanelMainView changeState(State) unavailable")
+                }
 
             handles += module.hook(bind).setId("flymefreeform.allapps.bind")
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept { chain ->
@@ -114,7 +127,16 @@ internal class SidebarHookInstaller(private val module: XposedModule, private va
             }
             val records = ColorOsToolCatalog(context, loader, ::log).build()
             if (records.isEmpty()) {
-                log(Log.WARN, "TOOL_CATALOG_EMPTY", null)
+                // 进程刚起时原厂 ToolEntryHelper 可能尚未 init；按原重试节奏稍后再枚举，
+                // 避免首次 TOOL_CATALOG_EMPTY 后就永久漏发（面板打开时仍会兜底重发）。
+                if (attempt < CONTEXT_RETRY_LIMIT) {
+                    Handler(Looper.getMainLooper()).postDelayed(
+                        { publishToolCatalog(loader, attempt + 1) },
+                        CONTEXT_RETRY_INTERVAL_MS,
+                    )
+                } else {
+                    log(Log.WARN, "TOOL_CATALOG_EMPTY", null)
+                }
                 return
             }
             context.sendBroadcast(

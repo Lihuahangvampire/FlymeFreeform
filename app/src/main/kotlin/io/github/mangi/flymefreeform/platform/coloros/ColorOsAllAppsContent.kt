@@ -11,13 +11,27 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import io.github.mangi.flymefreeform.window.AllAppsPanelGeometry
+import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 import java.lang.reflect.Proxy
 
-/** 仅适配已核对的 ColorOS 16.14.6 与 ColorOS 17.9.2；独立创建内容视图，不调用侧栏展开、点击全部或修改原生面板状态。 */
+/**
+ * 独立「全部」面板内容。
+ *
+ * 适配基线：ColorOS 16.14.6、ColorOS 17 / 侧边栏 17.9.2 与 17.13.0。
+ * 17.13.0 起 SmartSideBar 大幅 R8 混淆/内联：
+ * - `AllAppPanelView` 的构造器与 `showAllPanel` 被内联，改由 `UserPanelView.v0(v21, Z, Z)`
+ *   创建并经 `AsyncLayoutInflater` 异步 inflate；
+ * - `PanelMainView.changeState` 混淆为 `S(State)`；
+ * - `ViewDataHandlerImpl` / `SearchHelper` / `AppLabelData` / `EntryBean` 的 getter 被字段化或混淆；
+ * - `AllAppRecyclerAdapter` 的点击回调从 getter/setter 改为公开字段 `b(l31)`。
+ *
+ * 所有新路径均通过结构/类型定位并保留旧版回退，避免再次因小版本混淆漂移导致整块面板不可用。
+ */
 internal class ColorOsAllAppsContent(
-    loader: ClassLoader,
+    private val loader: ClassLoader,
     /**
      * @author bomo system_server 按手势真实方位下发的呼出侧；null 表示未下发。
      * 原厂 `MainPanelMainView.getMIsLeft()` 只在原厂自己的面板流程里被写入，
@@ -41,9 +55,48 @@ internal class ColorOsAllAppsContent(
     private val userClass = loader.loadClass(USER_CLASS)
     private val cardClass = loader.loadClass("com.coui.appcompat.cardview.COUICardView")
     private val handlerClass = loader.loadClass(HANDLER_CLASS)
-    private val handler = handlerClass.getField("INSTANCE").get(null)
-    private val getMain = handlerClass.getMethod("getMPanelMainView")
-    private val getResident = handlerClass.getMethod("getMResidentProcessHandler")
+    private val handler: Any =
+        runCatching { handlerClass.getField("INSTANCE").get(null) }.getOrNull()
+            ?: runCatching {
+                handlerClass.declaredFields
+                    .firstOrNull { Modifier.isStatic(it.modifiers) && it.type == handlerClass }
+                    ?.apply { isAccessible = true }
+                    ?.get(null)
+            }.getOrNull()
+            ?: throw IllegalStateException("VIEW_DATA_HANDLER_UNAVAILABLE")
+
+    private val getMainOld: Method? =
+        runCatching { handlerClass.getMethod("getMPanelMainView") }.getOrNull()
+    private val mainField: Field? =
+        if (getMainOld == null) {
+            runCatching {
+                handlerClass.declaredFields
+                    .firstOrNull { Modifier.isStatic(it.modifiers) && it.type == mainClass }
+                    ?.apply { isAccessible = true }
+            }.getOrNull()
+        } else {
+            null
+        }
+    private val getResidentOld: Method? =
+        runCatching { handlerClass.getMethod("getMResidentProcessHandler") }.getOrNull()
+    private val residentField: Field? =
+        if (getResidentOld == null) {
+            runCatching {
+                // 17.13 同时有 j(ISystemUiHandler) 与 l(IResidentProcessHandler)，必须按类型名精确优先，
+                // 否则可能拿到 ISystemUiHandler 导致 ready() 的 binder 存活校验永远失败。
+                val candidates =
+                    handlerClass.declaredFields.filter {
+                        Modifier.isStatic(it.modifiers) &&
+                            (IInterface::class.java.isAssignableFrom(it.type) || it.type.name.endsWith("IResidentProcessHandler"))
+                    }
+                (candidates.firstOrNull { it.type.name.endsWith("IResidentProcessHandler") }
+                    ?: candidates.firstOrNull())
+                    ?.apply { isAccessible = true }
+            }.getOrNull()
+        } else {
+            null
+        }
+
     private val getState = mainClass.getMethod("getMState")
     private val getUser = mainClass.getMethod("getMPanel")
     private val getLeft = mainClass.getMethod("getMIsLeft")
@@ -51,25 +104,140 @@ internal class ColorOsAllAppsContent(
     private val getWeight = cardClass.getMethod("getWeight")
     private val getColor = userClass.getMethod("getUserPanelBgColor")
     private val getSearch = allClass.getMethod("getSearchHelper")
-    private val getRouter = searchClass.getMethod("getAppDataHandler")
-    private val load = searchClass.getMethod("loadData")
-    private val stop = searchClass.getMethod("stopLoadData")
-    private val getSearchState = searchClass.getMethod("getSearchState")
-    private val getData = searchClass.getMethod("getCurrentDataList")
+
+    private val getRouterOld: Method? =
+        runCatching { searchClass.getMethod("getAppDataHandler") }.getOrNull()
+    private val loadOld: Method? =
+        runCatching { searchClass.getMethod("loadData") }.getOrNull()
+    private val stopOld: Method? =
+        runCatching { searchClass.getMethod("stopLoadData") }.getOrNull()
+    private val getSearchStateOld: Method? =
+        runCatching { searchClass.getMethod("getSearchState") }.getOrNull()
+    private val getDataOld: Method? =
+        runCatching { searchClass.getMethod("getCurrentDataList") }.getOrNull()
+    private val searchStateField: Field? =
+        if (getSearchStateOld == null) {
+            runCatching { searchClass.getField("I").takeIf { it.type == Boolean::class.javaPrimitiveType } }.getOrNull()
+        } else {
+            null
+        }
+    private val getDataNew: Method? =
+        if (getDataOld == null) runCatching { searchClass.getMethod("h") }.getOrNull() else null
+
+    // ColorOS 17.13：SearchHelper.b 为 Lazy<AllAppDataHandlerImpl>（R8 将 kotlin.Lazy 重命名为
+    // defpackage.zl1，不能按 kotlin.Lazy.isAssignableFrom 判断），c 为订阅回调用途的 w 消费者。
+    private val searchHandlerLazyField: Field? =
+        if (getRouterOld == null) {
+            runCatching {
+                searchClass.getDeclaredField("b").apply { isAccessible = true }
+                    .takeIf { field ->
+                        field.type.methods.any { it.name == "getValue" && it.parameterCount == 0 }
+                    }
+            }.getOrNull()
+        } else {
+            null
+        }
+    private val searchConsumerField: Field? =
+        if (getRouterOld == null) {
+            runCatching { searchClass.getDeclaredField("c").apply { isAccessible = true } }.getOrNull()
+        } else {
+            null
+        }
+
     private val dataClass = loader.loadClass(DATA_CLASS)
-    // ColorOS 17.9.2 起 getKey 由父类 TitleLabelData 提供，getMethod 仍可解析到。
-    private val getKey = dataClass.getMethod("getKey")
-    private val getEntry = dataClass.getMethod("getEntryBean")
-    private val getType = getEntry.returnType.getMethod("getType")
+    private val getKeyOld: Method? =
+        runCatching { dataClass.getMethod("getKey") }.getOrNull()
+    private val keyField: Field? =
+        if (getKeyOld == null) {
+            runCatching { dataClass.getField("b").takeIf { it.type == String::class.java } }.getOrNull()
+        } else {
+            null
+        }
+    private val getEntryOld: Method? =
+        runCatching { dataClass.getMethod("getEntryBean") }.getOrNull()
+    private val entryField: Field? =
+        if (getEntryOld == null) {
+            runCatching {
+                dataClass.getField("d").takeIf { it.type.name.endsWith("EntryBean") }
+            }.getOrNull()
+        } else {
+            null
+        }
+    private val getTypeOld: Method? =
+        getEntryOld?.let { runCatching { it.returnType.getMethod("getType") }.getOrNull() }
+    private val entryTypeField: Field? =
+        if (getTypeOld == null) {
+            runCatching {
+                loader.loadClass(ENTRY_BEAN_CLASS).getField("m")
+                    .takeIf { it.type == Int::class.javaPrimitiveType }
+            }.getOrNull()
+        } else {
+            null
+        }
+
     private val adapterClass = loader.loadClass(ADAPTER_CLASS)
-    private val getClick = adapterClass.getMethod("getOnItemClick")
-    private val setClick = adapterClass.getMethod("setOnItemClick", getClick.returnType)
-    private val invokeClick = getClick.returnType.getMethod("invoke", Any::class.java, Any::class.java)
+    private val getClickOld: Method? =
+        runCatching { adapterClass.getMethod("getOnItemClick") }.getOrNull()
+    private val setClickOld: Method? =
+        getClickOld?.let { runCatching { adapterClass.getMethod("setOnItemClick", it.returnType) }.getOrNull() }
+    private val clickField: Field? =
+        if (getClickOld == null) findAdapterClickField() else null
+    private val clickType: Class<*>? = getClickOld?.returnType ?: clickField?.type
+    private val invokeClick: Method? =
+        clickType?.let { type ->
+            type.methods.firstOrNull { it.name == "invoke" && it.parameterCount == 2 }
+        }
+
     private val nativeUnit = Unit
-    private val cancelSearch = allClass.getMethod("cancelSearchEditing", Boolean::class.javaPrimitiveType)
-    private val gap = runCatching {
-        loader.loadClass("com.oplus.smartsidebar.panelview.edgepanel.utils.MainPanelSizeHelper").getMethod("getPanelGap")
-    }.getOrNull()
+
+    // ColorOS 17.13 移除了 cancelSearchEditing 与 showAllPanel；新版取消搜索为 AllAppPanelView.b(AllAppPanelView)。
+    private val cancelSearchOld: Method? =
+        runCatching { allClass.getMethod("cancelSearchEditing", Boolean::class.javaPrimitiveType) }.getOrNull()
+    private val cancelSearchNew: Method? =
+        if (cancelSearchOld == null) {
+            runCatching {
+                allClass.declaredMethods.firstOrNull { method ->
+                    Modifier.isStatic(method.modifiers) &&
+                        method.returnType == java.lang.Void.TYPE &&
+                        method.parameterCount == 1 &&
+                        method.parameterTypes[0] == allClass &&
+                        method.name == "b"
+                }
+            }.getOrNull()
+        } else {
+            null
+        }
+    private val showAllPanelMethod: Method? =
+        runCatching { allClass.getMethod("showAllPanel", Boolean::class.javaPrimitiveType) }.getOrNull()
+    private val legacyConstructor: java.lang.reflect.Constructor<*>? =
+        runCatching { allClass.getConstructor(Context::class.java) }.getOrNull()
+    private val useNativeCreator = legacyConstructor == null || showAllPanelMethod == null
+    private val allAppCreator: Method? =
+        if (useNativeCreator) findNativeAllAppCreator() else null
+    private val allAppReadyField: Field? =
+        if (useNativeCreator) runCatching { allClass.getField("d") }.getOrNull() else null
+    private val userAllAppField: Field? =
+        if (useNativeCreator) runCatching { userClass.getField("f0") }.getOrNull() else null
+    private val userCallbackField: Field? =
+        if (useNativeCreator) runCatching { userClass.getField("z1") }.getOrNull() else null
+
+    private val sizeHelperClass =
+        runCatching { loader.loadClass(SIZE_HELPER_CLASS) }.getOrNull()
+    private val getPanelGapOld: Method? =
+        runCatching { sizeHelperClass?.getMethod("getPanelGap") }.getOrNull()
+    private val getPanelGapNew: Method? =
+        if (getPanelGapOld == null) {
+            runCatching {
+                sizeHelperClass?.methods?.firstOrNull { method ->
+                    Modifier.isStatic(method.modifiers) &&
+                        method.name == "b" &&
+                        method.parameterCount == 0 &&
+                        method.returnType == Int::class.javaPrimitiveType
+                }
+            }.getOrNull()
+        } else {
+            null
+        }
 
     // Service 使用平台默认主题；原厂内容依赖 App 的配置/主题包装，不能直接传 Service。
     private val context = themedContext(loader)
@@ -109,19 +277,6 @@ internal class ColorOsAllAppsContent(
         } else {
             null
         }
-    /**
-     * @author bomo 「附着平台玻璃」入口。该方法族会随侧边栏小版本漂移：
-     *  - 17.9.2：`r(View, boolean, boolean)`；
-     *  - 17.9.8 起：`r` 尾部新增一个 Int 参数，签名变为 `r(View, boolean, boolean, int)`。
-     * 反汇编其 Kotlin `$default` 合成方法（混淆名 `s`）确认三个参数默认值为
-     * `asBackground = true, withMaterial = true, extra = 0`，
-     * 故新签名的等价调用是 `invoke(helper, view, true, true, 0)`（见 [attachPlatformGlass]）。
-     *
-     * 两种签名都尝试，且全程 runCatching 兜底：找不到就返回 null，
-     * 由 [attachPlatformGlass] 回退窗口模糊 —— 绝不再让构造期的反射异常拖垮整个「全部」面板。
-     * （0.2.3 及以前正是死在裸 `getMethod("r", View, Z, Z)` 抛出的 NoSuchMethodException，
-     * 表现为 `ALL_APPS_SESSION_FAILED`，面板每次打开即失败。）
-     */
     private val glassApply: Method? = runCatching {
         glassHelperClass?.getMethod(
             "r",
@@ -138,10 +293,25 @@ internal class ColorOsAllAppsContent(
             Int::class.javaPrimitiveType,
         )
     }.getOrNull()
-    private val glassRelease: Method? = runCatching { glassHelperClass?.getMethod("H") }.getOrNull()
-    private val glassAlpha: Method? = runCatching {
-        glassHelperClass?.getMethod("S", Float::class.javaPrimitiveType)
+    // 17.13 起原 r 被合并为静态 `e(helper, view, z, i, mask)`：mask=4 表示 withMaterial=true。
+    private val glassApplyNew: Method? = runCatching {
+        glassHelperClass?.declaredMethods?.firstOrNull { method ->
+            Modifier.isStatic(method.modifiers) &&
+                method.returnType == Boolean::class.javaPrimitiveType &&
+                method.parameterCount == 5 &&
+                method.parameterTypes[0] == glassHelperClass &&
+                method.parameterTypes[1] == View::class.java &&
+                method.parameterTypes[2] == Boolean::class.javaPrimitiveType &&
+                method.parameterTypes[3] == Int::class.javaPrimitiveType &&
+                method.parameterTypes[4] == Int::class.javaPrimitiveType
+        }
     }.getOrNull()
+    private val glassRelease: Method? =
+        runCatching { glassHelperClass?.getMethod("H") }.getOrNull()
+            ?: runCatching { glassHelperClass?.getMethod("i") }.getOrNull()
+    private val glassAlpha: Method? =
+        runCatching { glassHelperClass?.getMethod("S", Float::class.javaPrimitiveType) }.getOrNull()
+            ?: runCatching { glassHelperClass?.getMethod("p", Float::class.javaPrimitiveType) }.getOrNull()
     private var glassHelper: Any? = null
     private var glassTried = false
 
@@ -149,9 +319,10 @@ internal class ColorOsAllAppsContent(
     var platformGlass = false
         private set
 
-    val view = construct(allClass) as ViewGroup
+    val view = constructAllPanel()
     private val search = getSearch.call(view)!!
-    val router = getRouter.call(search)!!
+    val router: Any? =
+        (getRouterOld?.let { runCatching { it.call(search) }.getOrNull() }) ?: runCatching { searchHandlerInstance() }.getOrNull()
     private var closed = false
     private var loading = false
     private var blur: Any? = null
@@ -167,9 +338,218 @@ internal class ColorOsAllAppsContent(
             log(Log.WARN, "ALL_APPS_SIGNATURE_REJECTED all=${allClass.name} card=${cardClass.name}", null)
             throw IllegalStateException("ALL_APPS_SIGNATURE_REJECTED")
         }
-        log(Log.INFO, "ALL_APPS_SHAPE all=${allClass.name} card=${cardClass.name} router=${getRouter.returnType.name}", null)
-        allClass.getMethod("showAllPanel", Boolean::class.javaPrimitiveType).call(view, leftSide())
+        log(
+            Log.INFO,
+            "ALL_APPS_SHAPE all=${allClass.name} card=${cardClass.name} " +
+                "router=${router?.javaClass?.name ?: "null"} nativeCreator=$useNativeCreator",
+            null,
+        )
+        if (useNativeCreator) {
+            log(Log.INFO, "ALL_APPS_NATIVE_CREATOR view=${view.javaClass.name} childCount=${view.childCount}", null)
+        } else {
+            showAllPanelMethod?.call(view, leftSide())
+        }
         tryAttachRecents()
+    }
+
+    private fun mainView(): Any? {
+        getMainOld?.let { method ->
+            runCatching { method.call(handler) }.getOrNull()?.let { return it }
+        }
+        val field = mainField ?: return null
+        return runCatching {
+            field.get(if (Modifier.isStatic(field.modifiers)) null else handler)
+        }.getOrNull()
+    }
+
+    private fun resident(): Any? {
+        getResidentOld?.let { method ->
+            runCatching { method.call(handler) }.getOrNull()?.let { return it }
+        }
+        val field = residentField ?: return null
+        return runCatching {
+            field.get(if (Modifier.isStatic(field.modifiers)) null else handler)
+        }.getOrNull()
+    }
+
+    private fun searchHandlerInstance(): Any? {
+        getRouterOld?.let { method ->
+            runCatching { method.call(search) }.getOrNull()?.let { return it }
+        }
+        val lazyField = searchHandlerLazyField ?: return null
+        val lazy = runCatching { lazyField.get(search) }.getOrNull() ?: return null
+        return runCatching { lazy.javaClass.getMethod("getValue").invoke(lazy) }.getOrNull()
+    }
+
+    private fun dataObserver(handler: Any): Any? {
+        handler.javaClass.fields.forEach { field ->
+            val value = runCatching {
+                field.isAccessible = true
+                field.get(handler)
+            }.getOrNull() ?: return@forEach
+            if (value !== handler &&
+                runCatching { value.javaClass.methods.any { it.name == "dispose" && it.parameterCount == 0 } }.getOrDefault(false)
+            ) {
+                return value
+            }
+        }
+        return null
+    }
+
+    private fun observerActive(observer: Any): Boolean =
+        runCatching { observer.javaClass.getMethod("isDisposed").invoke(observer) as? Boolean }
+            .getOrNull()
+            ?.let { !it }
+            ?: true
+
+    private fun subscribeNewIfNeeded() {
+        val handler = searchHandlerInstance() ?: return
+        dataObserver(handler)?.takeIf { observerActive(it) }?.let { return }
+        val consumer = searchConsumerField?.let { runCatching { it.get(search) }.getOrNull() } ?: return
+        val subscribe = handler.javaClass.methods.firstOrNull { method ->
+            !Modifier.isStatic(method.modifiers) &&
+                method.returnType == java.lang.Void.TYPE &&
+                method.parameterCount == 1 &&
+                method.parameterTypes[0].isInstance(consumer)
+        } ?: return
+        try {
+            subscribe.call(handler, consumer)
+        } catch (exception: Exception) {
+            log(Log.WARN, "ALL_APPS_DATA_SUBSCRIBE_FAILED", exception)
+        }
+    }
+
+    private fun unsubscribeNew() {
+        val handler = searchHandlerInstance() ?: return
+        val observer = dataObserver(handler) ?: return
+        try {
+            observer.javaClass.getMethod("dispose").invoke(observer)
+            log(Log.INFO, "ALL_APPS_DATA_UNSUBSCRIBED", null)
+        } catch (exception: Exception) {
+            log(Log.WARN, "ALL_APPS_DATA_UNSUBSCRIBE_FAILED", exception)
+        }
+    }
+
+    private fun currentData(): List<*>? {
+        getDataOld?.let { method ->
+            return runCatching { method.call(search) as? List<*> }.getOrNull()
+        }
+        return getDataNew?.let { method ->
+            runCatching { method.call(search) as? List<*> }.getOrNull()
+        }
+    }
+
+    private fun currentSearchActive(): Boolean {
+        getSearchStateOld?.let { method ->
+            return runCatching { method.call(search) == true }.getOrDefault(false)
+        }
+        val field = searchStateField ?: return false
+        return runCatching { field.getBoolean(search) }.getOrDefault(false)
+    }
+
+    private fun itemKey(data: Any): String? {
+        getKeyOld?.let { method ->
+            runCatching { method.call(data) as? String }.getOrNull()?.let { return it }
+        }
+        val field = keyField ?: return null
+        return runCatching { field.get(data) as? String }.getOrNull()
+    }
+
+    private fun itemEntry(data: Any): Any? {
+        getEntryOld?.let { method ->
+            runCatching { method.call(data) }.getOrNull()?.let { return it }
+        }
+        val field = entryField ?: return null
+        return runCatching { field.get(data) }.getOrNull()
+    }
+
+    private fun entryIsTool(entry: Any): Boolean {
+        getTypeOld?.let { method ->
+            return runCatching { (method.call(entry) as? Number)?.toInt() == 0 }.getOrDefault(false)
+        }
+        val field = entryTypeField ?: return false
+        return runCatching { (field.get(entry) as? Number)?.toInt() == 0 }.getOrDefault(false)
+    }
+
+    private fun beanString(bean: Any, oldMethod: String, newField: String): String? {
+        runCatching { bean.javaClass.getMethod(oldMethod).invoke(bean) as? String }.getOrNull()?.let { return it }
+        return runCatching { bean.javaClass.getField(newField).get(bean) as? String }.getOrNull()
+    }
+
+    private fun findAdapterClickField(): Field? {
+        val candidates =
+            adapterClass.fields.filter { field ->
+                Modifier.isPublic(field.modifiers) &&
+                    !Modifier.isStatic(field.modifiers) &&
+                    field.type.isInterface &&
+                    !field.type.name.startsWith("java.") &&
+                    !field.type.name.startsWith("kotlin.") &&
+                    field.type.methods.any { it.name == "invoke" && it.parameterCount == 2 }
+            }
+        // 17.13：b = onItemClick、c = onItemLongClick、d/e = v21 展开/收起。
+        return candidates.firstOrNull { it.name == "b" } ?: candidates.firstOrNull()
+    }
+
+    private fun findNativeAllAppCreator(): Method? {
+        val candidates =
+            userClass.declaredMethods.filter { method ->
+                !Modifier.isStatic(method.modifiers) &&
+                    !method.isSynthetic &&
+                    method.returnType == java.lang.Void.TYPE &&
+                    method.parameterCount == 3 &&
+                    method.parameterTypes[0].isInterface &&
+                    method.parameterTypes[1] == Boolean::class.javaPrimitiveType &&
+                    method.parameterTypes[2] == Boolean::class.javaPrimitiveType
+            }
+        return candidates.firstOrNull { it.name == "v0" } ?: candidates.firstOrNull()
+    }
+
+    /**
+     * ColorOS 17.13+：`AllAppPanelView` 构造器被内联，只能借原生 `UserPanelView.v0(v21, Z, Z)`
+     * 创建。创建后立刻调用原生 `H()` 取消它排队的 200ms 原生入场动画，并把 `f0` 拆离/复位，
+     * 使原厂状态机不受本次自建内容影响；异步 inflate 继续在自建 view 上完成。
+     */
+    private fun constructAllPanel(): ViewGroup {
+        if (!useNativeCreator) return construct(allClass) as ViewGroup
+        val main = mainView() ?: throw IllegalStateException("ALL_APPS_MAIN_VIEW_UNAVAILABLE")
+        val user = (runCatching { getUser.call(main) }.getOrNull() as? ViewGroup)
+            ?: throw IllegalStateException("ALL_APPS_USER_PANEL_UNAVAILABLE")
+        val creator = allAppCreator
+            ?: throw IllegalStateException("ALL_APPS_NATIVE_CREATOR_UNAVAILABLE user=${userClass.name}")
+        val callbackType = creator.parameterTypes[0]
+        val callback = Proxy.newProxyInstance(
+            callbackType.classLoader ?: javaClass.classLoader,
+            arrayOf(callbackType),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "invoke" -> Unit
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === args?.firstOrNull()
+                "toString" -> "AllAppPanelCreatorCallback"
+                else -> null
+            }
+        }
+        try {
+            creator.call(user, callback, false, false)
+        } catch (exception: Exception) {
+            throw IllegalStateException("ALL_APPS_NATIVE_CREATE_FAILED ${exception.message}", exception)
+        }
+        // 取消 v0 末尾 postDelayed(wi3, 200) 触发的原生入场动画/F0 状态迁移。
+        runCatching { userClass.getMethod("H").invoke(user) }
+            .onFailure { log(Log.WARN, "ALL_APPS_NATIVE_RESET_FAILED", it) }
+        val created =
+            (runCatching { userClass.getMethod("getMAllAppPanel").invoke(user) }.getOrNull()
+                ?: runCatching { userAllAppField?.get(user) }.getOrNull()) as? ViewGroup
+                ?: throw IllegalStateException("ALL_APPS_NATIVE_CREATE_EMPTY")
+        // 拆离并复位，避免原厂之后复用/展开这个已被本窗口接管的 view。
+        runCatching {
+            if (created.parent === user) user.removeView(created)
+        }.onFailure { log(Log.WARN, "ALL_APPS_NATIVE_DETACH_FAILED", it) }
+        runCatching { userAllAppField?.set(user, null) }
+        runCatching { userCallbackField?.set(user, null) }
+        runCatching { userClass.getMethod("H").invoke(user) }
+        created.alpha = 1f
+        return created
     }
 
     /**
@@ -196,28 +576,47 @@ internal class ColorOsAllAppsContent(
         }
     }
 
-    fun ready(): Boolean = view.childCount > 0 && getMain.call(handler) != null &&
-        (getResident.call(handler) as? IInterface)?.asBinder()?.isBinderAlive == true
+    fun ready(): Boolean {
+        val initialized =
+            if (useNativeCreator) {
+                allAppReadyField?.let { runCatching { it.getBoolean(view) }.getOrDefault(false) } ?: true
+            } else {
+                true
+            }
+        return view.childCount > 0 && initialized && mainView() != null &&
+            (resident() as? IInterface)?.asBinder()?.isBinderAlive == true
+    }
 
-    fun sidebarHidden(): Boolean = (getMain.call(handler)?.let { getState.call(it) } as? Enum<*>)?.name == "FLOAT_BAR_SHOWING"
+    fun sidebarHidden(): Boolean = (mainView()?.let { getState.call(it) } as? Enum<*>)?.name == "FLOAT_BAR_SHOWING"
 
     /**
      * 面板呼出方位：优先用模块下发的真实方位；未下发时回退原厂标志位
      * （保持 ColorOS 16 等旧路径行为不变）。
      */
     fun leftSide(): Boolean =
-        leftSideOverride ?: getMain.call(handler)?.let { getLeft.call(it) as Boolean } ?: false
+        leftSideOverride ?: mainView()?.let { getLeft.call(it) as Boolean } ?: false
 
     fun startLoading() {
         if (closed || loading) return
         loading = true
-        load.call(search)
+        if (getRouterOld != null) {
+            loadOld?.call(search)
+        } else {
+            // 17.13：UserPanelView.v0 创建 SearchHelper 时已自动订阅 AllAppDataHandlerImpl；
+            // 仅当订阅缺失（旧订阅被释放等）时补订阅，避免重复观察导致回调重复。
+            subscribeNewIfNeeded()
+        }
     }
 
     fun refresh() {
         if (closed || !loading) return
-        stop.call(search)
-        load.call(search)
+        if (getRouterOld != null) {
+            stopOld?.call(search)
+            loadOld?.call(search)
+        } else {
+            unsubscribeNew()
+            subscribeNewIfNeeded()
+        }
     }
 
     fun bindClose(action: () -> Unit) {
@@ -273,25 +672,38 @@ internal class ColorOsAllAppsContent(
     }
 
     fun bindAdapter(adapter: Any, onClick: (Boolean, () -> Unit) -> Unit) {
-        val original = getClick.call(adapter) ?: return
-        val callback = Proxy.newProxyInstance(getClick.returnType.classLoader, arrayOf(getClick.returnType)) { proxy, method, args ->
+        if (closed) return
+        val field = clickField
+        val getClick = getClickOld
+        val original =
+            if (getClick != null) {
+                runCatching { getClick.call(adapter) }.getOrNull()
+            } else {
+                field?.let { runCatching { it.get(adapter) }.getOrNull() }
+            }
+        val clickClass = clickType
+        val invoke = invokeClick
+        if (original == null || clickClass == null || invoke == null) {
+            log(Log.WARN, "ALL_APPS_ADAPTER_CLICK_UNAVAILABLE adapter=${adapter.javaClass.name}", null)
+            return
+        }
+        val callback = Proxy.newProxyInstance(clickClass.classLoader ?: javaClass.classLoader, arrayOf(clickClass)) { proxy, method, args ->
             when (method.name) {
                 "invoke" -> {
                     if (!closed) {
                         val index = args?.getOrNull(0) as? Int
-                        val clickType = args?.getOrNull(1) as? Int
-                        val list = getData.call(search) as? List<*>
+                        val clickTypeValue = args?.getOrNull(1) as? Int
+                        val list = currentData()
                         val data = index?.let { list?.getOrNull(it) }
-                        if (data != null && clickType != null && dataClass.isInstance(data)) {
-                            val key = getKey.call(data)
-                            val entry = getEntry.call(data)
-                            val tool = entry != null && getType.call(entry) == 0
-                            if (!tool) {
+                        if (data != null && clickTypeValue != null && dataClass.isInstance(data)) {
+                            val key = itemKey(data)
+                            val entry = itemEntry(data)
+                            val tool = entry != null && entryIsTool(entry)
+                            if (!tool && entry != null) {
                                 // 应用条目：计入「最近小窗」（工具不是应用，不记）。
                                 runCatching {
-                                    val beanClass = entry?.javaClass
-                                    val pkg = beanClass?.getMethod("getPkg")?.invoke(entry) as? String
-                                    val activity = beanClass?.getMethod("getActivity")?.invoke(entry) as? String
+                                    val pkg = beanString(entry, "getPkg", "p")
+                                    val activity = beanString(entry, "getActivity", "q")
                                     if (!pkg.isNullOrEmpty() && !activity.isNullOrEmpty()) {
                                         onRecentCandidate(ComponentName(pkg, activity))
                                     }
@@ -299,9 +711,12 @@ internal class ColorOsAllAppsContent(
                             }
                             onClick(tool) {
                                 // 动画期间目录可能刷新，执行前按原条目标识重新定位，不能复用旧索引。
-                                val current = getData.call(search) as? List<*>
-                                val targetIndex = current?.indexOfFirst { it != null && dataClass.isInstance(it) && getKey.call(it) == key } ?: -1
-                                if (!closed && targetIndex >= 0) invokeClick.call(original, targetIndex, clickType)
+                                val current = currentData()
+                                val targetIndex =
+                                    current?.indexOfFirst { item ->
+                                        item != null && dataClass.isInstance(item) && itemKey(item) == key
+                                    } ?: -1
+                                if (!closed && targetIndex >= 0) invoke.call(original, targetIndex, clickTypeValue)
                             }
                         }
                     }
@@ -310,20 +725,40 @@ internal class ColorOsAllAppsContent(
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()
                 "toString" -> "AllAppsClickCallback"
-                else -> throw UnsupportedOperationException(method.name)
+                else -> null
             }
         }
-        setClick.call(adapter, callback)
+        try {
+            if (getClickOld != null) {
+                setClickOld?.call(adapter, callback)
+            } else {
+                field?.set(adapter, callback)
+            }
+        } catch (exception: Exception) {
+            log(Log.WARN, "ALL_APPS_ADAPTER_BIND_FAILED adapter=${adapter.javaClass.name}", exception)
+        }
     }
 
     fun leaveSearch(): Boolean {
-        if (getSearchState.call(search) != true) return false
-        cancelSearch.call(view, true)
-        return true
+        if (!currentSearchActive()) return false
+        return try {
+            if (cancelSearchOld != null) {
+                cancelSearchOld.call(view, true)
+                true
+            } else if (cancelSearchNew != null) {
+                cancelSearchNew.invoke(null, view)
+                true
+            } else {
+                false
+            }
+        } catch (exception: Exception) {
+            log(Log.WARN, "ALL_APPS_LEAVE_SEARCH_FAILED", exception)
+            false
+        }
     }
 
     fun createCard(): FrameLayout {
-        val original = getMain.call(handler)?.let { getUser.call(it) }
+        val original = mainView()?.let { getUser.call(it) }
             ?: throw IllegalStateException("SIDEBAR_STYLE_NOT_READY")
         val surface = construct(cardClass) as FrameLayout
         cardClass.getMethod("setRadius", Float::class.javaPrimitiveType).call(surface, getRadius.call(original))
@@ -401,14 +836,13 @@ internal class ColorOsAllAppsContent(
 
     /**
      * 尝试用原生 SidebarPlatformBlurHelper 给卡片附着 posteffect 背景模糊。
-     * 只尝试一次：类/方法缺失、系统不支持（r 返回 false）或抛错都保持窗口模糊回退方案。
+     * 只尝试一次：类/方法缺失、系统不支持或抛错都保持窗口模糊回退方案。
      * 可用 `adb shell settings put global flymefreeform_platform_blur 0` 强制走回退方案。
      */
     private fun attachPlatformGlass() {
         if (platformGlass || glassTried) return
         glassTried = true
         val type = glassHelperClass ?: return
-        val apply = glassApply ?: return
         val surface = card ?: return
         val enabled =
             runCatching {
@@ -417,13 +851,17 @@ internal class ColorOsAllAppsContent(
         if (enabled == 0) return
         runCatching {
             val helper = type.getConstructor().newInstance()
-            // r(view, asBackground=true, withMaterial=true)：与原生面板一致的附着方式。
-            // 17.9.8+ 的 r 尾插一个 Int 参数（默认 0，见 glassApply 注释），按实参个数适配；
-            // 显式传 0 与原生 `$default` 取到的默认值等价。
-            val applied = if (apply.parameterCount >= 4) {
-                apply.invoke(helper, surface, true, true, 0)
-            } else {
-                apply.invoke(helper, surface, true, true)
+            // 17.9.x: r(view, true, true[, 0])；17.13: 静态 e(helper, view, true, 0, mask=4)。
+            val applied: Any? = when {
+                glassApply != null -> {
+                    if (glassApply.parameterCount >= 4) {
+                        glassApply.invoke(helper, surface, true, true, 0)
+                    } else {
+                        glassApply.invoke(helper, surface, true, true)
+                    }
+                }
+                glassApplyNew != null -> glassApplyNew.invoke(null, helper, surface, true, 0, 4)
+                else -> null
             }
             if (applied == true) {
                 glassHelper = helper
@@ -433,7 +871,7 @@ internal class ColorOsAllAppsContent(
                 cardClass.getMethod("setCardBackgroundColor", Int::class.javaPrimitiveType).call(surface, 0)
                 surface.elevation = 0f
             }
-        }
+        }.onFailure { log(Log.WARN, "PLATFORM_GLASS_ATTACH_FAILED", it) }
     }
 
     fun updateBlur(alpha: Float) {
@@ -447,10 +885,20 @@ internal class ColorOsAllAppsContent(
         card?.let { updateShadow?.call(null, it, alpha) }
     }
 
+    private fun panelGap(): Int {
+        getPanelGapOld?.let { method ->
+            runCatching { method.invoke(null) as? Int }.getOrNull()?.let { return it }
+        }
+        getPanelGapNew?.let { method ->
+            runCatching { method.invoke(null) as? Int }.getOrNull()?.let { return it }
+        }
+        return 0
+    }
+
     fun dimensions() = AllAppsPanelGeometry.Dimensions(
         dimension("all_app_panel_max_width"), dimension("all_app_panel_max_height"),
         dimension("all_app_panel_height_small_portrait"), dimension("all_app_panel_margin_min"),
-        dimension("all_app_panel_margin_max"), gap?.call(null) as? Int ?: 0,
+        dimension("all_app_panel_margin_max"), panelGap(),
     )
 
     fun mode(): AllAppsPanelGeometry.Mode {
@@ -504,7 +952,11 @@ internal class ColorOsAllAppsContent(
             // ColorOS 17 已移除旧的搜索动画访问器；关闭时只需停止数据加载即可。
         } finally {
             try {
-                if (loading) stop.call(search)
+                if (getRouterOld != null) {
+                    if (loading) stopOld?.call(search)
+                } else {
+                    unsubscribeNew()
+                }
             } finally {
                 try {
                     glassHelper?.let { helper -> runCatching { glassRelease?.invoke(helper) } }
@@ -547,7 +999,7 @@ internal class ColorOsAllAppsContent(
 
     @Suppress("DiscouragedApi")
     private fun themedContext(loader: ClassLoader): Context {
-        val native = (getMain.call(handler) as? View)?.context
+        val native = (mainView() as? View)?.context
             ?: loader.loadClass("com.coloros.common.App").getField("sContext").get(null) as? Context
             ?: throw IllegalStateException("ALL_APPS_THEME_CONTEXT_UNAVAILABLE")
         // @author bomo 2026-10 加固：主题属性随侧边栏版本可能漂移，改为宽容校验（记录日志，
@@ -583,6 +1035,8 @@ internal class ColorOsAllAppsContent(
         const val HANDLER_CLASS = "com.oplus.smartsidebar.panelview.edgepanel.data.viewdatahandlers.ViewDataHandlerImpl"
         const val MAIN_CLASS = "com.oplus.smartsidebar.panelview.edgepanel.PanelMainView"
         const val USER_CLASS = "com.oplus.smartsidebar.panelview.edgepanel.mainpanel.UserPanelView"
+        const val ENTRY_BEAN_CLASS = "com.oplus.smartsidebar.panelview.edgepanel.data.entrybeans.models.beans.EntryBean"
+        const val SIZE_HELPER_CLASS = "com.oplus.smartsidebar.panelview.edgepanel.utils.MainPanelSizeHelper"
 
         /** ColorOS 17 原生玻璃：posteffect 背景模糊附着辅助类。 */
         const val GLASS_HELPER_CLASS = "com.oplus.smartsidebar.utils.SidebarPlatformBlurHelper"
