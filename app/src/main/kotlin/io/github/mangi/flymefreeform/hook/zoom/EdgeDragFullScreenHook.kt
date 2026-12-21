@@ -4,11 +4,13 @@ import android.graphics.Point
 import android.graphics.Region
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import java.lang.reflect.Method
+import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -32,13 +34,20 @@ import kotlin.math.abs
  *
  * 不改窗口尺寸、不自己执行全屏：只把系统本来就有的判定放开，动作仍由系统完成。
  * 因此关掉开关（甚至撤钩）之后，窗口状态不会残留半途的中间态。
+ *
+ * 2026-12-22 C17 用户反馈「浮窗里面靠近边缘的部分不能被点击」：28dp 的侧边带从顶部 40dp
+ * 一直铺到底，应用顶栏的返回/菜单、底部的发送按钮都落在 caption 触摸区里，点击被拖拽优先吃掉。
+ * 同步 Free 后续修复（`90ce0b2` 底部 96dp 让位、`7addcb6` 收窄到 12dp 并把起拖点下移到 72dp）。
  */
 internal class EdgeDragFullScreenHook(
     private val module: XposedModule,
     private val configuration: ProcessConfiguration,
     private val logger: (priority: Int, code: String, throwable: Throwable?) -> Unit,
 ) {
-    private val density = android.content.res.Resources.getSystem().displayMetrics.density
+    /** 密度现取：安装期缓存会在显示大小/分辨率变更后漂移 dp 折算。 */
+    private val density: Float
+        get() = android.content.res.Resources.getSystem().displayMetrics.density
+
     private val reported = AtomicBoolean(false)
 
     /** 本次拖动的起点横坐标（按任务记）：用来算「向外拉了多少」。 */
@@ -50,8 +59,21 @@ internal class EdgeDragFullScreenHook(
     /** 本次拖的是哪一侧：5 = 左边缘，7 = 右边缘（由动作判定钩子写入）。 */
     private val sides = ConcurrentHashMap<Int, Int>()
 
-    /** 每个 caption 触摸区管理器当前的窗口缩放：分区域尺寸必须除以它（与系统同名算法一致）。 */
-    private val regionScales = ConcurrentHashMap<Any, Float>()
+    /**
+     * 每个 caption 触摸区管理器当前的窗口缩放：分区域的尺寸必须除以它（与系统同名算法一致）。
+     * 弱键 + 同步访问：强键会拖住已销毁窗口的区域管理器，system_server 慢泄漏。
+     */
+    private val regionScales = WeakHashMap<Any, Float>()
+
+    /** 已见 caption（弱引用）：开关变化时逐个触发触摸区重算，及时并入/撤销左右触摸带。 */
+    private val captions = WeakHashMap<Any, Unit>()
+
+    /** caption 自身的无参 `updateTouchRegion()`，用于主动触发系统按当前开关重算触摸区。 */
+    private var refreshTouchRegion: Method? = null
+
+    /** 最近一次已应用到触摸区的开关状态：仅变化时重算。 */
+    @Volatile
+    private var appliedActive: Boolean? = null
 
     fun install(classLoader: ClassLoader) {
         val regionClass = loadClass(classLoader, TOUCH_REGION_MGR)
@@ -63,8 +85,39 @@ internal class EdgeDragFullScreenHook(
         val installed = hookActionFlag(regionClass) + hookMaxingRegion(scaleClass) + hookTouchRegion(regionClass)
         if (installed == 0) {
             logger(Log.WARN, "EDGE_DRAG_NO_METHOD", null)
-        } else {
-            logger(Log.INFO, "EDGE_DRAG_INSTALLED_n" + installed, null)
+            return
+        }
+        logger(Log.INFO, "EDGE_DRAG_INSTALLED_n" + installed, null)
+        refreshTouchRegion =
+            runCatching {
+                val captionClass = classLoader.loadClass(FLEXIBLE_CAPTION_VIEW)
+                OemReflect.method(captionClass, "updateTouchRegion", 0)
+            }.getOrNull()
+        if (refreshTouchRegion == null) {
+            logger(Log.WARN, "EDGE_DRAG_REFRESH_METHOD_MISSING", null)
+        }
+        // 开关切换后已打开的 caption 不会自行重算，需主动触发，否则旧触摸带会残留到下次系统布局。
+        configuration.observe { snapshot -> onSettingsChanged(snapshot.edgeDragFullScreenActive) }
+    }
+
+    /** 开关变化时重算所有已见 caption 的触摸区：关闭即撤销并入的左右触摸带，开启则重新并入。 */
+    private fun onSettingsChanged(active: Boolean) {
+        if (appliedActive == active) return
+        appliedActive = active
+        val refresh = refreshTouchRegion ?: return
+        val seen = synchronized(captions) { captions.keys.toList() }
+        for (caption in seen) {
+            // 回调线程不定（设置推送/forceReload 兜底在调用方线程同步派发）；
+            // caption 属 android.ui 线程，必须 post 回其自身 Handler 重算（与贴边白条同范式）。
+            val handler = (caption as? View)?.handler
+            if (handler == null) {
+                // 未附着窗口：无触摸区可重算；重新附着时系统会再次触发 updateTouchRegion。
+                continue
+            }
+            handler.post {
+                runCatching { refresh.invoke(caption) }
+                    .onFailure { logger(Log.WARN, "EDGE_DRAG_TOUCH_REGION_REFRESH_FAILED", it) }
+            }
         }
     }
 
@@ -94,11 +147,16 @@ internal class EdgeDragFullScreenHook(
                 6, 7 -> if (taskId >= 0) sides[taskId] = 7
             }
             if (original != 0) return@hook original
-            if (width <= 0 || height <= 0 || x < 0 || y < 0) return@hook original
+            // 窗外防穿透会把坐标空间扩到窗口外，仅窗口内且位于可拖带内才改判。
+            if (width <= 0 || height <= 0 || x <= 0 || x >= width || y < 0) return@hook original
             // 顶部留给横条与按钮（固定 dp，按缩放折算；不用比例：横屏窗口矮，按比例会把侧边拖区吃掉一大块）。
-            val scale = regionScales[chain.thisObject] ?: 1f
+            val scale = synchronized(regionScales) { regionScales[chain.thisObject] } ?: 1f
             val topBar = ((TOP_BAR_DP * density) / scale).toInt()
             if (y < topBar) return@hook original
+            // 底部同样让出（见 hookTouchRegion），与可触摸区域范围一致。
+            val bottomInset = ((BOTTOM_BAR_DP * density) / scale).toInt()
+            val bottom = height - bottomInset
+            if (y > bottom) return@hook original
             val edge = ((EDGE_DP * density) / scale).toInt()
             if (x > edge && x < width - edge) return@hook original
             val side = if (x <= edge) 5 else 7
@@ -124,7 +182,20 @@ internal class EdgeDragFullScreenHook(
             // 一次拖动 = 连续的一串询问；间隔超过 GESTURE_GAP_MS 视为重新起手。
             val now = SystemClock.uptimeMillis()
             val previousAt = lastSeen[taskId] ?: 0L
-            if (now - previousAt > GESTURE_GAP_MS) startPoints[taskId] = point.x
+            if (now - previousAt > GESTURE_GAP_MS) {
+                // 新拖动开始时顺带清理早已结束的其他任务：三张表只增不减，
+                // 不清理会在 system_server 慢泄漏。间隔超过 GESTURE_GAP_MS 即
+                // 不在拖动中，移除不影响进行中的手势。
+                for (entry in lastSeen.entries) {
+                    val staleId = entry.key
+                    if (staleId != taskId && now - entry.value > GESTURE_GAP_MS) {
+                        lastSeen.remove(staleId)
+                        startPoints.remove(staleId)
+                        sides.remove(staleId)
+                    }
+                }
+                startPoints[taskId] = point.x
+            }
             lastSeen[taskId] = now
             val startX = startPoints[taskId] ?: point.x
             // 只看「被拖的那一侧」是否朝屏幕外走：横向屏幕左右两端到中心距离差很大，
@@ -166,22 +237,30 @@ internal class EdgeDragFullScreenHook(
         val method = OemReflect.method(regionClass, "updateTouchRegion", 7) ?: return 0
         return hook(method, "flymefreeform.edge_drag.region") { chain ->
             val result = chain.proceed()
-            if (!configuration.snapshot.edgeDragFullScreenActive) return@hook result
+            val caption = chain.getArg(5)
+            if (caption != null) {
+                synchronized(captions) { captions[caption] = Unit }
+            }
+            if (caption == null || !configuration.snapshot.edgeDragFullScreenActive) return@hook result
             runCatching {
                 val height = chain.getArg(0) as? Int ?: return@runCatching
                 val width = chain.getArg(1) as? Int ?: return@runCatching
-                val caption = chain.getArg(5) ?: return@runCatching
                 if (width <= 0 || height <= 0) return@runCatching
                 val region = OemReflect.readField(chain.thisObject, "mRegion") as? Region
                     ?: return@runCatching
                 val scale = (chain.getArg(4) as? Float)?.takeIf { it > 0f } ?: 1f
-                regionScales[chain.thisObject] = scale
+                synchronized(regionScales) { regionScales[chain.thisObject] = scale }
                 val band = ((EDGE_DP * density) / scale).toInt()
                 val top = ((TOP_BAR_DP * density) / scale).toInt()
                 if (band <= 0 || top >= height) return@runCatching
+                // 底部需让出：横屏小窗的输入框/发送按钮紧贴窗口下沿与右沿；
+                // 侧边可拖区若一直延伸到底部，会将「发送」这类边缘按钮的点击转给标题栏。
+                val bottomInset = ((BOTTOM_BAR_DP * density) / scale).toInt()
+                val bottom = (height - bottomInset).coerceAtLeast(top)
+                if (bottom <= top) return@runCatching
                 val merged = Region(region)
-                merged.op(Region(0, top, band, height), Region.Op.UNION)
-                merged.op(Region(width - band, top, width, height), Region.Op.UNION)
+                merged.op(Region(0, top, band, bottom), Region.Op.UNION)
+                merged.op(Region(width - band, top, width, bottom), Region.Op.UNION)
                 OemReflect.callOne(caption, "updateTouchableRegion", merged)
             }
             result
@@ -221,22 +300,36 @@ internal class EdgeDragFullScreenHook(
     private companion object {
         const val TOUCH_REGION_MGR = "com.android.server.wm.FlexibleCaptionViewTouchRegionMgr"
         const val SCALE_MANAGER = "com.android.server.wm.FlexibleTaskScaleManager"
+        const val FLEXIBLE_CAPTION_VIEW = "com.android.server.wm.FlexibleCaptionView"
 
         /**
-         * 侧边可拖区域宽度（dp）。
+         * 侧边可拖区域宽度（dp）：太宽会抢走应用内容边缘的点击。
          *
-         * 由 18dp 放大到 28dp（用户 2026-12-02 反馈「触发区域太小、要多按几次才中」）：
+         * 由 28dp 收窄到 12dp（用户 2026-12-22 C17 反馈「浮窗里面靠近边缘的部分不能被点击」）：
+         * 28dp 带从顶部 40dp 一直延伸到底，应用顶栏的返回/菜单、底部输入行的发送按钮都落在
+         * caption 触摸区里，点击被拖拽优先吃掉。同步 Free `7addcb6`（2026-12-09）的修复：
+         * 带宽 18dp→12dp、起拖点 40dp→72dp；再叠加 `90ce0b2` 的底部 96dp 让位。
+         *
          * 这条带子同时决定「手指按这里能不能被 caption 收到」（见 [hookTouchRegion]）与
          * 「按到了算不算左右边缘」（见 [hookActionFlag]），改一处两处同时生效。
-         *
-         * 代价：窗口内侧贴着边缘的 28dp 里，应用自身的点击会被拖拽优先吃掉。
-         * 28dp 在 640dpi 上约 75px，仍在「手指宽度的一半」以内，取不到再往外靠就是窗口边框
-         * 本身，所以没有继续加大。
          */
-        const val EDGE_DP = 28f
+        const val EDGE_DP = 12f
 
-        /** 顶部留给横条与按钮的高度（dp）：固定值，按窗口缩放折算，别用比例。 */
-        const val TOP_BAR_DP = 40f
+        /**
+         * 顶部留给横条与按钮的高度（dp）：固定值，按窗口缩放折算，别用比例。
+         *
+         * 40dp 仅让出系统横条本身；应用自身的标题栏/工具栏通常还需 2～3 行，
+         * 其返回键、菜单键正好落在左右两条可拖带内。因此提升至 72dp，让出常见应用顶栏。
+         */
+        const val TOP_BAR_DP = 72f
+
+        /**
+         * 侧边可拖区在窗口底部让出的高度（dp）。
+         *
+         * 横屏小窗输入行紧贴底部，发送按钮常落在右侧带内；不让出该段，
+         * 点击会被 caption 的可触摸区域接收，表现为「输入框可点、发送不可点」。
+         */
+        const val BOTTOM_BAR_DP = 96f
 
         /** 向外拉这么多 dp 就判定为「要全屏」：随便拉一点点即可，不用拖到屏幕边缘。 */
         const val OUTWARD_DP = 12f

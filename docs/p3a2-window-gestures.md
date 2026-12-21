@@ -18,8 +18,9 @@
 
 补三处，缺一不可：
 
-1. `FlexibleCaptionViewTouchRegionMgr#updateTouchRegion`：把左右各 18dp 一条并进 caption 的
-   `mRegion`（不并进去，触摸到不了 caption，后面改判也没机会执行）；
+1. `FlexibleCaptionViewTouchRegionMgr#updateTouchRegion`：把左右各 12dp 一条并进 caption 的
+   `mRegion`（不并进去，触摸到不了 caption，后面改判也没机会执行）；顶部 72dp 以下才开始计入，
+   底部 96dp 让给应用输入行，避免吃掉应用顶栏与底部发送按钮的点击；
 2. `getFlexibleTaskActionFlag`：原始返回 0（不在任何缩放区）且落在左右两条里时改判为 5 / 7；
 3. `FlexibleTaskScaleManager#isInMaxingRegion`：只看「被拖的那一侧是否朝屏幕外走」，
    超过 12dp 即判定最大化，松手由系统自己的 `fullScreenByScale` 全屏。
