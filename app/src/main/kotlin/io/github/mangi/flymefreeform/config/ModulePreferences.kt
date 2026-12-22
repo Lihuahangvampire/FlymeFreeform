@@ -406,7 +406,7 @@ internal object ModulePreferences {
 
     /**
      * @author bomo 滚动文字在状态栏内的垂直位置（0..100，归一化，跨设备自适应）：
-     * 0 = 文字底部贴状态栏底边，100 = 文字顶部贴状态栏顶边，50 = 旧版默认位置（居中偏下 4dp）。
+     * 0 = 文字字形底部贴状态栏底边，100 = 文字字形顶部贴状态栏顶边，50 = 状态栏垂直几何居中（默认）。
      * 实际像素范围在运行时按目标设备状态栏高度折算，不写死分辨率。
      */
     const val KEY_STATUS_SCROLL_POSITION = "status_scroll_position_percent_v1"

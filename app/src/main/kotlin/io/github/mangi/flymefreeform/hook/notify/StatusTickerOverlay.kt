@@ -135,13 +135,12 @@ internal class StatusTickerOverlay(
             if (text.isEmpty()) return
             val metrics = paint.fontMetrics
             // 视图高度现在覆盖整个状态栏：按 0..100 的位置设置把字形放在状态栏底部到顶部之间，
-            // 50 仍是旧版「居中偏下 4dp」，默认观感不变。
+            // 50 为状态栏几何垂直居中。
             val baseline =
                 TickerLayout.baselineFor(
                     barHeight = height.toFloat(),
                     ascent = metrics.ascent,
                     descent = metrics.descent,
-                    defaultBias = dp(4f).toFloat(),
                     positionPercent = positionPercent,
                 )
             canvas.save()

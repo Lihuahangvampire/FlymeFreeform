@@ -83,22 +83,20 @@ internal object TickerLayout {
      * 把 0..100 的垂直位置换算成文字绘制基线 y。
      *
      * 0 = 文字字形底部贴状态栏底边，100 = 文字字形顶部贴状态栏顶边；
-     * 50 = 保留旧版默认位置（行中心下偏 [defaultBias]）。
-     * 这样老用户不改设置时视觉不变，同时滑条两端能真正覆盖状态栏的整个高度。
-     * 字号大到放不进状态栏时返回顶边基线，避免基线跑到状态栏外。
+     * 50 = 状态栏几何垂直居中（行框中心对齐状态栏中点）。
+     * 滑条两端能真正覆盖状态栏的整个高度。字号大到放不进状态栏时返回顶边基线，避免基线跑到状态栏外。
      */
     fun baselineFor(
         barHeight: Float,
         ascent: Float,
         descent: Float,
-        defaultBias: Float,
         positionPercent: Int,
     ): Float {
         if (barHeight <= 0f) return 0f
         val topLimit = -ascent
         val bottomLimit = barHeight - descent
         if (bottomLimit <= topLimit) return topLimit
-        val anchor = ((topLimit + bottomLimit) / 2f + defaultBias).coerceIn(topLimit, bottomLimit)
+        val anchor = ((topLimit + bottomLimit) / 2f).coerceIn(topLimit, bottomLimit)
         val t = positionPercent.coerceIn(0, 100) / 100f
         return if (t <= 0.5f) {
             bottomLimit + (anchor - bottomLimit) * (t / 0.5f)

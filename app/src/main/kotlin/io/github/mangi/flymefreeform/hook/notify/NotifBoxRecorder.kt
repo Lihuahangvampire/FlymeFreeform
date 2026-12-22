@@ -40,10 +40,17 @@ internal class NotifBoxRecorder(
     /** 同一条通知的 `sbn.key` → 上次收录时间；两个裁决入口会各问一遍，这里按 key 去重。 */
     private val recordedKeys = ConcurrentHashMap<String, Long>()
 
+    /** 清空时顺便把仍被收纳隐藏的通知放回通知栏（由长按收纳钩子挂上）。 */
+    @Volatile
+    var onClear: (() -> Unit)? = null
+
     fun install() {
         runCatching {
-            val filter = IntentFilter(SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR)
-            context.registerReceiver(clearReceiver, filter, Context.RECEIVER_EXPORTED)
+            val filter =
+                IntentFilter(SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR).apply {
+                    addAction(SharedStateProtocol.ACTION_NOTIFICATION_BOX_RESTORE)
+                }
+            context.registerReceiver(boxReceiver, filter, Context.RECEIVER_EXPORTED)
         }.onFailure { error ->
             log(Log.WARN, "NOTIF_BOX_RECEIVER_FAILED", error)
         }
@@ -52,9 +59,21 @@ internal class NotifBoxRecorder(
 
     /** 收到一条被按掉的横幅：抓标题正文、入箱、落盘。 */
     fun record(sbn: StatusBarNotification) {
+        recordInternal(sbn, dedupe = true)
+    }
+
+    /** 长按菜单手动「收纳」：手动动作不受横幅双入口的 10 秒去重窗口影响。 */
+    fun recordManual(sbn: StatusBarNotification) {
+        recordInternal(sbn, dedupe = false)
+    }
+
+    private fun recordInternal(
+        sbn: StatusBarNotification,
+        dedupe: Boolean,
+    ) {
         val pkg = sbn.packageName ?: return
         if (pkg == MODULE_PACKAGE) return
-        if (isRepeat(sbn)) return
+        if (dedupe && isRepeat(sbn)) return
         val notification = sbn.notification ?: return
         val entry =
             NotifBox.entry(
@@ -96,6 +115,8 @@ internal class NotifBoxRecorder(
 
     /** 清空：同样是排队执行，避免和正在写入的一条交错。 */
     private fun clear() {
+        runCatching { onClear?.invoke() }
+            .onFailure { error -> log(Log.WARN, "NOTIF_BOX_ARCHIVE_RESTORE_FAILED", error) }
         executor.execute {
             runCatching {
                 SharedSettings.writeNotificationBox(context, emptyList())
@@ -104,11 +125,28 @@ internal class NotifBoxRecorder(
         }
     }
 
-    private val clearReceiver =
+    /** 撤销清空：把快照并回当前列表（清空后新到的通知保留）。 */
+    private fun restore(raw: String?) {
+        val snapshot = NotifBox.decode(raw)
+        if (snapshot.isEmpty()) return
+        executor.execute {
+            runCatching {
+                val current = SharedSettings.readNotificationBox(context)
+                val next = NotifBox.merge(current, snapshot, System.currentTimeMillis())
+                SharedSettings.writeNotificationBox(context, next)
+                log(Log.INFO, "NOTIF_BOX_RESTORED_n" + snapshot.size, null)
+            }.onFailure { error -> log(Log.WARN, "NOTIF_BOX_RESTORE_FAILED", error) }
+        }
+    }
+
+    private val boxReceiver =
         object : BroadcastReceiver() {
             override fun onReceive(receiverContext: Context?, intent: Intent?) {
-                if (intent?.action != SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR) return
-                clear()
+                when (intent?.action) {
+                    SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR -> clear()
+                    SharedStateProtocol.ACTION_NOTIFICATION_BOX_RESTORE ->
+                        restore(intent.getStringExtra(SharedStateProtocol.EXTRA_NOTIFICATION_BOX))
+                }
             }
         }
 

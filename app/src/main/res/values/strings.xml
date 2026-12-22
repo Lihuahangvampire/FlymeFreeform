@@ -260,9 +260,7 @@
     <string name="tab_notify">Notify</string>
     <string name="tab_system">System</string>
     <string name="tab_general">General</string>
-    <string name="coui_page_pending_title">This page is still being migrated</string>
-    <string name="coui_page_pending_summary">Settings on this page are being moved to ColorOS style components one by one; features and switch positions stay the same.</string>
-    <string name="coui_gate_off_hint">Turned off: the settings below do not take effect</string>
+        <string name="coui_gate_off_hint">Turned off: the settings below do not take effect</string>
     <!-- @author bomo P3-A1 小窗数量与准入 -->
     <string name="zoom_limit_title">Maximum freeform windows</string>
     <string name="zoom_limit_summary">Above the limit the system closes extra windows by its own rules; with a limit of 2 or more new windows cascade downwards. This screen is %1$d dp tall, %2$d windows is recommended (cascading by %3$d dp is most comfortable); choosing Follow system changes neither the limit nor the cascade.</string>
@@ -303,13 +301,12 @@
     <string name="status_scroll_speed_summary">Pixels per second. Raise it for long texts you want to read quickly.</string>
     <string name="status_scroll_speed_value">%1$d px/s</string>
     <string name="status_scroll_position_title">Vertical position</string>
-    <string name="status_scroll_position_summary">Move the ticker text vertically inside the status bar: 0%% is bottom, 50%% keeps the default position and 100%% is top. The range adapts to this device status bar height (%1$d px, ~%2$d dp).</string>
+    <string name="status_scroll_position_summary">Move the ticker text vertically inside the status bar: 0%% is bottom, 50%% is vertically centered and 100%% is top. The range adapts to this device status bar height (%1$d px, ~%2$d dp).</string>
     <string name="status_scroll_position_value">%1$d%%</string>
     <string name="status_scroll_font_title">Font size</string>
     <string name="status_scroll_font_summary">Adjust the ticker font size, capped at this device status bar height of %1$d px (max %2$d dp). Color and typeface still follow the status bar clock.</string>
     <string name="status_scroll_font_value">%1$d dp</string>
-    <string name="notify_pending_summary">The content overlay and long press to collect in the notification box are not done yet; this page currently offers the status bar ticker, banner suppression, bubble notifications, instant suggestions and the notification box.</string>
-    <string name="heads_up_silenced_title">Suppress floating banners</string>
+        <string name="heads_up_silenced_title">Suppress floating banners</string>
     <string name="heads_up_silenced_summary">New notifications no longer pop down from the top of the screen but still reach the shade and still ring and vibrate. Call banners are kept so you do not miss calls.</string>
     <string name="bubble_title">Bubble notifications</string>
     <string name="bubble_summary">When a selected app posts a notification, an icon bubble floats at the screen edge without interrupting you. Tapping it opens the notification and flinging it away dismisses it.</string>
@@ -456,17 +453,21 @@
     <string name="pay_alipay_scan_summary">Jumps to Alipay scan</string>
     <!-- @author bomo 通知域：通知收纳箱（P4-D）。 -->
     <string name="notif_box_row_title">Notification box</string>
-    <string name="notif_box_row_summary">Banners you dismissed are kept here; up to 20 items for 3 days</string>
+    <string name="notif_box_row_summary">Dismissed banners and notifications you long-press and collect are kept here; up to 20 items for 3 days</string>
     <string name="notif_box_count_value">%1$d items</string>
     <string name="notif_box_title">Notification box</string>
     <string name="notif_box_refresh_title">Refresh</string>
     <string name="notif_box_refresh_summary">Reads it again; clearing is written by the system on request, so tap here to see the result</string>
     <string name="notif_box_clear_title">Clear</string>
-    <string name="notif_box_clear_summary">Clears only this record and leaves notifications in the system shade alone</string>
-    <string name="notif_box_clear_sent">Asked the system to clear it; tap Refresh to confirm</string>
+    <string name="notif_box_clear_summary">Clears the records and returns collected notifications to the shade; undo within 5 seconds</string>
+    <string name="notif_box_clear_sent">Cleared. Undo within 5 seconds</string>
+    <string name="notif_box_cleared_undo">Cleared. Undo within 5 seconds</string>
+    <string name="notif_box_undo">Undo</string>
+    <string name="notif_box_clear_done">Cleared</string>
+    <string name="notif_box_undo_done">Undone, restored %1$d records</string>
     <string name="notif_box_list_title">Last %1$d items</string>
     <string name="notif_box_empty">No notifications collected yet</string>
-    <string name="notif_box_empty_hint">With Suppress floating banners on, dismissed banners land here automatically</string>
+    <string name="notif_box_empty_hint">With Suppress floating banners on, dismissed banners land here automatically; you can also long-press a notification and choose Collect</string>
     <string name="notif_box_status_title">Status</string>
     <string name="notif_box_open_done">Opened %1$s</string>
     <string name="notif_box_open_failed">%1$s has no launchable screen</string>

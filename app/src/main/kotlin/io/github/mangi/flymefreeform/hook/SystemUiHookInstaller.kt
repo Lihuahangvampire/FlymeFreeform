@@ -8,6 +8,8 @@ import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.hook.back.SideSwipeHook
 import io.github.mangi.flymefreeform.hook.keyguard.KeyguardSlideHook
 import io.github.mangi.flymefreeform.hook.notify.HeadsUpSilenceHook
+import io.github.mangi.flymefreeform.hook.notify.NotifBoxCollectHook
+import io.github.mangi.flymefreeform.hook.notify.NotifBoxRecorder
 import io.github.mangi.flymefreeform.hook.notify.NotifyTickerInstaller
 import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarController
 import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarHook
@@ -38,64 +40,80 @@ internal class SystemUiHookInstaller(
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .setId("flymefreeform.systemui.corner_spy_owner")
                 .intercept { chain ->
-                    val result = chain.proceed()
                     val context = chain.thisObject as? Context
-                    if (context != null && bound.compareAndSet(false, true)) {
-                        // @author bomo 配置热生效：App 改完设置推过来的整份快照得有人接，
-                        // 否则本进程一直用开机时那份（「改回关闭还压横幅」就是这么来的）。
-                        ConfigPushReceiver.install(context, configuration) { priority, code, throwable ->
+                    if (context == null || !bound.compareAndSet(false, true)) {
+                        return@intercept chain.proceed()
+                    }
+                    // @author bomo 通知收纳箱的早期钩子：NotifPipeline.attach 在
+                    // SystemUI Application.onCreate 里就会跑，必须赶在 proceed 之前挂上；
+                    // 其余钩子仍然等 onCreate 完成后再装。
+                    val notifBox =
+                        NotifBoxRecorder(context) { priority, code, throwable ->
                             module.log(priority, TAG, code, throwable)
                         }
-                        // @author bomo 轻量打开·通知路径：需要 Context 查 KeyguardManager，
-                        // 所以必须等 SystemUI 的 Application 起来才装。
-                        SystemUiNotificationZoomHook(module, configuration, context).install(classLoader)
-                        // @author bomo 状态栏滚动通知（通知域首个功能）：挂在 SystemUI 自己的
-                        // NotificationListener 上，需要一个 Context 查应用名与锁屏状态。
-                        NotifyTickerInstaller(module, configuration, context).install(classLoader)
-                        // @author bomo 屏蔽悬浮通知：挂 17 的横屏裁决入口
-                        // VisualInterruptionDecisionProviderImpl（旧的 shouldHeadsUp 已不存在）。
-                        HeadsUpSilenceHook(module, configuration, context).install(classLoader)
-                        // @author bomo 长按侧边收起的小条静音：浮标的触摸在 SystemUI 进程里，
-                        // 只有这里能收到「按住了那条」，静音本身仍由 system_server 落账。
-                        FloatHandleMuteHook(module, configuration, context).install(classLoader)
-                        // @author bomo 侧滑扩展：返回手势的每一帧都在 wm.shell 的 BackAnimationController 里，
-                        // 只有 SystemUI 进程能观察；动作本身交回 system_server 执行。
-                        SideSwipeHook(module, configuration, context).install(classLoader)
-                        // @author bomo 小窗底部联系人条：几何取自 C17 的 FlexibleController
-                        // 任务回调（onTaskAppeared/onTaskInfoChanged），条子本身是 SystemUI
-                        // 里的 OVERLAY 窗口，和悬浮气泡同一套做法。
-                        runCatching {
-                            val bar =
-                                ContactBarController(context) { priority, code, throwable ->
-                                    module.log(priority, TAG, code, throwable)
-                                }
-                            // 外观 / 打开方式走快照下发：设置进程写不进 SystemUI 的私有目录。
-                            val applyBar = { snapshot: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot ->
-                                runCatching {
-                                    bar.applyBarConfig(
-                                        snapshot.contactBarShape,
-                                        snapshot.contactBarCornerDp,
-                                        snapshot.contactBarOpenInWindow,
-                                        snapshot.contactBarKeepAfterOpen,
-                                        snapshot.contactBarAutoHideMs,
-                                    )
-                                }
+                    notifBox.install()
+                    val notifBoxCollect =
+                        NotifBoxCollectHook(module, configuration, context, notifBox)
+                    notifBox.onClear = { notifBoxCollect.restoreAllArchived() }
+                    runCatching { notifBoxCollect.install(classLoader) }
+                        .onFailure { module.log(Log.WARN, TAG, "NOTIF_BOX_COLLECT_FAILED", it) }
+
+                    val result = chain.proceed()
+
+                    // @author bomo 配置热生效：App 改完设置推过来的整份快照得有人接，
+                    // 否则本进程一直用开机时那份（「改回关闭还压横幅」就是这么来的）。
+                    ConfigPushReceiver.install(context, configuration) { priority, code, throwable ->
+                        module.log(priority, TAG, code, throwable)
+                    }
+                    // @author bomo 轻量打开·通知路径：需要 Context 查 KeyguardManager，
+                    // 所以必须等 SystemUI 的 Application 起来才装。
+                    SystemUiNotificationZoomHook(module, configuration, context).install(classLoader)
+                    // @author bomo 状态栏滚动通知（通知域首个功能）：挂在 SystemUI 自己的
+                    // NotificationListener 上，需要一个 Context 查应用名与锁屏状态。
+                    NotifyTickerInstaller(module, configuration, context).install(classLoader)
+                    // @author bomo 屏蔽悬浮通知：挂 17 的横屏裁决入口
+                    // VisualInterruptionDecisionProviderImpl（旧的 shouldHeadsUp 已不存在）。
+                    HeadsUpSilenceHook(module, configuration, context, notifBox).install(classLoader)
+                    // @author bomo 长按侧边收起的小条静音：浮标的触摸在 SystemUI 进程里，
+                    // 只有这里能收到「按住了那条」，静音本身仍由 system_server 落账。
+                    FloatHandleMuteHook(module, configuration, context).install(classLoader)
+                    // @author bomo 侧滑扩展：返回手势的每一帧都在 wm.shell 的 BackAnimationController 里，
+                    // 只有 SystemUI 进程能观察；动作本身交回 system_server 执行。
+                    SideSwipeHook(module, configuration, context).install(classLoader)
+                    // @author bomo 小窗底部联系人条：几何取自 C17 的 FlexibleController
+                    // 任务回调（onTaskAppeared/onTaskInfoChanged），条子本身是 SystemUI
+                    // 里的 OVERLAY 窗口，和悬浮气泡同一套做法。
+                    runCatching {
+                        val bar =
+                            ContactBarController(context) { priority, code, throwable ->
+                                module.log(priority, TAG, code, throwable)
                             }
-                            applyBar(configuration.snapshot)
-                            configuration.observe { applyBar(it) }
-                            ContactBarHook(module, bar, context).install(classLoader)
-                        }.onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_HOOK_INSTALL_FAILED", it) }
-                        // @author bomo 小白条单击/双击：横条 View 只在 SystemUI 里，
-                        // 动作交给 system_server 的接收端（见 ColorOsNavHandleTapBridge）。
-                        NavHandleTapHook(module, configuration, context).install(classLoader)
-                        // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
-                        // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用
-                        // 底部按钮，属于纯副作用，默认不再启用；保留实现供旧版本回退。
-                        if (ENABLE_SPY_FALLBACK) {
-                            startInputMonitor(context)
-                        } else {
-                            module.log(Log.INFO, TAG, "SYSTEMUI_CORNER_SPY_DISABLED", null)
+                        // 外观 / 打开方式走快照下发：设置进程写不进 SystemUI 的私有目录。
+                        val applyBar = { snapshot: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot ->
+                            runCatching {
+                                bar.applyBarConfig(
+                                    snapshot.contactBarShape,
+                                    snapshot.contactBarCornerDp,
+                                    snapshot.contactBarOpenInWindow,
+                                    snapshot.contactBarKeepAfterOpen,
+                                    snapshot.contactBarAutoHideMs,
+                                )
+                            }
                         }
+                        applyBar(configuration.snapshot)
+                        configuration.observe { applyBar(it) }
+                        ContactBarHook(module, bar, context).install(classLoader)
+                    }.onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_HOOK_INSTALL_FAILED", it) }
+                    // @author bomo 小白条单击/双击：横条 View 只在 SystemUI 里，
+                    // 动作交给 system_server 的接收端（见 ColorOsNavHandleTapBridge）。
+                    NavHandleTapHook(module, configuration, context).install(classLoader)
+                    // @author bomo ColorOS 17 起主链路改为 system_server 的 gesture monitor +
+                    // 系统手势抑制：SPY 窗口（type=2024）在 17 上收不到事件，却仍会盖住应用
+                    // 底部按钮，属于纯副作用，默认不再启用；保留实现供旧版本回退。
+                    if (ENABLE_SPY_FALLBACK) {
+                        startInputMonitor(context)
+                    } else {
+                        module.log(Log.INFO, TAG, "SYSTEMUI_CORNER_SPY_DISABLED", null)
                     }
                     result
                 }

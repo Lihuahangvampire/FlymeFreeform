@@ -34,6 +34,7 @@ internal class HeadsUpSilenceHook(
     private val module: XposedModule,
     private val configuration: ProcessConfiguration,
     private val context: Context,
+    private val suppliedNotifBox: NotifBoxRecorder? = null,
 ) {
 
     /** 本模块是不是 Debug 版：只有 Debug 版才允许 `debug.flymefreeform.headsup` 自测口。 */
@@ -54,7 +55,7 @@ internal class HeadsUpSilenceHook(
      * 惰性创建 —— 用户没开屏蔽悬浮通知时，这条路径压根不会被走到。
      */
     private val notifBox: NotifBoxRecorder by lazy {
-        NotifBoxRecorder(context) { priority, code, throwable ->
+        suppliedNotifBox ?: NotifBoxRecorder(context) { priority, code, throwable ->
             module.log(priority, TAG, code, throwable)
         }
     }
@@ -149,8 +150,8 @@ internal class HeadsUpSilenceHook(
             count++
         }
         module.log(Log.INFO, TAG, "HEADS_UP_SILENCE_INSTALLED_n" + count, null)
-        // 收纳箱的清空请求要有一侧接：数据在这一侧，就在这里注册。
-        if (count > 0) notifBox.install()
+        // 正常路径由 SystemUiHookInstaller 统一安装收纳箱记录器；单独构造时在这里兜底。
+        if (count > 0 && suppliedNotifBox == null) notifBox.install()
     }
 
     /** 系统原判是不是「要弹横幅」；读不出来时按「不是」处理，宁可少收一条也不凭空记。 */

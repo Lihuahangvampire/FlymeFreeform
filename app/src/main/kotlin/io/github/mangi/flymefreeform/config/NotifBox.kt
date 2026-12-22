@@ -74,6 +74,24 @@ internal object NotifBox {
         return (head + rest).take(MAX_ENTRIES)
     }
 
+    /**
+     * 撤销清空时把旧快照并回当前列表：清空后新到的通知不能被覆盖，过期记录顺手淘汰，
+     * 同包同标题同正文只留时间更新的一条，最多仍留 [MAX_ENTRIES] 条。
+     */
+    fun merge(
+        existing: List<NotifBoxEntry>,
+        restored: List<NotifBoxEntry>,
+        nowMs: Long,
+    ): List<NotifBoxEntry> {
+        if (restored.isEmpty()) return prune(existing, nowMs).take(MAX_ENTRIES)
+        val floor = nowMs - RETENTION_MS
+        return (existing + restored)
+            .filter { it.pkg.isNotEmpty() && it.timeMs >= floor }
+            .sortedByDescending { it.timeMs }
+            .distinctBy { Triple(it.pkg, it.title, it.text) }
+            .take(MAX_ENTRIES)
+    }
+
     /** 丢掉超过保留期的记录（按 [nowMs] 判断）。 */
     fun prune(entries: List<NotifBoxEntry>, nowMs: Long): List<NotifBoxEntry> {
         val floor = nowMs - RETENTION_MS

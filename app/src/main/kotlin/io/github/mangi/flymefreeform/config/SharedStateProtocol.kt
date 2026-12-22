@@ -55,6 +55,13 @@ internal object SharedStateProtocol {
     const val ACTION_NOTIFICATION_BOX_CLEAR =
         "io.github.mangi.flymefreeform.action.NOTIFICATION_BOX_CLEAR"
 
+    /** 撤销清空：把清空前的快照交回 SystemUI 合并写回（保留清空后新到的通知）。 */
+    const val ACTION_NOTIFICATION_BOX_RESTORE =
+        "io.github.mangi.flymefreeform.action.NOTIFICATION_BOX_RESTORE"
+
+    /** [NotifBox.encode] 产出的文本快照。 */
+    const val EXTRA_NOTIFICATION_BOX = "notification_box"
+
     /** 配置载荷：[ConfigSnapshotCodec.encode] 产出的文本。 */
     const val EXTRA_CONFIG = "config"
 

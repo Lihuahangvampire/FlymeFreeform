@@ -11,28 +11,28 @@ class TickerLayoutTest {
     private val barHeight = 139f // ColorOS 16 / 560dpi 实测状态栏高度
     private val ascent = -36.5f
     private val descent = 9f
-    private val bias = 14f // dp(4) @ 3.5x
 
     @Test
-    fun defaultPercentKeepsLegacyBaseline() {
-        val legacy = barHeight / 2f - (ascent + descent) / 2f + bias
+    fun defaultPercentCentersLineBoxInStatusBar() {
+        val centered = barHeight / 2f - (ascent + descent) / 2f
         val actual =
             TickerLayout.baselineFor(
                 barHeight = barHeight,
                 ascent = ascent,
                 descent = descent,
-                defaultBias = bias,
                 positionPercent = ModulePreferences.DEFAULT_STATUS_SCROLL_POSITION,
             )
-        assertEquals(legacy, actual, 0.001f)
+        assertEquals(centered, actual, 0.001f)
+        // 行框中心 = 基线 + (ascent + descent) / 2，应居状态栏中线。
+        assertEquals(barHeight / 2f, actual + (ascent + descent) / 2f, 0.001f)
     }
 
     @Test
     fun endpointsCoverBottomToTopOfStatusBar() {
         val bottom =
-            TickerLayout.baselineFor(barHeight, ascent, descent, bias, 0)
+            TickerLayout.baselineFor(barHeight, ascent, descent, 0)
         val top =
-            TickerLayout.baselineFor(barHeight, ascent, descent, bias, 100)
+            TickerLayout.baselineFor(barHeight, ascent, descent, 100)
 
         // 0%：字形底部正好贴状态栏底边；100%：字形顶部正好贴状态栏顶边。
         assertEquals(barHeight, bottom + descent, 0.001f)
@@ -44,10 +44,19 @@ class TickerLayoutTest {
     fun positionIsMonotonicBottomToTop() {
         val samples =
             listOf(0, 25, 50, 75, 100).map {
-                TickerLayout.baselineFor(barHeight, ascent, descent, bias, it)
+                TickerLayout.baselineFor(barHeight, ascent, descent, it)
             }
         for (index in 1 until samples.size) {
             assertTrue("baseline should move upward", samples[index] < samples[index - 1])
+        }
+    }
+
+    @Test
+    fun differentBarHeightsKeepDefaultCentered() {
+        // 不同分辨率/密度的状态栏：120px@3x、150px@3.5x、96px@2.75x。
+        for (height in listOf(120f, 150f, 96f)) {
+            val baseline = TickerLayout.baselineFor(height, ascent, descent, 50)
+            assertEquals(height / 2f, baseline + (ascent + descent) / 2f, 0.001f)
         }
     }
 
@@ -80,7 +89,6 @@ class TickerLayoutTest {
                 barHeight = 40f,
                 ascent = -80f,
                 descent = 20f,
-                defaultBias = 4f,
                 positionPercent = 50,
             )
         assertEquals(80f, baseline, 0.001f)

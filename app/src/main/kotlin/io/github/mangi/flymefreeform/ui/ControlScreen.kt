@@ -459,12 +459,6 @@ internal fun ControlScreen(
                             item(key = "system_soft_reboot") {
                                 SystemSoftRebootCard(cardState, onSoftRebootEnabledChange, onSoftRebootRequest)
                             }
-                            item(key = "system_pending") {
-                                CouiNoteCard(
-                                    stringResource(R.string.coui_page_pending_title),
-                                    stringResource(R.string.coui_page_pending_summary),
-                                )
-                            }
                         } else {
                             item(key = "system_off_note") {
                                 CouiNoteCard(

@@ -113,10 +113,4 @@ internal fun LazyListScope.notifyTab(
             onSuggestionChildChange = onSuggestionChildChange,
         )
     }
-    item(key = "notify_pending") {
-        CouiNoteCard(
-            title = stringResource(R.string.coui_page_pending_title),
-            summary = stringResource(R.string.notify_pending_summary),
-        )
     }
-}

@@ -94,6 +94,38 @@ internal class NotifBoxTest {
     }
 
     @Test
+    fun `merge 恢复旧快照并保留清空后新到的通知`() {
+        val old = entry(now - 2000, title = "旧")
+        val fresh = entry(now, title = "新")
+        val merged = NotifBox.merge(existing = listOf(fresh), restored = listOf(old), nowMs = now)
+        assertEquals(listOf("新", "旧"), merged.map { it.title })
+    }
+
+    @Test
+    fun `merge 去重保留较新的一条并淘汰过期`() {
+        val old = entry(now - 2000, title = "同一条")
+        val fresh = entry(now, title = "同一条")
+        val expired = entry(now - NotifBox.RETENTION_MS - 1, title = "过期")
+        val merged =
+            NotifBox.merge(
+                existing = listOf(fresh),
+                restored = listOf(old, expired),
+                nowMs = now,
+            )
+        assertEquals(1, merged.size)
+        assertEquals(now, merged.first().timeMs)
+    }
+
+    @Test
+    fun `merge 仍受最大条数限制`() {
+        val existing = (0 until NotifBox.MAX_ENTRIES).map { entry(now - it, title = "新$it") }
+        val restored = (0 until NotifBox.MAX_ENTRIES).map { entry(now - 100 - it, title = "旧$it") }
+        val merged = NotifBox.merge(existing, restored, now)
+        assertEquals(NotifBox.MAX_ENTRIES, merged.size)
+        assertTrue(merged.none { it.title.startsWith("旧") })
+    }
+
+    @Test
     fun `空值与空串都解成空列表`() {
         assertEquals(emptyList<NotifBoxEntry>(), NotifBox.decode(null))
         assertEquals(emptyList<NotifBoxEntry>(), NotifBox.decode(""))

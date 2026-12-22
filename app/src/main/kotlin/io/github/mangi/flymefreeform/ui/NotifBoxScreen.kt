@@ -19,9 +19,9 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,11 +38,18 @@ import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiPage
 import io.github.mangi.flymefreeform.ui.coui.CouiSection
 import io.github.mangi.flymefreeform.ui.coui.isWideWindow
+import io.github.suqi8.coui.kmp.basic.SnackbarDuration
+import io.github.suqi8.coui.kmp.basic.SnackbarHostState
+import io.github.suqi8.coui.kmp.basic.SnackbarResult
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
+
+/** 清空后的撤销窗口：5 秒。 */
+private const val UNDO_WINDOW_MS = 5_000L
 
 /** 收纳箱里一行的图标：不给每个应用取图标，统一用收件箱，省得为一张缩略图去查包。 */
 private val BOX_ICON = Icons.Rounded.Inbox
@@ -53,7 +60,7 @@ private val BOX_ICON = Icons.Rounded.Inbox
 @Composable
 internal fun NotifBoxCard(onNavigateToNotifBox: () -> Unit) {
     val context = LocalContext.current
-    val count = remember { SharedSettings.readNotificationBox(context).size }
+    val count = SharedSettings.readNotificationBox(context).size
     CouiCardGroup {
         item {
             CouiArrow(
@@ -80,15 +87,18 @@ internal fun NotifBoxScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    var revision by remember { mutableIntStateOf(0) }
+    var entries by remember { mutableStateOf(SharedSettings.readNotificationBox(context)) }
     var status by remember { mutableStateOf<String?>(null) }
-    val entries = remember(revision) { SharedSettings.readNotificationBox(context) }
+    var undoPending by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val labels = remember(apps) { apps.associate { it.component.packageName to it.label } }
 
     CouiPage(
         title = stringResource(R.string.notif_box_title),
         onBack = onBack,
         wide = isWideWindow(),
+        snackbarHostState = snackbarHostState,
     ) {
         item(key = "box_actions") {
             CouiCardGroup {
@@ -99,7 +109,7 @@ internal fun NotifBoxScreen(
                         summary = stringResource(R.string.notif_box_refresh_summary),
                         valueText = stringResource(R.string.notif_box_count_value, entries.size),
                         onClick = {
-                            revision++
+                            entries = SharedSettings.readNotificationBox(context)
                             status = null
                         },
                     )
@@ -110,10 +120,42 @@ internal fun NotifBoxScreen(
                         title = stringResource(R.string.notif_box_clear_title),
                         summary = stringResource(R.string.notif_box_clear_summary),
                         onClick = {
-                            context.sendBroadcast(
-                                Intent(SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR),
-                            )
-                            status = context.getString(R.string.notif_box_clear_sent)
+                            if (!undoPending && entries.isNotEmpty()) {
+                                val snapshot = entries
+                                entries = emptyList()
+                                status = context.getString(R.string.notif_box_clear_sent)
+                                undoPending = true
+                                context.sendBroadcast(
+                                    Intent(SharedStateProtocol.ACTION_NOTIFICATION_BOX_CLEAR),
+                                )
+                                scope.launch {
+                                    val result =
+                                        runCatching {
+                                            snackbarHostState.showSnackbar(
+                                                message =
+                                                    context.getString(R.string.notif_box_cleared_undo),
+                                                actionLabel = context.getString(R.string.notif_box_undo),
+                                                withDismissAction = false,
+                                                duration = SnackbarDuration.Custom(UNDO_WINDOW_MS),
+                                            )
+                                        }.getOrDefault(SnackbarResult.Dismissed)
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        context.sendBroadcast(
+                                            Intent(SharedStateProtocol.ACTION_NOTIFICATION_BOX_RESTORE).putExtra(
+                                                SharedStateProtocol.EXTRA_NOTIFICATION_BOX,
+                                                NotifBox.encode(snapshot),
+                                            ),
+                                        )
+                                        entries = snapshot
+                                        status =
+                                            context.getString(R.string.notif_box_undo_done, snapshot.size)
+                                    } else {
+                                        entries = SharedSettings.readNotificationBox(context)
+                                        status = context.getString(R.string.notif_box_clear_done)
+                                    }
+                                    undoPending = false
+                                }
+                            }
                         },
                     )
                 }

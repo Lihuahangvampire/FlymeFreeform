@@ -262,9 +262,7 @@
     <string name="tab_notify">通知</string>
     <string name="tab_system">系统</string>
     <string name="tab_general">通用</string>
-    <string name="coui_page_pending_title">该页还在迁移中</string>
-    <string name="coui_page_pending_summary">本页设置项会在后续逐个搬到 ColorOS 风格组件上，功能与开关位置不变。</string>
-    <string name="coui_gate_off_hint">已关闭：以下设置不生效</string>
+        <string name="coui_gate_off_hint">已关闭：以下设置不生效</string>
     <!-- @author bomo P3-A1 小窗数量与准入 -->
     <string name="zoom_limit_title">同时最多小窗数</string>
     <string name="zoom_limit_summary">超出上限时由系统按自己的规则收掉多余的窗口；上限 ≥ 2 时新小窗会自动往下错开。本机屏高 %1$d dp，推荐 %2$d 个（此时错开 %3$d dp 最舒服）；选“跟随系统”则不改上限也不做错开。</string>
@@ -305,13 +303,12 @@
     <string name="status_scroll_speed_summary">每秒滚过的像素。字多又着急看时可调快。</string>
     <string name="status_scroll_speed_value">%1$d px/s</string>
     <string name="status_scroll_position_title">位置微调</string>
-    <string name="status_scroll_position_summary">在状态栏内上下移动滚动文字：0%% 贴底、50%% 保持默认位置、100%% 贴顶。范围按本机状态栏高度 %1$d px（约 %2$d dp）自适应。</string>
+    <string name="status_scroll_position_summary">在状态栏内上下移动滚动文字：0%% 贴底、50%% 垂直居中、100%% 贴顶。范围按本机状态栏高度 %1$d px（约 %2$d dp）自适应。</string>
     <string name="status_scroll_position_value">%1$d%%</string>
     <string name="status_scroll_font_title">字体微调</string>
     <string name="status_scroll_font_summary">调整滚动文字字号，上限为本机状态栏高度 %1$d px（最大 %2$d dp）。字体与颜色仍跟随状态栏时钟。</string>
     <string name="status_scroll_font_value">%1$d dp</string>
-    <string name="notify_pending_summary">内容浮层与收纳箱的「长按收纳」还没做；现在这一页有状态栏滚动、悬浮通知屏蔽、气泡通知、即时建议与通知收纳箱。</string>
-    <string name="heads_up_silenced_title">屏蔽悬浮通知</string>
+        <string name="heads_up_silenced_title">屏蔽悬浮通知</string>
     <string name="heads_up_silenced_summary">新通知不再从屏幕顶部弹出来，照常进通知栏、照常响铃震动。来电横幅保留，避免漏接。</string>
     <string name="bubble_title">气泡通知</string>
     <string name="bubble_summary">勾选的应用来通知时，屏幕边上浮出一颗图标气泡，不打断当前操作。点它等于点那条通知，往外甩等于收起。</string>
@@ -458,17 +455,21 @@
     <string name="pay_alipay_scan_summary">直达支付宝扫一扫</string>
     <!-- @author bomo 通知域：通知收纳箱（P4-D）。 -->
     <string name="notif_box_row_title">通知收纳箱</string>
-    <string name="notif_box_row_summary">被我按掉的横幅收在这里；最多 20 条，保留 3 天</string>
+    <string name="notif_box_row_summary">被按掉的横幅和长按通知选「收纳」的会收在这里；最多 20 条，保留 3 天</string>
     <string name="notif_box_count_value">%1$d 条</string>
     <string name="notif_box_title">通知收纳箱</string>
     <string name="notif_box_refresh_title">刷新</string>
     <string name="notif_box_refresh_summary">重新读一次；清空是请系统代写的，点这里才看得到结果</string>
     <string name="notif_box_clear_title">清空</string>
-    <string name="notif_box_clear_summary">只清这份记录，不动系统通知栏里的通知</string>
-    <string name="notif_box_clear_sent">已请系统清空，点「刷新」确认</string>
+    <string name="notif_box_clear_summary">清空记录，并把已收纳的通知放回通知栏；5 秒内可撤销</string>
+    <string name="notif_box_clear_sent">已清空，5 秒内可撤销</string>
+    <string name="notif_box_cleared_undo">已清空，5 秒内可撤销</string>
+    <string name="notif_box_undo">撤销</string>
+    <string name="notif_box_clear_done">已清空</string>
+    <string name="notif_box_undo_done">已撤销，恢复 %1$d 条记录</string>
     <string name="notif_box_list_title">最近 %1$d 条</string>
     <string name="notif_box_empty">还没有收进来的通知</string>
-    <string name="notif_box_empty_hint">开了「屏蔽悬浮通知」之后，被按掉的横幅会自动进这里</string>
+    <string name="notif_box_empty_hint">开了「屏蔽悬浮通知」后被按掉的横幅，以及长按通知选「收纳」的，都会进这里</string>
     <string name="notif_box_status_title">状态</string>
     <string name="notif_box_open_done">已打开 %1$s</string>
     <string name="notif_box_open_failed">%1$s 没有可启动的界面</string>
