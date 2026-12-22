@@ -15,6 +15,7 @@ import io.github.mangi.flymefreeform.hook.zoom.FlexibleWindowLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatCascadeHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleLimitHook
 import io.github.mangi.flymefreeform.hook.zoom.MiniDockHook
+import io.github.mangi.flymefreeform.hook.zoom.QuickFoldGuardHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomCenterHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomMultiWindowHook
 import io.github.mangi.flymefreeform.hook.zoom.ZoomLandscapeSideHook
@@ -93,6 +94,8 @@ internal class SystemServerHookInstaller(
                 module.log(priority, TAG, code, throwable)
             }.install(classLoader)
         }
+        // @author bomo 游戏内点击画面自动收起小窗的防重复触发：已收成贴边浮标的任务不再被收起。
+        step("QUICK_FOLD_GUARD") { QuickFoldGuardHook(module, configuration).install(classLoader) }
         // @author bomo 自动贴边：只在「桌面成为前台」这一次切换上接管，执行器稍后回填。
         step("AUTO_DOCK") { autoDock.install(classLoader) }
         // @author bomo 剪贴板建议的来源侧：剪贴板内容只有 system_server 读得到，
