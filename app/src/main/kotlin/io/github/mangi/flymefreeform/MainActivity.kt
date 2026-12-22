@@ -161,6 +161,8 @@ class MainActivity : ComponentActivity() {
                     onStatusScrollEnabledChange = repository::setStatusScrollEnabled,
                     onStatusScrollRoundsChange = repository::setStatusScrollRounds,
                     onStatusScrollSpeedChange = repository::setStatusScrollSpeed,
+                    onStatusScrollPositionChange = repository::setStatusScrollPosition,
+                    onStatusScrollFontDpChange = repository::setStatusScrollFontDp,
                     onHeadsUpSilencedChange = repository::setHeadsUpSilenced,
                     onHeadsUpOnlyListedChange = repository::setHeadsUpOnlyListed,
                     onHeadsUpSilencePackagesChange = repository::setHeadsUpSilencePackages,

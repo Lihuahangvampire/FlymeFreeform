@@ -303,6 +303,18 @@ internal class FrameworkConnectionRepository(
     fun setStatusScrollSpeed(speed: Int) =
         updateSettings { it.copy(statusScrollSpeed = ModulePreferences.coerceStatusScrollSpeed(speed)) }
 
+    /** @author bomo 通知域：滚动文字垂直位置（0 底部 → 100 顶部，50 默认）。 */
+    fun setStatusScrollPosition(percent: Int) =
+        updateSettings {
+            it.copy(statusScrollPosition = ModulePreferences.coerceStatusScrollPosition(percent))
+        }
+
+    /** @author bomo 通知域：滚动文字字号（dp，运行时按状态栏高度封顶）。 */
+    fun setStatusScrollFontDp(fontDp: Int) =
+        updateSettings {
+            it.copy(statusScrollFontDp = ModulePreferences.coerceStatusScrollFontDp(fontDp))
+        }
+
     /** @author bomo 通知域：屏蔽系统悬浮通知横幅。 */
     fun setHeadsUpSilenced(enabled: Boolean) =
         updateSettings { it.copy(headsUpSilenced = enabled) }

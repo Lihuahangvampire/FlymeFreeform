@@ -164,10 +164,12 @@ internal fun ControlScreen(
     onZoomLandscapeSideChange: (Int) -> Unit,
     /** @author bomo 贴边浮标同时保留个数（0 = 跟随系统）。 */
     onFloatHandleMaxChange: (Int) -> Unit,
-    /** @author bomo 通知域：状态栏滚动通知的开关 / 轮数 / 速度。 */
+    /** @author bomo 通知域：状态栏滚动通知的开关 / 轮数 / 速度 / 位置 / 字号。 */
     onStatusScrollEnabledChange: (Boolean) -> Unit,
     onStatusScrollRoundsChange: (Int) -> Unit,
     onStatusScrollSpeedChange: (Int) -> Unit,
+    onStatusScrollPositionChange: (Int) -> Unit,
+    onStatusScrollFontDpChange: (Int) -> Unit,
     /** @author bomo 通知域：屏蔽系统悬浮横幅。 */
     onHeadsUpSilencedChange: (Boolean) -> Unit,
     /** @author bomo 通知域：屏蔽范围（全部 / 仅名单）与名单。 */
@@ -387,6 +389,8 @@ internal fun ControlScreen(
                             onStatusScrollEnabledChange = onStatusScrollEnabledChange,
                             onStatusScrollRoundsChange = onStatusScrollRoundsChange,
                             onStatusScrollSpeedChange = onStatusScrollSpeedChange,
+                            onStatusScrollPositionChange = onStatusScrollPositionChange,
+                            onStatusScrollFontDpChange = onStatusScrollFontDpChange,
                             onHeadsUpSilencedChange = onHeadsUpSilencedChange,
                             onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
                             onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,

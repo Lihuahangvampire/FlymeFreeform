@@ -158,10 +158,14 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 贴边浮标同时保留个数；0 = 跟随系统。 */
     val floatHandleMax: Int = ModulePreferences.DEFAULT_FLOAT_HANDLE_MAX,
 
-    /** @author bomo 状态栏滚动通知（通知域）：原始开关、轮数、速度与过滤名单。 */
+    /** @author bomo 状态栏滚动通知（通知域）：原始开关、轮数、速度、位置/字号微调与过滤名单。 */
     val statusScrollEnabled: Boolean = ModulePreferences.DEFAULT_STATUS_SCROLL_ENABLED,
     val statusScrollRounds: Int = ModulePreferences.DEFAULT_STATUS_SCROLL_ROUNDS,
     val statusScrollSpeed: Int = ModulePreferences.DEFAULT_STATUS_SCROLL_SPEED,
+    /** 垂直位置（0 底部 → 100 顶部，50 默认）；运行时按设备状态栏高度折算。 */
+    val statusScrollPosition: Int = ModulePreferences.DEFAULT_STATUS_SCROLL_POSITION,
+    /** 字号（dp）；运行时按设备状态栏高度封顶。 */
+    val statusScrollFontDp: Int = ModulePreferences.DEFAULT_STATUS_SCROLL_FONT_DP,
     /** 键格式：主应用 `包名`，分身 `包名#userId`。 */
     val statusScrollExcluded: List<String> = emptyList(),
 
@@ -511,6 +515,8 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_STATUS_SCROLL_ENABLED, statusScrollEnabled)
             .putInt(ModulePreferences.KEY_STATUS_SCROLL_ROUNDS, ModulePreferences.coerceStatusScrollRounds(statusScrollRounds))
             .putInt(ModulePreferences.KEY_STATUS_SCROLL_SPEED, ModulePreferences.coerceStatusScrollSpeed(statusScrollSpeed))
+            .putInt(ModulePreferences.KEY_STATUS_SCROLL_POSITION, ModulePreferences.coerceStatusScrollPosition(statusScrollPosition))
+            .putInt(ModulePreferences.KEY_STATUS_SCROLL_FONT_DP, ModulePreferences.coerceStatusScrollFontDp(statusScrollFontDp))
             .putString(ModulePreferences.KEY_STATUS_SCROLL_EXCLUDED, statusScrollExcluded.joinToString(SEPARATOR))
             .putBoolean(ModulePreferences.KEY_HEADS_UP_SILENCED, headsUpSilenced)
             .putBoolean(ModulePreferences.KEY_HEADS_UP_ONLY_LISTED, headsUpOnlyListed)
@@ -1031,6 +1037,20 @@ internal data class ModuleSettingsSnapshot(
                         preferences.getInt(
                             ModulePreferences.KEY_STATUS_SCROLL_SPEED,
                             ModulePreferences.DEFAULT_STATUS_SCROLL_SPEED,
+                        ),
+                    ),
+                statusScrollPosition =
+                    ModulePreferences.coerceStatusScrollPosition(
+                        preferences.getInt(
+                            ModulePreferences.KEY_STATUS_SCROLL_POSITION,
+                            ModulePreferences.DEFAULT_STATUS_SCROLL_POSITION,
+                        ),
+                    ),
+                statusScrollFontDp =
+                    ModulePreferences.coerceStatusScrollFontDp(
+                        preferences.getInt(
+                            ModulePreferences.KEY_STATUS_SCROLL_FONT_DP,
+                            ModulePreferences.DEFAULT_STATUS_SCROLL_FONT_DP,
                         ),
                     ),
                 statusScrollExcluded = statusScrollExcluded,

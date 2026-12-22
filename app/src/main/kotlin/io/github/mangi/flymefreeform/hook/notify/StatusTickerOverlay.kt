@@ -65,6 +65,8 @@ internal class StatusTickerOverlay(
     private var scrollOffset = 0f
     private var scrollActive = false
     private var scrollPxPerSecond = ModulePreferences.DEFAULT_STATUS_SCROLL_SPEED.toFloat()
+    private var positionPercent = ModulePreferences.DEFAULT_STATUS_SCROLL_POSITION
+    private var fontSizeDp = ModulePreferences.DEFAULT_STATUS_SCROLL_FONT_DP
     private var lastScrollStepAt = 0L
     private var fullText = ""
     private var shownAt = 0L
@@ -74,6 +76,9 @@ internal class StatusTickerOverlay(
     private val fluidCloudBounds = Rect()
     /** 上次记录的颜色，避免 preDraw 每帧刷日志。 */
     private var lastLoggedColor = 0
+    private var cachedStatusBarHeight = 0
+    private var cachedStatusBarHeightDensity = 0f
+    private var cachedStatusBarHeightOrientation = -1
 
     init {
         orientation = HORIZONTAL
@@ -129,7 +134,16 @@ internal class StatusTickerOverlay(
         override fun onDraw(canvas: Canvas) {
             if (text.isEmpty()) return
             val metrics = paint.fontMetrics
-            val baseline = height / 2f - (metrics.ascent + metrics.descent) / 2f
+            // 视图高度现在覆盖整个状态栏：按 0..100 的位置设置把字形放在状态栏底部到顶部之间，
+            // 50 仍是旧版「居中偏下 4dp」，默认观感不变。
+            val baseline =
+                TickerLayout.baselineFor(
+                    barHeight = height.toFloat(),
+                    ascent = metrics.ascent,
+                    descent = metrics.descent,
+                    defaultBias = dp(4f).toFloat(),
+                    positionPercent = positionPercent,
+                )
             canvas.save()
             canvas.clipRect(
                 paddingLeft.toFloat(),
@@ -256,8 +270,9 @@ internal class StatusTickerOverlay(
     private fun relayoutNow() {
         val currentHost = host ?: return
         var left = clockOffsetInHost()
-        val height = tickerRowHeight()
-        val top = centeredTopInHost(height)
+        // 以整条状态栏为画布：top=0、height=设备状态栏高度，位置微调才能在栏内从底到顶移动。
+        val height = statusBarHeight()
+        val top = 0
         var right = tickerRightBoundary(currentHost)
         val bounds = resolveFluidCloudAvoidance(currentHost, left, right, top, height)
         left = bounds[0]
@@ -401,29 +416,6 @@ internal class StatusTickerOverlay(
         } catch (ignored: Throwable) {
             clock.left
         }
-    }
-
-    private fun tickerRowHeight(): Int {
-        val currentHost = host
-        var hostHeight = currentHost?.height ?: 0
-        if (hostHeight <= 0 && currentHost != null) hostHeight = currentHost.measuredHeight
-        val clockHeight = clockView?.height ?: 0
-        val base =
-            when {
-                hostHeight > 0 -> hostHeight
-                clockHeight > 0 -> clockHeight
-                else -> statusBarHeight()
-            }
-        return Math.max(dp(18f), Math.min(statusBarHeight(), base))
-    }
-
-    private fun centeredTopInHost(height: Int): Int {
-        val currentHost = host
-        var hostHeight = currentHost?.height ?: 0
-        if (hostHeight <= 0 && currentHost != null) hostHeight = currentHost.measuredHeight
-        if (hostHeight > 0) return Math.max(0, (hostHeight - height) / 2 + dp(4f))
-        // 首次布局前先把这一行放在状态栏原点，等宿主有了高度再由延后的一次布局居中。
-        return dp(4f)
     }
 
     private fun findRightSystemBoundary(parent: ViewGroup): Int {
@@ -618,22 +610,14 @@ internal class StatusTickerOverlay(
             // currentTextColor 往往只是主题里的中间灰（#A4A7B4 一类）。
             // 直接照抄会得到一条发灰的字，所以只在时钟给出的颜色确实接近纯黑/纯白时采信。
             color = readableClockColor(clock.currentTextColor) ?: statusForeground()
-            val clockSize = clock.textSize
-            ticker.paint.textSize =
-                if (clockSize > 0f) {
-                    Math.max(dp(9f).toFloat(), Math.min(dp(12f).toFloat(), clockSize))
-                } else {
-                    TypedValue.applyDimension(
-                        TypedValue.COMPLEX_UNIT_SP,
-                        11f,
-                        resources.displayMetrics,
-                    )
-                }
             ticker.paint.typeface = clock.typeface
-        } else {
-            ticker.paint.textSize =
-                TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, resources.displayMetrics)
         }
+        ticker.paint.textSize =
+            TickerLayout.fontSizePx(
+                configuredDp = fontSizeDp,
+                density = resources.displayMetrics.density,
+                statusBarHeightPx = statusBarHeight(),
+            )
         if (Color.alpha(color) == 0) color = statusForeground()
         // ColorOS 折叠状态下的时钟是 80% 透明的白（#CCFFFFFF），照抄会得到一条发灰的字；
         // 滚动条要盖住图标区，统一提成不透明，只保留色相。
@@ -650,6 +634,22 @@ internal class StatusTickerOverlay(
         }
         // 字号/字体变了，文本宽度要重新量。
         ticker.refreshWidth()
+    }
+
+    /** 配置里的位置 / 字号微调实时应用到已挂载视图，不打断正在滚动的通知。 */
+    fun applyTuning(positionPercent: Int, fontSizeDp: Int) {
+        val nextPosition = ModulePreferences.coerceStatusScrollPosition(positionPercent)
+        val nextFontDp = ModulePreferences.coerceStatusScrollFontDp(fontSizeDp)
+        if (nextPosition == this.positionPercent && nextFontDp == this.fontSizeDp) return
+        this.positionPercent = nextPosition
+        this.fontSizeDp = nextFontDp
+        copyClockStyle()
+        if (host != null) relayoutNow()
+        ticker.invalidate()
+        if (hasText) {
+            updateScrollMetrics()
+            startOrContinueScroll()
+        }
     }
 
     /** 只接受接近纯黑或纯白的时钟颜色；中间灰返回 null，交给 [statusForeground]。 */
@@ -908,7 +908,21 @@ internal class StatusTickerOverlay(
     private fun dp(value: Float): Int = Math.round(value * resources.displayMetrics.density)
 
     private fun statusBarHeight(): Int {
-        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (id == 0) dp(24f) else resources.getDimensionPixelSize(id)
+        val density = resources.displayMetrics.density
+        val orientation = resources.configuration.orientation
+        if (cachedStatusBarHeight <= 0 || cachedStatusBarHeightDensity != density ||
+            cachedStatusBarHeightOrientation != orientation
+        ) {
+            val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+            cachedStatusBarHeight =
+                if (id == 0) {
+                    dp(24f)
+                } else {
+                    resources.getDimensionPixelSize(id)
+                }
+            cachedStatusBarHeightDensity = density
+            cachedStatusBarHeightOrientation = orientation
+        }
+        return cachedStatusBarHeight
     }
 }

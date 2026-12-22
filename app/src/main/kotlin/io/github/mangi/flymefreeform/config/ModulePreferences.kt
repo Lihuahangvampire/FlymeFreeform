@@ -404,6 +404,25 @@ internal object ModulePreferences {
     const val MIN_STATUS_SCROLL_SPEED = 40
     const val MAX_STATUS_SCROLL_SPEED = 300
 
+    /**
+     * @author bomo 滚动文字在状态栏内的垂直位置（0..100，归一化，跨设备自适应）：
+     * 0 = 文字底部贴状态栏底边，100 = 文字顶部贴状态栏顶边，50 = 旧版默认位置（居中偏下 4dp）。
+     * 实际像素范围在运行时按目标设备状态栏高度折算，不写死分辨率。
+     */
+    const val KEY_STATUS_SCROLL_POSITION = "status_scroll_position_percent_v1"
+    const val DEFAULT_STATUS_SCROLL_POSITION = 50
+    const val MIN_STATUS_SCROLL_POSITION = 0
+    const val MAX_STATUS_SCROLL_POSITION = 100
+
+    /**
+     * @author bomo 滚动文字字号（dp）：默认 12dp 延续旧版「照抄时钟后夹在 9~12dp」的观感；
+     * 上限在运行时按目标设备状态栏高度封顶（见 TickerLayout.fontSizePx）。
+     */
+    const val KEY_STATUS_SCROLL_FONT_DP = "status_scroll_font_dp_v1"
+    const val DEFAULT_STATUS_SCROLL_FONT_DP = 12
+    const val MIN_STATUS_SCROLL_FONT_DP = 9
+    const val MAX_STATUS_SCROLL_FONT_DP = 128
+
     /** 过滤名单（逗号分隔）：主应用写包名，分身写 `包名#userId`；表内应用的通知不进滚动。 */
     const val KEY_STATUS_SCROLL_EXCLUDED = "status_scroll_excluded_v1"
 
@@ -721,6 +740,14 @@ internal object ModulePreferences {
     /** @author bomo 滚动速度钳制（px/s）；下限保证读得清，上限避免一闪而过。 */
     fun coerceStatusScrollSpeed(value: Int): Int =
         value.coerceIn(MIN_STATUS_SCROLL_SPEED, MAX_STATUS_SCROLL_SPEED)
+
+    /** @author bomo 滚动文字垂直位置百分比钳制（底部 0 → 顶部 100）。 */
+    fun coerceStatusScrollPosition(value: Int): Int =
+        value.coerceIn(MIN_STATUS_SCROLL_POSITION, MAX_STATUS_SCROLL_POSITION)
+
+    /** @author bomo 滚动文字字号钳制（dp）；运行时会再按目标设备状态栏高度封顶。 */
+    fun coerceStatusScrollFontDp(value: Int): Int =
+        value.coerceIn(MIN_STATUS_SCROLL_FONT_DP, MAX_STATUS_SCROLL_FONT_DP)
 
     /** @author bomo 气泡停留秒数钳制；0 保留原意（不自动处理）。 */
     fun coerceBubbleTimeoutSeconds(value: Int): Int =

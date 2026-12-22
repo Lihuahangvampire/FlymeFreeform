@@ -1,5 +1,7 @@
 package io.github.mangi.flymefreeform.hook.notify
 
+import io.github.mangi.flymefreeform.config.ModulePreferences
+
 /**
  * @author bomo 状态栏滚动条的纯数值逻辑（P3-C1）。
  *
@@ -71,6 +73,55 @@ internal object TickerMotion {
         val left = (leftFade / contentWidth).coerceIn(0f, 0.5f)
         val right = (1f - rightFade / contentWidth).coerceIn(0.5f, 1f)
         return floatArrayOf(0f, left, right, 1f)
+    }
+}
+
+/** 状态栏文本行在状态栏高度内的垂直位置 / 字号换算（纯数值，便于跨分辨率单测）。 */
+internal object TickerLayout {
+
+    /**
+     * 把 0..100 的垂直位置换算成文字绘制基线 y。
+     *
+     * 0 = 文字字形底部贴状态栏底边，100 = 文字字形顶部贴状态栏顶边；
+     * 50 = 保留旧版默认位置（行中心下偏 [defaultBias]）。
+     * 这样老用户不改设置时视觉不变，同时滑条两端能真正覆盖状态栏的整个高度。
+     * 字号大到放不进状态栏时返回顶边基线，避免基线跑到状态栏外。
+     */
+    fun baselineFor(
+        barHeight: Float,
+        ascent: Float,
+        descent: Float,
+        defaultBias: Float,
+        positionPercent: Int,
+    ): Float {
+        if (barHeight <= 0f) return 0f
+        val topLimit = -ascent
+        val bottomLimit = barHeight - descent
+        if (bottomLimit <= topLimit) return topLimit
+        val anchor = ((topLimit + bottomLimit) / 2f + defaultBias).coerceIn(topLimit, bottomLimit)
+        val t = positionPercent.coerceIn(0, 100) / 100f
+        return if (t <= 0.5f) {
+            bottomLimit + (anchor - bottomLimit) * (t / 0.5f)
+        } else {
+            anchor + (topLimit - anchor) * ((t - 0.5f) / 0.5f)
+        }
+    }
+
+    /**
+     * 字号换算成 px，并按目标设备状态栏高度封顶：
+     * 无论设置里写多大，真正绘制出的字号都不会超过状态栏高度，避免高字号在矮状态栏上被截断。
+     */
+    fun fontSizePx(configuredDp: Int, density: Float, statusBarHeightPx: Int): Float {
+        val safeDensity = density.coerceAtLeast(0.01f)
+        val maxPx = statusBarHeightPx.coerceAtLeast(1).toFloat()
+        val lower = (ModulePreferences.MIN_STATUS_SCROLL_FONT_DP * safeDensity).coerceAtMost(maxPx)
+        return (configuredDp * safeDensity).coerceIn(lower, maxPx)
+    }
+
+    /** 设置页字号滑条上限：按本机状态栏高度换算成 dp（四舍五入，至少 1dp）。 */
+    fun maxFontDp(statusBarHeightPx: Int, density: Float): Int {
+        if (density <= 0f) return ModulePreferences.MIN_STATUS_SCROLL_FONT_DP
+        return Math.round(statusBarHeightPx / density).coerceAtLeast(1)
     }
 }
 

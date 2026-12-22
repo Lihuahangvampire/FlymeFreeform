@@ -25,6 +25,8 @@ internal fun LazyListScope.notifyTab(
     onStatusScrollEnabledChange: (Boolean) -> Unit,
     onStatusScrollRoundsChange: (Int) -> Unit,
     onStatusScrollSpeedChange: (Int) -> Unit,
+    onStatusScrollPositionChange: (Int) -> Unit,
+    onStatusScrollFontDpChange: (Int) -> Unit,
     onHeadsUpSilencedChange: (Boolean) -> Unit,
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onNavigateToHeadsUpApps: () -> Unit,
@@ -68,6 +70,8 @@ internal fun LazyListScope.notifyTab(
             onStatusScrollEnabledChange = onStatusScrollEnabledChange,
             onStatusScrollRoundsChange = onStatusScrollRoundsChange,
             onStatusScrollSpeedChange = onStatusScrollSpeedChange,
+            onStatusScrollPositionChange = onStatusScrollPositionChange,
+            onStatusScrollFontDpChange = onStatusScrollFontDpChange,
         )
     }
     item(key = "notify_headsup") {

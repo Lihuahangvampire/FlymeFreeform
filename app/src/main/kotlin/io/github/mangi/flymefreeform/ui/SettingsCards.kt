@@ -9,6 +9,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ElectricalServices
 import androidx.compose.material.icons.rounded.FlashlightOn
+import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HourglassEmpty
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.VerticalAlignCenter
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.runtime.Composable
@@ -35,6 +37,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
@@ -46,6 +50,7 @@ import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionIssue
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionStatus
+import io.github.mangi.flymefreeform.hook.notify.TickerLayout
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiInfo
@@ -406,8 +411,10 @@ internal fun ZoomPlacementCard(
 /**
  * @author bomo 通知域（P3-C1）：状态栏滚动通知。
  *
- * 三个设置刻意只有「开关 / 轮数 / 速度」：滚动条本身不提供字号与颜色，
- * 一律复制状态栏时钟，这样深浅色与状态栏着色都不用再单独适配。
+ * 开关 / 轮数 / 速度之外，位置与字号微调按本机状态栏实际高度动态折算：
+ * 位置用 0..100 归一化百分比（底部 → 顶部），字号上限等于状态栏高度（运行时再按 px 封顶），
+ * 这样不同分辨率与状态栏高度的设备共用同一份设置也不会错位或截断。
+ * 颜色与字体仍从状态栏时钟复制。
  */
 @Composable
 internal fun StatusTickerCard(
@@ -415,6 +422,8 @@ internal fun StatusTickerCard(
     onStatusScrollEnabledChange: (Boolean) -> Unit,
     onStatusScrollRoundsChange: (Int) -> Unit,
     onStatusScrollSpeedChange: (Int) -> Unit,
+    onStatusScrollPositionChange: (Int) -> Unit,
+    onStatusScrollFontDpChange: (Int) -> Unit,
 ) {
     val rounds = (ModulePreferences.MIN_STATUS_SCROLL_ROUNDS..ModulePreferences.MAX_STATUS_SCROLL_ROUNDS).toList()
     val speeds =
@@ -425,6 +434,38 @@ internal fun StatusTickerCard(
             200,
             ModulePreferences.MAX_STATUS_SCROLL_SPEED,
         ).distinct()
+    val context = LocalContext.current
+    val density = LocalDensity.current.density
+    val statusBarHeightPx =
+        remember(context, density) {
+            val res = context.resources
+            val id = res.getIdentifier("status_bar_height", "dimen", "android")
+            if (id != 0) res.getDimensionPixelSize(id) else (24f * density).roundToInt()
+        }
+    val statusBarHeightDp = remember(statusBarHeightPx, density) {
+        (statusBarHeightPx / density).roundToInt()
+    }
+    val maxFontDp = remember(statusBarHeightPx, density) {
+        TickerLayout.maxFontDp(statusBarHeightPx, density)
+            .coerceAtLeast(ModulePreferences.MIN_STATUS_SCROLL_FONT_DP)
+    }
+    val minFontDp = ModulePreferences.MIN_STATUS_SCROLL_FONT_DP
+
+    val confirmedPosition =
+        ModulePreferences.coerceStatusScrollPosition(state.settings.statusScrollPosition)
+    var draftPosition by rememberSaveable { mutableFloatStateOf(confirmedPosition.toFloat()) }
+    var isDraggingPosition by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmedPosition, state.isUpdating, state.canChangeSettings) {
+        if (!isDraggingPosition && !state.isUpdating) draftPosition = confirmedPosition.toFloat()
+    }
+
+    val confirmedFontDp = state.settings.statusScrollFontDp.coerceIn(minFontDp, maxFontDp)
+    var draftFontDp by rememberSaveable { mutableFloatStateOf(confirmedFontDp.toFloat()) }
+    var isDraggingFont by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmedFontDp, minFontDp, maxFontDp, state.isUpdating, state.canChangeSettings) {
+        if (!isDraggingFont && !state.isUpdating) draftFontDp = confirmedFontDp.toFloat()
+    }
+
     CouiCardGroup(title = stringResource(R.string.category_status_ticker_title)) {
         item {
             CouiSwitch(
@@ -456,6 +497,72 @@ internal fun StatusTickerCard(
                 selectedIndex = speeds.indexOf(state.settings.statusScrollSpeed).coerceAtLeast(0),
                 enabled = state.canChangeSettings,
                 onSelectedIndexChange = { index -> speeds.getOrNull(index)?.let(onStatusScrollSpeedChange) },
+            )
+        }
+        item {
+            CouiSlider(
+                icon = Icons.Rounded.VerticalAlignCenter,
+                title = stringResource(R.string.status_scroll_position_title),
+                summary =
+                    stringResource(
+                        R.string.status_scroll_position_summary,
+                        statusBarHeightPx,
+                        statusBarHeightDp,
+                    ),
+                valueText =
+                    stringResource(
+                        R.string.status_scroll_position_value,
+                        draftPosition.roundToInt(),
+                    ),
+                value = draftPosition,
+                valueRange =
+                    ModulePreferences.MIN_STATUS_SCROLL_POSITION.toFloat()..
+                        ModulePreferences.MAX_STATUS_SCROLL_POSITION.toFloat(),
+                steps = 0,
+                enabled = state.canChangeSettings,
+                onValueChange = { value ->
+                    isDraggingPosition = true
+                    draftPosition =
+                        ModulePreferences.coerceStatusScrollPosition(value.roundToInt()).toFloat()
+                },
+                onValueChangeFinished = {
+                    isDraggingPosition = false
+                    val committed =
+                        ModulePreferences.coerceStatusScrollPosition(draftPosition.roundToInt())
+                    draftPosition = committed.toFloat()
+                    if (committed != confirmedPosition) onStatusScrollPositionChange(committed)
+                },
+            )
+        }
+        item {
+            CouiSlider(
+                icon = Icons.Rounded.FormatSize,
+                title = stringResource(R.string.status_scroll_font_title),
+                summary =
+                    stringResource(
+                        R.string.status_scroll_font_summary,
+                        statusBarHeightPx,
+                        maxFontDp,
+                    ),
+                valueText =
+                    stringResource(
+                        R.string.status_scroll_font_value,
+                        draftFontDp.roundToInt(),
+                    ),
+                value = draftFontDp,
+                valueRange = minFontDp.toFloat()..maxFontDp.toFloat(),
+                steps = (maxFontDp - minFontDp - 1).coerceAtLeast(0),
+                enabled = state.canChangeSettings && maxFontDp > minFontDp,
+                onValueChange = { value ->
+                    isDraggingFont = true
+                    draftFontDp = value.roundToInt().coerceIn(minFontDp, maxFontDp).toFloat()
+                },
+                onValueChangeFinished = {
+                    isDraggingFont = false
+                    val committed = draftFontDp.roundToInt().coerceIn(minFontDp, maxFontDp)
+                    draftFontDp = committed.toFloat()
+                    if (committed != state.settings.statusScrollFontDp) onStatusScrollFontDpChange(committed)
+                },
             )
         }
     }

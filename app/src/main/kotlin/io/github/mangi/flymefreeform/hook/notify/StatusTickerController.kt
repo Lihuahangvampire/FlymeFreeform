@@ -49,14 +49,21 @@ internal class StatusTickerController(
         if (configuration.snapshot.statusScrollActive) ensureScanner()
     }
 
-    /** 配置变化：开 → 找宿主；关 → 立刻收回正在滚的那条。 */
+    /** 配置变化：开 → 找宿主并同步位置/字号微调；关 → 立刻收回正在滚的那条。 */
     fun applySettings(settings: ModuleSettingsSnapshot) {
         if (!settings.statusScrollActive) {
             handler.removeCallbacks(scanAction)
             removeAll()
-        } else if (root == null) {
-            ensureScanner()
+            return
         }
+        runCatching {
+                overlay?.applyTuning(
+                    settings.statusScrollPosition,
+                    settings.statusScrollFontDp,
+                )
+            }
+            .onFailure { log("STATUS_TICKER_TUNING_FAILED", it) }
+        if (root == null) ensureScanner()
     }
 
     /** 收到一条通知：过滤 → 拼文案 → 排队或直接上屏。 */
@@ -122,6 +129,11 @@ internal class StatusTickerController(
                     }
         runCatching { view.attachTo(host) }
             .onFailure { log("STATUS_TICKER_ATTACH_FAILED", it) }
+        val snapshot = configuration.snapshot
+        runCatching {
+                view.applyTuning(snapshot.statusScrollPosition, snapshot.statusScrollFontDp)
+            }
+            .onFailure { log("STATUS_TICKER_TUNING_FAILED", it) }
         runCatching { view.show(text, rounds, speed) }
             .onFailure { log("STATUS_TICKER_SHOW_FAILED", it) }
         tickingKey = key

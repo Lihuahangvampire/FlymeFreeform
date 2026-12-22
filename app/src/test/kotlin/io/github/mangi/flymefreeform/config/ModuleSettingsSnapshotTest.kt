@@ -64,6 +64,33 @@ class ModuleSettingsSnapshotTest {
         assertTrue(ModuleSettingsSnapshot.readFrom(preferences).showSystemGestures)
     }
 
+    /** @author bomo 状态栏滚动通知的位置/字号微调：默认保持旧版观感，写入回读并按范围钳制。 */
+    @Test
+    fun statusScrollTuningDefaultsAndRoundTrips() {
+        val defaults = ModuleSettingsSnapshot.readFrom(InMemoryPreferences())
+        assertEquals(ModulePreferences.DEFAULT_STATUS_SCROLL_POSITION, defaults.statusScrollPosition)
+        assertEquals(ModulePreferences.DEFAULT_STATUS_SCROLL_FONT_DP, defaults.statusScrollFontDp)
+
+        val preferences = InMemoryPreferences()
+        ModuleSettingsSnapshot(
+            statusScrollPosition = 100,
+            statusScrollFontDp = 28,
+        ).writeTo(preferences.edit()).commit()
+        val restored = ModuleSettingsSnapshot.readFrom(preferences)
+        assertEquals(100, restored.statusScrollPosition)
+        assertEquals(28, restored.statusScrollFontDp)
+
+        val clamped =
+            ModuleSettingsSnapshot.readFrom(
+                InMemoryPreferences(
+                    ModulePreferences.KEY_STATUS_SCROLL_POSITION to -9,
+                    ModulePreferences.KEY_STATUS_SCROLL_FONT_DP to 999,
+                ),
+            )
+        assertEquals(ModulePreferences.MIN_STATUS_SCROLL_POSITION, clamped.statusScrollPosition)
+        assertEquals(ModulePreferences.MAX_STATUS_SCROLL_FONT_DP, clamped.statusScrollFontDp)
+    }
+
     /** @author bomo 三级门禁第二级：大类总闸默认全开，且写入 / 读回不变形。 */
     @Test
     fun categoryGatesDefaultOnAndSurviveRoundTrip() {
