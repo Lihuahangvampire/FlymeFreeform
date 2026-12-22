@@ -419,7 +419,11 @@ internal class CornerRadialOverlayView(
             if (hoverDismissTimeoutMs > 0) {
                 postDelayed(hoverDismissTimeout, hoverDismissTimeoutMs.toLong())
             }
-            handleInnerSpinDrag(x, y)
+            // @author bomo 第一次呼出手势（悬停超时在手指未抬起时触发）只完成呼出/进入悬停，
+            // 不跟着这段手势转动内圈；等第一次松手稳定后，下一次交互手势才允许转动。
+            if (hoverSettled) {
+                handleInnerSpinDrag(x, y)
+            }
             return selectedIndex
         }
         removeCallbacks(timeout)
@@ -1190,18 +1194,14 @@ internal class CornerRadialOverlayView(
 
     /**
      * @author bomo 第一次松手（呼出→悬停）：只进入稳定悬停态，不判定打开/消失。
-     * 拖动过则继续惯性吸附；否则直接静止悬停。之后由悬停消失超时或二次触摸接管。
+     * 第一次呼出手势不参与内圈转动，松手后直接静止悬停；之后由悬停消失超时或第二次手势接管。
      */
     private fun finishFirstHoverRelease() {
-        // @author bomo 第一次松手后手指离开，清掉可能残留的高亮，扇形干净悬停。
+        // @author bomo 第一次松手后手指离开，清掉可能残留的高亮与拖动状态，扇形干净悬停。
         selectedIndex = null
         selectedIndexState.intValue = NO_SELECTION
-        if (innerSpinDragging) {
-            resetInnerSpinDragTracking()
-            startInnerSpinInertia()
-        } else {
-            resetInnerSpinDragTracking()
-        }
+        innerSpinVelocity = 0f
+        resetInnerSpinDragTracking()
         removeCallbacks(hoverDismissTimeout)
         if (hoverDismissTimeoutMs > 0) {
             postDelayed(hoverDismissTimeout, hoverDismissTimeoutMs.toLong())
