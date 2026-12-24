@@ -15,6 +15,7 @@ import io.github.mangi.flymefreeform.platform.coloros.ColorOsAllAppsContent
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsAllAppsEndpoint
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsSidebarTarget
 import io.github.mangi.flymefreeform.platform.coloros.ColorOsToolCatalog
+import io.github.mangi.flymefreeform.hook.sidebarpause.SidebarPauseSidebarHook
 
 /** 只注入侧边栏 UI 进程；服务方法照常执行一次，应用/工具的启动仍交给原厂路由。 */
 internal class SidebarHookInstaller(private val module: XposedModule, private val configuration: ProcessConfiguration) {
@@ -22,6 +23,8 @@ internal class SidebarHookInstaller(private val module: XposedModule, private va
 
     fun install(loader: ClassLoader) {
         installResourcesFallback()
+        installConfigPush()
+        SidebarPauseSidebarHook(module, configuration).install(loader)
         val handles = mutableListOf<XposedInterface.HookHandle>()
         try {
             val serviceClass = loader.loadClass(ColorOsSidebarTarget.SERVICE_CLASS)
@@ -176,6 +179,27 @@ internal class SidebarHookInstaller(private val module: XposedModule, private va
             log(Log.INFO, "RESOURCES_GETTEXT_FALLBACK_INSTALLED", null)
         } catch (exception: Throwable) {
             log(Log.WARN, "RESOURCES_GETTEXT_FALLBACK_UNAVAILABLE", exception)
+        }
+    }
+
+    /** 侧边栏进程也要接 App 推来的配置（隐藏浮标、停顿时长改完立即生效）。 */
+    private fun installConfigPush(attempt: Int = 0) {
+        val context = currentApplication()
+        if (context == null) {
+            if (attempt < CONTEXT_RETRY_LIMIT) {
+                Handler(Looper.getMainLooper()).postDelayed(
+                    { installConfigPush(attempt + 1) },
+                    CONTEXT_RETRY_INTERVAL_MS,
+                )
+            }
+            return
+        }
+        if (ConfigPushReceiver.install(context, configuration, ::log)) return
+        if (attempt < CONTEXT_RETRY_LIMIT) {
+            Handler(Looper.getMainLooper()).postDelayed(
+                { installConfigPush(attempt + 1) },
+                CONTEXT_RETRY_INTERVAL_MS,
+            )
         }
     }
 

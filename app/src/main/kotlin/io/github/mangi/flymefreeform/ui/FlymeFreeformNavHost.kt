@@ -11,6 +11,7 @@ import io.github.mangi.flymefreeform.apps.InstalledLauncherApp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.SidebarPauseSettings
 import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.config.SuggestionKind
@@ -116,6 +117,8 @@ internal fun FlymeFreeformNavHost(
     onSideSwipeEnabledChange: (Boolean) -> Unit,
     onSideSwipeModeChange: (Int) -> Unit,
     onSideSwipeDistanceDpChange: (Int) -> Unit,
+    /** SidebarPause 移植：边缘内滑停顿呼出侧边栏 / 浮标隐藏。 */
+    onSidebarPauseChange: (SidebarPauseSettings) -> Unit,
     onGameSilenceExtrasChange: (Boolean) -> Unit,
     onGameSilenceBubbleChange: (Boolean) -> Unit,
     onGameSilenceSuggestionChange: (Boolean) -> Unit,
@@ -257,6 +260,7 @@ internal fun FlymeFreeformNavHost(
                 onSideSwipeEnabledChange = onSideSwipeEnabledChange,
                 onSideSwipeModeChange = onSideSwipeModeChange,
                 onSideSwipeDistanceDpChange = onSideSwipeDistanceDpChange,
+                onSidebarPauseChange = onSidebarPauseChange,
                 onNavigateToLogCenter = navigateToLogCenter,
                 onDebugGestureTraceChange = onDebugGestureTraceChange,
                 onGameSilenceExtrasChange = onGameSilenceExtrasChange,

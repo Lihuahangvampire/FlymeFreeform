@@ -11,6 +11,7 @@ import io.github.mangi.flymefreeform.platform.coloros.ColorOsSidebarTarget
 import io.github.mangi.flymefreeform.hook.SystemServerHookInstaller
 import io.github.mangi.flymefreeform.hook.SystemUiHookInstaller
 import io.github.mangi.flymefreeform.hook.recents.RecentsHideHook
+import io.github.mangi.flymefreeform.hook.sidebarpause.SidebarPauseEdgePanelInstaller
 
 /** libxposed API 102 入口；具体手势、窗口和厂商接口分别由对应职责实现。 */
 class ModuleMain : XposedModule() {
@@ -85,6 +86,12 @@ class ModuleMain : XposedModule() {
                 // @author bomo 多任务列表只在桌面进程里拼，隐藏迷你窗卡片的钩子必须装在这里。
                 RecentsHideHook(this, settings).install(param.classLoader)
             }
+
+            processName == ColorOsSidebarTarget.EDGE_PANEL_PROCESS_NAME &&
+                param.packageName == ColorOsSidebarTarget.PACKAGE_NAME -> {
+                hooksInstalled = true
+                SidebarPauseEdgePanelInstaller(this, settings).install(param.classLoader)
+            }
         }
     }
 
@@ -97,7 +104,8 @@ class ModuleMain : XposedModule() {
         param.isSystemServer ||
             param.processName == PROCESS_SYSTEM_UI ||
             param.processName == PROCESS_LAUNCHER ||
-            param.processName == ColorOsSidebarTarget.PROCESS_NAME
+            param.processName == ColorOsSidebarTarget.PROCESS_NAME ||
+            param.processName == ColorOsSidebarTarget.EDGE_PANEL_PROCESS_NAME
 
     private fun disableForConfigurationFailure(code: String, exception: RuntimeException) {
         configuration = null

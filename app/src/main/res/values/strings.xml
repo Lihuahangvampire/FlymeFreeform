@@ -568,4 +568,17 @@
     <string name="module_io_fan_sim_hint_more">Tap “All apps” to open the full app panel</string>
     <string name="module_io_fan_sim_more_panel_title">All apps</string>
     <string name="module_io_fan_sim_hint_recents_missing">Recents cannot be read in this process, so the outer ring only shows pinned apps</string>
+<string name="category_system_sidebar_pause_title">Edge hold sidebar</string>
+    <string name="sidebar_pause_title">Swipe in and hold to open sidebar</string>
+    <string name="sidebar_pause_summary">Swipe inward from a screen edge and pause to open the smart sidebar at your finger; keep swiping to go back as usual.</string>
+    <string name="sidebar_pause_hold_title">Hold time</string>
+    <string name="sidebar_pause_hold_summary">How long the finger must stay still before the sidebar opens (150–1200 ms).</string>
+    <string name="sidebar_pause_hold_value">%1$d ms</string>
+    <string name="sidebar_pause_left_title">Left edge</string>
+    <string name="sidebar_pause_right_title">Right edge</string>
+    <string name="sidebar_pause_edge_summary">Allow the inward swipe-and-hold gesture on this edge.</string>
+    <string name="sidebar_pause_hide_bar_title">Hide sidebar handle</string>
+    <string name="sidebar_pause_hide_bar_summary">Hide the persistent smart sidebar handle while this feature is on.</string>
+    <string name="sidebar_pause_note_title">Scope reminder</string>
+    <string name="sidebar_pause_note_summary">Works on ColorOS 16/17 smart sidebar. Make sure the module is enabled for both System UI and Smart Sidebar in the framework scope.</string>
 </resources>

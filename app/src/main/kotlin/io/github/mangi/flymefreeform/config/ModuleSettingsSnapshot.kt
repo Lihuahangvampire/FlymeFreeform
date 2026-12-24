@@ -147,6 +147,9 @@ internal data class ModuleSettingsSnapshot(
     /** @author bomo 锁屏数字键盘滑动输入：按下即输入，滑过别的数字继续输入。 */
     val keyguardSlide: Boolean = ModulePreferences.DEFAULT_KEYGUARD_SLIDE,
 
+    /** SidebarPause 移植：边缘内滑停顿呼出侧边栏与浮标隐藏（组合字段，避免撑大构造列表）。 */
+    val sidebarPause: SidebarPauseSettings = SidebarPauseSettings(),
+
     /** @author bomo 轻量打开：通知点击 / 控制中心磁贴 / 应用间跳转。 */
     val zoomLaunchNotice: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_NOTICE,
     val zoomLaunchControlCenter: Boolean = ModulePreferences.DEFAULT_ZOOM_LAUNCH_CONTROL_CENTER,
@@ -616,6 +619,7 @@ internal data class ModuleSettingsSnapshot(
             .putInt(ModulePreferences.KEY_INNER_SPIN_DAMPING_PERCENT, ModulePreferences.coerceInnerSpinDampingPercent(innerSpinDampingPercent))
             .putBoolean(ModulePreferences.KEY_INNER_SPIN_DEPTH_EFFECT, innerSpinDepthEffect)
             .putInt(ModulePreferences.KEY_HOVER_DISMISS_TIMEOUT_MS, ModulePreferences.coerceHoverDismissTimeoutMs(hoverDismissTimeoutMs))
+        sidebarPause.writeTo(editor)
         if (pinsSaved) {
             editor.putString(ModulePreferences.KEY_CORNER_PINS, encodePinnedComponents(pinnedComponents))
         } else {
@@ -887,6 +891,7 @@ internal data class ModuleSettingsSnapshot(
             val navHandleImmersive = systemSwitches.navHandleImmersive
             val recentsClearOnBoot = systemSwitches.recentsClearOnBoot
             val keyguardSlide = systemSwitches.keyguardSlide
+            val sidebarPause = SidebarPauseSettings.read(preferences)
             val zoomLaunchNotice = zoomSwitches.zoomLaunchNotice
             val zoomLaunchControlCenter = zoomSwitches.zoomLaunchControlCenter
             val zoomLaunchInterApp = zoomSwitches.zoomLaunchInterApp
@@ -1015,6 +1020,7 @@ internal data class ModuleSettingsSnapshot(
                 navHandleImmersive = navHandleImmersive,
                 recentsClearOnBoot = recentsClearOnBoot,
                 keyguardSlide = keyguardSlide,
+                sidebarPause = sidebarPause,
                 zoomLaunchNotice = zoomLaunchNotice,
                 zoomLaunchControlCenter = zoomLaunchControlCenter,
                 zoomLaunchInterApp = zoomLaunchInterApp,

@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.framework.setCloseIncludesMini
 import io.github.mangi.flymefreeform.framework.setDebugGestureTrace
+import io.github.mangi.flymefreeform.framework.setSidebarPause
 import io.github.mangi.flymefreeform.framework.setWindowGestureHandleDouble
 import io.github.mangi.flymefreeform.framework.setWindowGestureHandleSingle
 import io.github.mangi.flymefreeform.framework.setWindowGestureZoomHandleDouble
@@ -141,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     onSideSwipeEnabledChange = repository::setSideSwipeEnabled,
                     onSideSwipeModeChange = repository::setSideSwipeMode,
                     onSideSwipeDistanceDpChange = repository::setSideSwipeDistanceDp,
+                    onSidebarPauseChange = { settings -> repository.setSidebarPause(settings) },
                     onGameSilenceExtrasChange = repository::setGameSilenceExtras,
                     onGameSilenceBubbleChange = repository::setGameSilenceBubble,
                     onGameSilenceSuggestionChange = repository::setGameSilenceSuggestion,

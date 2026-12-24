@@ -13,6 +13,7 @@ import io.github.mangi.flymefreeform.hook.notify.NotifBoxRecorder
 import io.github.mangi.flymefreeform.hook.notify.NotifyTickerInstaller
 import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarController
 import io.github.mangi.flymefreeform.hook.notify.contacts.ContactBarHook
+import io.github.mangi.flymefreeform.hook.sidebarpause.SidebarPauseSystemUiHook
 import io.github.mangi.flymefreeform.hook.zoom.FloatHandleMuteHook
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -80,6 +81,8 @@ internal class SystemUiHookInstaller(
                     // @author bomo 侧滑扩展：返回手势的每一帧都在 wm.shell 的 BackAnimationController 里，
                     // 只有 SystemUI 进程能观察；动作本身交回 system_server 执行。
                     SideSwipeHook(module, configuration, context).install(classLoader)
+                    // SidebarPause 移植：边缘内滑后停顿呼出智能侧边栏（替换原返回手势）。
+                    SidebarPauseSystemUiHook(module, configuration, context).install(classLoader)
                     // @author bomo 小窗底部联系人条：几何取自 C17 的 FlexibleController
                     // 任务回调（onTaskAppeared/onTaskInfoChanged），条子本身是 SystemUI
                     // 里的 OVERLAY 窗口，和悬浮气泡同一套做法。

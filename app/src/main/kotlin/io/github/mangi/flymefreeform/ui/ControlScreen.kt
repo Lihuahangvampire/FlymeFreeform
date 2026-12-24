@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.SidebarPauseSettings
 import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.config.WindowGestureAction
 import io.github.mangi.flymefreeform.config.SuggestionKind
@@ -139,6 +140,8 @@ internal fun ControlScreen(
     onSideSwipeEnabledChange: (Boolean) -> Unit,
     onSideSwipeModeChange: (Int) -> Unit,
     onSideSwipeDistanceDpChange: (Int) -> Unit,
+    /** SidebarPause 移植：边缘内滑停顿呼出侧边栏 / 浮标隐藏。 */
+    onSidebarPauseChange: (SidebarPauseSettings) -> Unit,
     onNavigateToLogCenter: () -> Unit,
     /** @author bomo 通用页：手势调试日志开关（探针，默认关）。 */
     onDebugGestureTraceChange: (Boolean) -> Unit,
@@ -440,6 +443,9 @@ internal fun ControlScreen(
                                     onSideSwipeModeChange,
                                     onSideSwipeDistanceDpChange,
                                 )
+                            }
+                            item(key = "system_sidebar_pause") {
+                                SystemSidebarPauseCard(cardState, onSidebarPauseChange)
                             }
                             item(key = "system_game_silence") {
                                 SystemGameSilenceCard(
