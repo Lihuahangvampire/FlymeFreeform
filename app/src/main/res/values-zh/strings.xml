@@ -353,7 +353,10 @@
     <string name="bubble_timeout_action_dock">贴边收起</string>
     <string name="bubble_timeout_action_dismiss">直接消失</string>
     <string name="bubble_preview_title">显示内容</string>
-    <string name="bubble_preview_summary">气泡旁边展开一小块内容卡（应用名、标题、正文）。会占掉一块屏幕并拦截该区域的触摸。</string>
+    <string name="bubble_preview_summary">气泡在屏幕内侧展开为内容胶囊，可显示多条通知并逐条打开或移出。会占掉一块屏幕并拦截该区域的触摸。</string>
+    <string name="bubble_max_expanded_title">展开条数</string>
+    <string name="bubble_max_expanded_summary">多条通知时最多同时展开显示几条；超出的进入排队，打开或移出后自动补位</string>
+    <string name="bubble_max_expanded_value">%1$d 条</string>
     <string name="suggestion_title">即时建议</string>
     <string name="suggestion_summary">手电筒没关、插上耳机、刚装好应用时，借气泡的位置给一条「点一下就好」的建议。</string>
     <string name="suggestion_torch_title">手电筒还开着</string>

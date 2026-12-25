@@ -76,6 +76,42 @@ class BubbleQueueTest {
         queue.prune { it.packageName == "a.app" }
         assertEquals(listOf("a1"), queue.snapshot().map { it.notificationKey })
     }
+
+    @Test
+    fun visibleReturnsOnlyFirstRowsInDisplayOrder() {
+        val queue = BubbleQueue()
+        queue.add(item("a.app", "a1"))
+        queue.add(item("a.app", "a2"))
+        queue.add(item("a.app", "a3"))
+        // LIFO：最新在队首；最多展开 2 条时 a3、a2 展示，a1 排队。
+        assertEquals(listOf("a3", "a2"), queue.visible(2).map { it.notificationKey })
+        assertEquals(emptyList<String>(), queue.visible(0).map { it.notificationKey })
+        assertEquals(3, queue.visible(99).size)
+    }
+
+    @Test
+    fun removeAtDropsExactRowAndPromotesQueuedItem() {
+        val queue = BubbleQueue()
+        queue.add(item("a.app", "a1"))
+        queue.add(item("a.app", "a2"))
+        queue.add(item("a.app", "a3"))
+
+        assertEquals("a2", queue.removeAt(1)?.notificationKey)
+        assertEquals(listOf("a3", "a1"), queue.visible(2).map { it.notificationKey })
+        assertEquals(null, queue.removeAt(-1))
+        assertEquals(null, queue.removeAt(99))
+        assertEquals(2, queue.size)
+    }
+
+    @Test
+    fun removingHeadByKeyLeavesQueueOrderStable() {
+        val queue = BubbleQueue()
+        queue.add(item("a.app", "a1"))
+        queue.add(item("b.app", "b1"))
+        queue.add(item("c.app", "c1"))
+        assertEquals("c1", queue.remove("c1")?.notificationKey)
+        assertEquals(listOf("b1", "a1"), queue.snapshot().map { it.notificationKey })
+    }
 }
 
 class BubbleRemovalPolicyTest {

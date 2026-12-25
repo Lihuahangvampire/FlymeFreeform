@@ -234,6 +234,7 @@ internal data class ModuleSettingsSnapshot(
     val bubbleTimeoutSeconds: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_SECONDS,
     val bubbleTimeoutAction: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_ACTION,
     val bubblePreviewEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
+    val bubbleMaxExpanded: Int = ModulePreferences.DEFAULT_BUBBLE_MAX_EXPANDED,
 
     /** 联系人条总开关 + 认哪些聊天应用；名单空 = 用内置聊天应用清单。 */
     val contactBarEnabled: Boolean = ModulePreferences.DEFAULT_CONTACT_BAR_ENABLED,
@@ -395,6 +396,10 @@ internal data class ModuleSettingsSnapshot(
     val bubblePreviewActive: Boolean
         get() = bubbleActive && bubblePreviewEnabled
 
+    /** 展开态同时展示的条数（已钳制）；排队项在底部提示，不占展开高度。 */
+    val bubbleMaxExpandedClamped: Int
+        get() = ModulePreferences.coerceBubbleMaxExpanded(bubbleMaxExpanded)
+
     /** @author bomo 即时建议是否生效：通知总闸 + 建议总闸同时成立；**不**受气泡白名单约束。 */
     val suggestionActive: Boolean
         get() = categoryNotifyEnabled && suggestionEnabled
@@ -553,6 +558,7 @@ internal data class ModuleSettingsSnapshot(
             .putInt(ModulePreferences.KEY_BUBBLE_TIMEOUT_SECONDS, ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds))
             .putInt(ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION, BubbleTimeoutAction.coerce(bubbleTimeoutAction))
             .putBoolean(ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED, bubblePreviewEnabled)
+            .putInt(ModulePreferences.KEY_BUBBLE_MAX_EXPANDED, ModulePreferences.coerceBubbleMaxExpanded(bubbleMaxExpanded))
             .putBoolean(ModulePreferences.KEY_CONTACT_BAR_ENABLED, contactBarEnabled)
             .putString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, contactBarPackages.joinToString(SEPARATOR))
             .putString(ModulePreferences.KEY_CONTACT_BAR_SHAPE, contactBarShape)
@@ -1230,6 +1236,13 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED,
                         ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
+                    ),
+                bubbleMaxExpanded =
+                    ModulePreferences.coerceBubbleMaxExpanded(
+                        preferences.getInt(
+                            ModulePreferences.KEY_BUBBLE_MAX_EXPANDED,
+                            ModulePreferences.DEFAULT_BUBBLE_MAX_EXPANDED,
+                        ),
                     ),
                 contactBarEnabled =
                     preferences.getBoolean(

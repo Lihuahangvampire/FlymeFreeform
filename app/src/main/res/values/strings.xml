@@ -351,7 +351,10 @@
     <string name="bubble_timeout_action_dock">Dock at the edge</string>
     <string name="bubble_timeout_action_dismiss">Dismiss</string>
     <string name="bubble_preview_title">Show content</string>
-    <string name="bubble_preview_summary">Expands a small content card next to the bubble with the app name, title and text. It occupies screen space and intercepts touches in that area.</string>
+    <string name="bubble_preview_summary">Expands the bubble into a content capsule with multiple notifications that can be opened or dismissed row by row. It occupies screen space and intercepts touches in that area.</string>
+    <string name="bubble_max_expanded_title">Visible rows</string>
+    <string name="bubble_max_expanded_summary">How many notifications expand at once; the rest wait in a queue and fill in automatically after one is opened or dismissed</string>
+    <string name="bubble_max_expanded_value">%1$d</string>
     <string name="suggestion_title">Instant suggestions</string>
     <string name="suggestion_summary">When the flashlight is still on, headphones are plugged in or an app has just been installed, a tap-to-act suggestion appears where bubbles show.</string>
     <string name="suggestion_torch_title">Flashlight is still on</string>

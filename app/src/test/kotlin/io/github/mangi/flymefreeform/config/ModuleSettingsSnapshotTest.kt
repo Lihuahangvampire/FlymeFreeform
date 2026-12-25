@@ -375,6 +375,7 @@ class ModuleSettingsSnapshotTest {
             bubbleTimeoutSeconds = 99,
             bubbleTimeoutAction = BubbleTimeoutAction.DOCK,
             bubblePreviewEnabled = true,
+            bubbleMaxExpanded = 99,
         ).writeTo(preferences.edit()).commit()
 
         val restored = ModuleSettingsSnapshot.readFrom(preferences)
@@ -385,6 +386,36 @@ class ModuleSettingsSnapshotTest {
         assertEquals(BubbleTimeoutAction.DOCK, restored.bubbleTimeoutActionEffective)
         assertTrue(restored.bubblePreviewEnabled)
         assertTrue(restored.bubblePreviewActive)
+        assertEquals("展开条数超出上限时钳制到 3", ModulePreferences.MAX_BUBBLE_MAX_EXPANDED, restored.bubbleMaxExpanded)
+        assertEquals(3, restored.bubbleMaxExpandedClamped)
+    }
+
+    @Test
+    fun bubbleMaxExpandedDefaultsAndClamps() {
+        val defaults = ModuleSettingsSnapshot.readFrom(InMemoryPreferences())
+        assertEquals(ModulePreferences.DEFAULT_BUBBLE_MAX_EXPANDED, defaults.bubbleMaxExpanded)
+        assertEquals(2, defaults.bubbleMaxExpandedClamped)
+
+        val low = ModuleSettingsSnapshot.readFrom(InMemoryPreferences(ModulePreferences.KEY_BUBBLE_MAX_EXPANDED to 0))
+        assertEquals(ModulePreferences.MIN_BUBBLE_MAX_EXPANDED, low.bubbleMaxExpandedClamped)
+
+        val high = ModuleSettingsSnapshot.readFrom(InMemoryPreferences(ModulePreferences.KEY_BUBBLE_MAX_EXPANDED to 7))
+        assertEquals(ModulePreferences.MAX_BUBBLE_MAX_EXPANDED, high.bubbleMaxExpandedClamped)
+    }
+
+    @Test
+    fun configSnapshotCodecPreservesBubbleMaxExpanded() {
+        val snapshot =
+            ModuleSettingsSnapshot(
+                bubbleEnabled = true,
+                bubblePreviewEnabled = true,
+                bubbleMaxExpanded = 3,
+            )
+        val encoded = ConfigSnapshotCodec.encode(snapshot)
+        val decoded = ConfigSnapshotCodec.decode(encoded)
+        assertEquals(snapshot, decoded)
+        assertEquals(3, decoded?.bubbleMaxExpanded)
+        assertEquals(3, decoded?.bubbleMaxExpandedClamped)
     }
 
     /** @author bomo P3-C5 首版只有「变暗 / 消失」两态：老键 true 要迁移成「直接消失」。 */

@@ -1,25 +1,28 @@
 /*
- * FlymeFreeform — 通知域：气泡本体（P3-C5 / P3-C6）。
+ * FlymeFreeform — 通知域：气泡通知的绘制与触摸（多条展开版）。
  *
- * 一颗自绘圆：应用图标 + 未读角标；开着「显示内容」时，气泡内侧再挂一块内容卡。
- * 手指按住拖动换位置，松手吸附到就近左右边缘；横着快速甩出去等于「划掉」；轻点等于打开那条通知。
+ * 形态：
+ *  - 纯气泡：52dp 圆形容器，应用图标 + 未读角标；
+ *  - 展开态：286dp 宽的圆角胶囊，默认最多展示 maxExpanded 条通知，超出的在底部提示排队，
+ *    每行可单独点击打开 / 点右侧 × 仅移出气泡，打开或移出后排队项自动补位；
+ *  - 贴边态：22×52dp 的半圆条，点一下恢复展开；到点变暗为整体半透明。
  *
- * 到点三态里的「贴边收起」也在这里：窗口收成一条 14dp 的半圆，点一下回到完整气泡。
- *
- * 不做 Free 那套 1751 行的动效：气泡是「少一次下拉」的快捷入口，尺寸小、停留短，
- * 弹性回弹与模糊背景在这个尺寸上看不出差别，却要背一整套插值器和动画状态机。
+ * 所有尺寸都按 density 换算；文字用 sp 换算，跟随系统字体缩放，跨分辨率不写死 px。
+ * 交互语义与 `bubble-contactbar-proposal.html` 原型一致：
+ *  - 轻点某一行打开对应通知；点行尾 × 只移出气泡，保留系统通知；
+ *  - 横向甩出移出队首；长按超过 420ms 不触发打开；拖动后松手吸附到最近左右边缘。
  */
 
 package io.github.mangi.flymefreeform.hook.notify.bubble
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
@@ -48,76 +51,145 @@ internal class BubbleOverlayView(
         /** 手指抬起：贴到就近边缘，并记住这个位置。 */
         fun onDragSettled()
 
-        /** 轻点：打开通知。 */
-        fun onTap()
+        /** 轻点第 [index] 行（纯气泡/贴边时为 0）：打开对应通知。 */
+        fun onTap(index: Int)
 
-        /** 甩出去：划掉这颗气泡（不撤销通知，只是不再挡屏幕）。 */
+        /** 点第 [index] 行右侧的 ×：只从气泡移出，保留系统通知。 */
+        fun onDismiss(index: Int)
+
+        /** 甩出去：划掉队首（不撤销通知，只是不再挡屏幕）。 */
         fun onSwipeAway()
 
-        /** 贴边收起状态下被点：回到完整气泡。 */
+        /** 贴边收起状态下被点：回到展开/气泡形态。 */
         fun onUndock()
     }
 
-    private val density = resources.displayMetrics.density
-    private val bubbleDiameter = BUBBLE_DP * density
-    private val inset = INSET_DP * density
-    private val badgeRadius = BADGE_RADIUS_DP * density
-    private val cardWidth = CARD_WIDTH_DP * density
-    private val cardGap = CARD_GAP_DP * density
-    private val cardRadius = CARD_RADIUS_DP * density
-    private val cardPadding = CARD_PADDING_DP * density
-    private val dockPeek = DOCK_PEEK_DP * density
+    /** 一行展示项：内容 + 该应用在整个队列里的总数（>1 才画角标）。 */
+    data class Row(val payload: BubblePayload, val badgeCount: Int)
 
-    private val bubbleRect = RectF()
-    private val iconRect = RectF()
-    private val cardRect = RectF()
-    private val clipPath = Path()
-    private val bubblePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SURFACE_COLOR }
-    private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = SURFACE_COLOR }
+    private data class RowVisual(
+        val meta: String,
+        val titleSingle: String,
+        val titleMulti: String,
+        val bodyMulti: String,
+        val bodyLayout: StaticLayout?,
+    )
+
+    private val density = resources.displayMetrics.density
+    private val scaledDensity = density * resources.configuration.fontScale
+
+    private fun dp(value: Float): Float = value * density
+    private fun sp(value: Float): Float = value * scaledDensity
+
+    private val bubbleSize = dp(BUBBLE_DP)
+    private val dockWidth = dp(DOCK_WIDTH_DP)
+    private val expandedWidth = dp(EXPANDED_WIDTH_DP)
+    private val padV = dp(EXPANDED_PAD_V_DP)
+    private val rowPadH = dp(ROW_PAD_H_DP)
+    private val rowContentPad = dp(ROW_CONTENT_PAD_DP)
+    private val singleRowHeight = dp(SINGLE_ROW_HEIGHT_DP)
+    private val multiRowHeight = dp(MULTI_ROW_HEIGHT_DP)
+    private val footerHeight = dp(FOOTER_HEIGHT_DP)
+    private val iconSingle = dp(ICON_SINGLE_DP)
+    private val iconMulti = dp(ICON_MULTI_DP)
+    private val iconDock = dp(ICON_DOCK_DP)
+    private val dismissSize = dp(DISMISS_SIZE_DP)
+    private val dismissTouch = dp(DISMISS_TOUCH_DP)
+    private val rowCorner = dp(16f)
+    private val expandedCorner = dp(26f)
+
+    private val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    private val surfaceColor = if (night) 0xF21C1C22.toInt() else 0xF2F7F7FA.toInt()
+    private val ringColor = if (night) 0x33FFFFFF else 0x1F000000
+    private val primaryColor = if (night) Color.WHITE else 0xFF1C1C1E.toInt()
+    private val secondaryColor = if (night) 0xB3FFFFFF.toInt() else 0x99000000.toInt()
+    private val bodyColor = if (night) 0xD9FFFFFF.toInt() else 0xCC1C1C1E.toInt()
+    private val dividerColor = if (night) 0x1FFFFFFF else 0x14000000
+    private val pressedColor = if (night) 0x14FFFFFF else 0x0F000000
+    private val dismissBgColor = if (night) 0x24FFFFFF else 0x12000000
+    private val iconFallbackColor = if (night) 0xFF34343D.toInt() else 0xFFE5E5EC.toInt()
+    private val accentColor = 0xFFFF3B30.toInt()
+
+    private val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = surfaceColor }
     private val ringPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.2f * density
-            color = RING_COLOR
+            strokeWidth = dp(1f)
+            color = ringColor
         }
-    private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT_COLOR }
+    private val pressedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pressedColor }
+    private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dividerColor; strokeWidth = max(1f, dp(0.75f)) }
+    private val dismissBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = dismissBgColor }
+    private val dismissCrossPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1.5f)
+            strokeCap = Paint.Cap.ROUND
+            color = secondaryColor
+        }
+    private val iconFallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = iconFallbackColor }
+    private val fallbackTextPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (night) 0xCCFFFFFF.toInt() else 0xCC1C1C1E.toInt()
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+    private val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
     private val badgeTextPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
-            textSize = 10f * density
             isFakeBoldText = true
         }
-    private val appTextPaint =
+    private val metaPaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = SECONDARY_COLOR
-            textSize = 11f * density
+            color = secondaryColor
+            textSize = sp(10.5f)
         }
-    private val titleTextPaint =
+    private val titleSinglePaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 14.5f * density
+            color = primaryColor
+            textSize = sp(14.5f)
             isFakeBoldText = true
         }
-    private val bodyTextPaint =
+    private val bodySinglePaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = BODY_COLOR
-            textSize = 13f * density
+            color = bodyColor
+            textSize = sp(12f)
+        }
+    private val titleMultiPaint =
+        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = primaryColor
+            textSize = sp(13f)
+            isFakeBoldText = true
+        }
+    private val bodyMultiPaint =
+        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = bodyColor
+            textSize = sp(11.5f)
+        }
+    private val footerPaint =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = secondaryColor
+            textSize = sp(10.5f)
+            textAlign = Paint.Align.CENTER
         }
 
-    private var payload: BubblePayload? = null
-    private var badgeCount: Int = 0
-    private var dimmed: Boolean = false
+    private val clipPath = Path()
+    private val dockPath = Path()
+    private val tmpRect = RectF()
+    private val tmpIconRect = RectF()
+    private val tmpDismissRect = RectF()
+    private val bubbleRect = RectF()
 
-    /** 内容卡是否显示（跟随设置）；气泡本体行为不变。 */
-    private var previewEnabled: Boolean = false
-
-    /** 贴边收起形态与贴在哪一侧（true = 右边）。 */
-    private var docked: Boolean = false
-    private var dockOnRight: Boolean = true
-
-    private var titleLayout: StaticLayout? = null
-    private var bodyLayout: StaticLayout? = null
+    private val rows = mutableListOf<Row>()
+    private val visuals = mutableListOf<RowVisual>()
+    private var queuedCount = 0
+    private var previewEnabled = false
+    private var dimmed = false
+    private var docked = false
+    private var dockOnRight = true
+    private var pressedRow = -1
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downRawX = 0f
@@ -126,37 +198,38 @@ internal class BubbleOverlayView(
     private var lastRawY = 0f
     private var dragging = false
     private var downAtMs = 0L
+    private var downRow = -1
+    private var downDismiss = false
 
-    // ---------------------------------------------------------------- 尺寸
+    // ---------------------------------------------------------------- 尺寸与状态
 
-    /** 窗口整体宽度：气泡 + 可选内容卡。 */
-    fun widthPx(): Int {
-        val bubbleBox = bubbleDiameter + inset * 2f
-        return if (docked) {
-            (dockPeek + inset * 2f).toInt()
-        } else if (previewEnabled) {
-            (bubbleBox + cardGap + cardWidth).toInt()
-        } else {
-            bubbleBox.toInt()
+    private fun isExpanded(): Boolean = previewEnabled && !docked && rows.isNotEmpty()
+
+    /** 当前展示行高：单条给正文两行空间，多条收紧为 56dp 保证信息密度。 */
+    private fun rowHeight(): Float = if (rows.size <= 1) singleRowHeight else multiRowHeight
+
+    /** 窗口整体宽度。 */
+    fun widthPx(): Int =
+        when {
+            docked -> dockWidth.toInt()
+            isExpanded() -> expandedWidth.toInt()
+            else -> bubbleSize.toInt()
         }
-    }
 
+    /** 窗口整体高度。 */
     fun heightPx(): Int {
-        val bubbleBox = bubbleDiameter + inset * 2f
-        return if (docked || !previewEnabled) {
-            bubbleBox.toInt()
-        } else {
-            max(bubbleBox, cardHeight()).toInt()
-        }
+        if (docked || !isExpanded()) return bubbleSize.toInt()
+        val rowHeight = rowHeight()
+        var height = padV * 2f + rowHeight * rows.size
+        if (queuedCount > 0) height += footerHeight
+        return height.toInt()
     }
-
-    /** 卡片在气泡左侧还是右侧：气泡贴在右半边时卡片朝左，反之朝右。 */
-    fun cardOnLeft(): Boolean = previewEnabled && !docked && dockOnRight
 
     fun setPreviewEnabled(enabled: Boolean) {
         if (previewEnabled == enabled) return
         previewEnabled = enabled
-        rebuildLayouts()
+        pressedRow = -1
+        rebuildVisuals()
         requestLayout()
         invalidate()
     }
@@ -165,6 +238,7 @@ internal class BubbleOverlayView(
         if (docked == value && dockOnRight == onRight) return
         docked = value
         dockOnRight = onRight
+        pressedRow = -1
         requestLayout()
         invalidate()
     }
@@ -177,16 +251,17 @@ internal class BubbleOverlayView(
         invalidate()
     }
 
-    fun bind(payload: BubblePayload, badgeCount: Int) {
-        this.payload = payload
-        this.badgeCount = badgeCount
-        rebuildLayouts()
-        invalidate()
-    }
-
-    fun updateBadge(count: Int) {
-        if (badgeCount == count) return
-        badgeCount = count
+    /** 由 Controller 把「展开前 N 条 + 剩余排队数」一次灌进来；数据不变时跳过重绘。 */
+    fun setRows(newRows: List<Row>, newQueued: Int) {
+        val queued = newQueued.coerceAtLeast(0)
+        if (rows == newRows && queuedCount == queued) return
+        rows.clear()
+        rows.addAll(newRows)
+        queuedCount = queued
+        pressedRow = -1
+        downRow = -1
+        rebuildVisuals()
+        requestLayout()
         invalidate()
     }
 
@@ -194,160 +269,293 @@ internal class BubbleOverlayView(
         setMeasuredDimension(widthPx(), heightPx())
     }
 
+    // ---------------------------------------------------------------- 几何辅助
+
+    private fun rowBounds(index: Int, out: RectF) {
+        val top = padV + index * rowHeight()
+        out.set(rowPadH, top, expandedWidth - rowPadH, top + rowHeight())
+    }
+
+    private fun iconBounds(row: RectF, single: Boolean, out: RectF) {
+        val size = if (single) iconSingle else iconMulti
+        val left = row.left + rowContentPad
+        out.set(left, row.centerY() - size / 2f, left + size, row.centerY() + size / 2f)
+    }
+
+    private fun dismissBounds(row: RectF, out: RectF) {
+        val cx = row.right - dp(5f) - dismissSize / 2f
+        val cy = row.centerY()
+        out.set(cx - dismissSize / 2f, cy - dismissSize / 2f, cx + dismissSize / 2f, cy + dismissSize / 2f)
+    }
+
+    private fun textWidth(row: RectF, single: Boolean): Float {
+        iconBounds(row, single, tmpIconRect)
+        dismissBounds(row, tmpDismissRect)
+        return (tmpDismissRect.left - dp(4f) - (tmpIconRect.right + dp(8f))).coerceAtLeast(1f)
+    }
+
+    private fun hitRow(x: Float, y: Float): Int {
+        if (!isExpanded()) return -1
+        for (i in rows.indices) {
+            rowBounds(i, tmpRect)
+            if (x >= tmpRect.left && x <= tmpRect.right && y >= tmpRect.top && y <= tmpRect.bottom) return i
+        }
+        return -1
+    }
+
+    private fun hitDismiss(index: Int, x: Float, y: Float): Boolean {
+        if (index !in rows.indices) return false
+        rowBounds(index, tmpRect)
+        dismissBounds(tmpRect, tmpDismissRect)
+        val cx = tmpDismissRect.centerX()
+        val cy = tmpDismissRect.centerY()
+        val half = dismissTouch / 2f
+        return x >= cx - half && x <= cx + half && y >= cy - half && y <= cy + half
+    }
+
+    /** 预排版：只在数据/形态变化时重建，onDraw 不分配文字测量对象。 */
+    private fun rebuildVisuals() {
+        visuals.clear()
+        if (rows.isEmpty()) return
+        val single = rows.size <= 1
+        val row = RectF()
+        rowBounds(0, row)
+        val width = textWidth(row, single)
+        rows.forEach { item ->
+            val payload = item.payload
+            val meta =
+                if (payload.time.isNotEmpty()) {
+                    "${payload.appName} · ${payload.time}"
+                } else {
+                    payload.appName
+                }
+            val bodyLayout =
+                if (single && payload.body.isNotEmpty()) {
+                    StaticLayout.Builder
+                        .obtain(payload.body, 0, payload.body.length, bodySinglePaint, width.toInt())
+                        .setMaxLines(2)
+                        .setEllipsize(TextUtils.TruncateAt.END)
+                        .setIncludePad(false)
+                        .build()
+                } else {
+                    null
+                }
+            visuals +=
+                RowVisual(
+                    meta = meta,
+                    titleSingle = if (single) ellipsize(payload.title, titleSinglePaint, width) else "",
+                    titleMulti = if (!single) ellipsize(payload.title.ifEmpty { payload.appName }, titleMultiPaint, width) else "",
+                    bodyMulti = if (!single) ellipsize(payload.body, bodyMultiPaint, width) else "",
+                    bodyLayout = bodyLayout,
+                )
+        }
+    }
+
+    private fun ellipsize(text: String, paint: TextPaint, maxWidth: Float): String {
+        if (text.isEmpty()) return ""
+        if (paint.measureText(text) <= maxWidth) return text
+        return TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
+    }
+
     // ---------------------------------------------------------------- 绘制
 
     override fun onDraw(canvas: Canvas) {
+        // 变暗统一用图层 alpha，图标、文字、角标一起收，避免某个画笔漏乘 alpha 看起来突兀。
         val alpha = if (dimmed) DIMMED_ALPHA else 1f
-        if (docked) {
-            drawDocked(canvas, alpha)
-            return
+        val save = canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (255 * alpha).toInt())
+        when {
+            docked -> drawDocked(canvas)
+            isExpanded() -> drawExpanded(canvas)
+            else -> drawBubble(canvas)
         }
-        layoutRects()
-        if (previewEnabled) drawCard(canvas, alpha)
-        drawBubble(canvas, alpha)
+        canvas.restoreToCount(save)
     }
 
-    private fun layoutRects() {
-        val bubbleBox = bubbleDiameter + inset * 2f
-        val left = if (cardOnLeft()) widthPx() - bubbleBox else 0f
-        bubbleRect.set(left + inset, inset, left + bubbleBox - inset, bubbleBox - inset)
-        if (previewEnabled) {
-            val cardLeft = if (cardOnLeft()) 0f else bubbleBox + cardGap
-            cardRect.set(cardLeft, 0f, cardLeft + cardWidth, cardHeight())
+    private fun drawBubble(canvas: Canvas) {
+        val w = bubbleSize
+        bubbleRect.set(0f, 0f, w, w)
+        canvas.drawOval(bubbleRect, surfacePaint)
+        canvas.drawOval(bubbleRect, ringPaint)
+
+        val iconSize = dp(ICON_BUBBLE_DP)
+        tmpIconRect.set((w - iconSize) / 2f, (w - iconSize) / 2f, (w + iconSize) / 2f, (w + iconSize) / 2f)
+        val head = rows.firstOrNull()
+        if (head != null) {
+            drawIcon(canvas, head.payload, tmpIconRect, dp(11f))
+            if (head.badgeCount > 1) {
+                drawBadge(canvas, head.badgeCount, w - dp(11f), dp(11f), dp(8.5f), sp(9.5f))
+            }
         }
     }
 
-    private fun drawBubble(canvas: Canvas, alpha: Float) {
-        bubblePaint.alpha = (Color.alpha(SURFACE_COLOR) * alpha).toInt()
-        canvas.drawOval(bubbleRect, bubblePaint)
+    private fun drawExpanded(canvas: Canvas) {
+        val w = widthPx().toFloat()
+        val h = heightPx().toFloat()
+        canvas.drawRoundRect(0f, 0f, w, h, expandedCorner, expandedCorner, surfacePaint)
+        // 描边内缩半个线宽，避免圆角边缘被窗口裁掉一半。
+        val inset = ringPaint.strokeWidth / 2f
+        tmpRect.set(inset, inset, w - inset, h - inset)
+        canvas.drawRoundRect(tmpRect, expandedCorner - inset, expandedCorner - inset, ringPaint)
 
-        val icon = payload?.icon
-        if (icon != null) {
-            val pad = bubbleRect.width() * ICON_INSET_RATIO
-            iconRect.set(
-                bubbleRect.left + pad,
-                bubbleRect.top + pad,
-                bubbleRect.right - pad,
-                bubbleRect.bottom - pad,
+        val single = rows.size <= 1
+        val row = RectF()
+        for (i in rows.indices) {
+            rowBounds(i, row)
+            if (pressedRow == i) {
+                canvas.drawRoundRect(row, rowCorner, rowCorner, pressedPaint)
+            }
+            drawRow(canvas, i, row, single)
+            if (i < rows.lastIndex) {
+                val y = row.bottom
+                canvas.drawLine(dp(12f), y, w - dp(12f), y, dividerPaint)
+            }
+        }
+        if (queuedCount > 0) {
+            val footerTop = padV + rowHeight() * rows.size
+            val baseline = footerTop + footerHeight / 2f - (footerPaint.descent() + footerPaint.ascent()) / 2f
+            canvas.drawText("还有 $queuedCount 条排队 · 打开或移出后自动补位", w / 2f, baseline, footerPaint)
+        }
+    }
+
+    private fun drawRow(canvas: Canvas, index: Int, row: RectF, single: Boolean) {
+        val item = rows[index]
+        val visual = visuals.getOrNull(index) ?: return
+        val textLeft = row.left + rowContentPad + (if (single) iconSingle else iconMulti) + dp(8f)
+        val dismissRect = RectF()
+        dismissBounds(row, dismissRect)
+
+        iconBounds(row, single, tmpIconRect)
+        drawIcon(canvas, item.payload, tmpIconRect, dp(if (single) 11f else 9f))
+        if (item.badgeCount > 1) {
+            drawBadge(
+                canvas,
+                item.badgeCount,
+                tmpIconRect.right - dp(2f),
+                tmpIconRect.top + dp(2f),
+                dp(7.5f),
+                sp(8.5f),
             )
+        }
+
+        // 行尾 ×：只移出气泡；点击热区在触摸判定里放大到 30dp，避免小按钮难中。
+        canvas.drawCircle(dismissRect.centerX(), dismissRect.centerY(), dismissSize / 2f, dismissBgPaint)
+        val crossHalf = dp(3.6f)
+        canvas.drawLine(
+            dismissRect.centerX() - crossHalf,
+            dismissRect.centerY() - crossHalf,
+            dismissRect.centerX() + crossHalf,
+            dismissRect.centerY() + crossHalf,
+            dismissCrossPaint,
+        )
+        canvas.drawLine(
+            dismissRect.centerX() - crossHalf,
+            dismissRect.centerY() + crossHalf,
+            dismissRect.centerX() + crossHalf,
+            dismissRect.centerY() - crossHalf,
+            dismissCrossPaint,
+        )
+
+        if (single) {
+            drawSingleRowText(canvas, row, textLeft, visual)
+        } else {
+            drawMultiRowText(canvas, row, textLeft, visual)
+        }
+    }
+
+    private fun drawSingleRowText(canvas: Canvas, row: RectF, textLeft: Float, visual: RowVisual) {
+        val metaH = metaPaint.descent() - metaPaint.ascent()
+        val hasTitle = visual.titleSingle.isNotEmpty()
+        val titleH = if (hasTitle) titleSinglePaint.descent() - titleSinglePaint.ascent() else 0f
+        val bodyLayout = visual.bodyLayout
+        val bodyH = (bodyLayout?.height ?: 0).toFloat()
+        val gap1 = if (hasTitle) dp(2f) else 0f
+        val gap2 = if (bodyH > 0f) dp(2f) else 0f
+        val total = metaH + gap1 + titleH + gap2 + bodyH
+        var top = row.centerY() - total / 2f
+
+        val metaText = ellipsize(visual.meta, metaPaint, textLeft.let { row.right - dp(34f) - it })
+        canvas.drawText(metaText, textLeft, top - metaPaint.ascent(), metaPaint)
+        top += metaH + gap1
+        if (hasTitle) {
+            canvas.drawText(visual.titleSingle, textLeft, top - titleSinglePaint.ascent(), titleSinglePaint)
+            top += titleH + gap2
+        }
+        if (bodyLayout != null) {
+            val save = canvas.save()
+            canvas.translate(textLeft, top)
+            bodyLayout.draw(canvas)
+            canvas.restoreToCount(save)
+        }
+    }
+
+    private fun drawMultiRowText(canvas: Canvas, row: RectF, textLeft: Float, visual: RowVisual) {
+        val metaH = metaPaint.descent() - metaPaint.ascent()
+        val titleH = titleMultiPaint.descent() - titleMultiPaint.ascent()
+        val bodyH = bodyMultiPaint.descent() - bodyMultiPaint.ascent()
+        val gap = dp(1.5f)
+        val total = metaH + titleH + bodyH + gap * 2f
+        var top = row.centerY() - total / 2f
+        canvas.drawText(visual.meta, textLeft, top - metaPaint.ascent(), metaPaint)
+        top += metaH + gap
+        canvas.drawText(visual.titleMulti, textLeft, top - titleMultiPaint.ascent(), titleMultiPaint)
+        top += titleH + gap
+        canvas.drawText(visual.bodyMulti, textLeft, top - bodyMultiPaint.ascent(), bodyMultiPaint)
+    }
+
+    private fun drawIcon(canvas: Canvas, payload: BubblePayload, rect: RectF, radius: Float) {
+        val icon = payload.icon
+        if (icon != null) {
             clipPath.reset()
-            clipPath.addOval(iconRect, Path.Direction.CW)
+            clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
             val save = canvas.save()
             canvas.clipPath(clipPath)
-            canvas.saveLayerAlpha(iconRect, (255 * alpha).toInt())
-            icon.setBounds(
-                iconRect.left.toInt(),
-                iconRect.top.toInt(),
-                iconRect.right.toInt(),
-                iconRect.bottom.toInt(),
-            )
+            icon.setBounds(rect.left.toInt(), rect.top.toInt(), rect.right.toInt(), rect.bottom.toInt())
             icon.draw(canvas)
             canvas.restoreToCount(save)
+            return
         }
-
-        ringPaint.alpha = (Color.alpha(RING_COLOR) * alpha).toInt()
-        canvas.drawOval(bubbleRect, ringPaint)
-
-        if (badgeCount > 1) {
-            val cx = bubbleRect.right - badgeRadius * 0.9f
-            val cy = bubbleRect.top + badgeRadius * 0.9f
-            badgePaint.alpha = (255 * alpha).toInt()
-            canvas.drawCircle(cx, cy, badgeRadius, badgePaint)
-            badgeTextPaint.alpha = (255 * alpha).toInt()
-            val text = if (badgeCount > 9) "9+" else badgeCount.toString()
-            val baseline = cy - (badgeTextPaint.descent() + badgeTextPaint.ascent()) / 2f
-            canvas.drawText(text, cx, baseline, badgeTextPaint)
-        }
+        canvas.drawRoundRect(rect, radius, radius, iconFallbackPaint)
+        val letter = payload.appName.trim().firstOrNull()?.toString() ?: "•"
+        fallbackTextPaint.textSize = rect.height() * 0.42f
+        val baseline = rect.centerY() - (fallbackTextPaint.ascent() + fallbackTextPaint.descent()) / 2f
+        canvas.drawText(letter, rect.centerX(), baseline, fallbackTextPaint)
     }
 
-    private fun drawCard(canvas: Canvas, alpha: Float) {
-        cardPaint.alpha = (Color.alpha(SURFACE_COLOR) * alpha).toInt()
-        canvas.drawRoundRect(cardRect, cardRadius, cardRadius, cardPaint)
-
-        val x = cardRect.left + cardPadding
-        var y = cardRect.top + cardPadding
-        val target = payload ?: return
-
-        if (target.appName.isNotEmpty()) {
-            appTextPaint.alpha = (Color.alpha(SECONDARY_COLOR) * alpha).toInt()
-            val baseline = y - appTextPaint.ascent()
-            canvas.drawText(ellipsize(target.appName, appTextPaint, cardWidth - cardPadding * 2), x, baseline, appTextPaint)
-            y += appTextPaint.descent() - appTextPaint.ascent() + 2f * density
-        }
-
-        titleLayout?.let { layout ->
-            val save = canvas.save()
-            canvas.translate(x, y)
-            canvas.saveLayerAlpha(0f, 0f, layout.width.toFloat(), layout.height.toFloat(), (255 * alpha).toInt())
-            layout.draw(canvas)
-            canvas.restoreToCount(save)
-            y += layout.height + 3f * density
-        }
-
-        bodyLayout?.let { layout ->
-            val save = canvas.save()
-            canvas.translate(x, y)
-            canvas.saveLayerAlpha(0f, 0f, layout.width.toFloat(), layout.height.toFloat(), (255 * alpha).toInt())
-            layout.draw(canvas)
-            canvas.restoreToCount(save)
-        }
+    private fun drawBadge(canvas: Canvas, count: Int, cx: Float, cy: Float, radius: Float, textSize: Float) {
+        canvas.drawCircle(cx, cy, radius, badgePaint)
+        badgeTextPaint.textSize = textSize
+        val text = if (count > 99) "99+" else count.toString()
+        val baseline = cy - (badgeTextPaint.descent() + badgeTextPaint.ascent()) / 2f
+        canvas.drawText(text, cx, baseline, badgeTextPaint)
     }
 
-    /** 贴边形态：贴哪边就画哪半边的圆，露出 14dp。 */
-    private fun drawDocked(canvas: Canvas, alpha: Float) {
-        val peek = dockPeek + inset
-        val top = inset
-        val bottom = bubbleDiameter + inset
-        bubblePaint.alpha = (Color.alpha(SURFACE_COLOR) * alpha).toInt()
-        if (dockOnRight) {
-            bubbleRect.set(widthPx() - peek, top, widthPx() - inset + bubbleDiameter, bottom)
-        } else {
-            bubbleRect.set(inset - bubbleDiameter, top, peek, bottom)
-        }
-        canvas.drawOval(bubbleRect, bubblePaint)
-        ringPaint.alpha = (Color.alpha(RING_COLOR) * alpha).toInt()
-        canvas.drawOval(bubbleRect, ringPaint)
-    }
-
-    private fun cardHeight(): Float {
-        var height = cardPadding * 2f
-        val target = payload
-        if (target != null && target.appName.isNotEmpty()) {
-            height += appTextPaint.descent() - appTextPaint.ascent() + 2f * density
-        }
-        height += (titleLayout?.height ?: 0).toFloat() + 3f * density
-        height += (bodyLayout?.height ?: 0).toFloat()
-        return max(height, CARD_MIN_HEIGHT_DP * density)
-    }
-
-    private fun rebuildLayouts() {
-        val target = payload ?: return
-        val textWidth = (cardWidth - cardPadding * 2f).toInt().coerceAtLeast(1)
-        titleLayout =
-            if (target.title.isEmpty()) {
-                null
+    /** 贴边态：22×52dp 的竖条，贴屏幕外侧的两角保持直角，内侧两角圆角。 */
+    private fun drawDocked(canvas: Canvas) {
+        val w = widthPx().toFloat()
+        val h = heightPx().toFloat()
+        val radius = dp(13f)
+        val radii =
+            if (dockOnRight) {
+                // 窗口在屏幕右边：内侧是左边，圆左角，右角贴屏保持直角。
+                floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
             } else {
-                StaticLayout.Builder
-                    .obtain(target.title, 0, target.title.length, titleTextPaint, textWidth)
-                    .setMaxLines(2)
-                    .setEllipsize(TextUtils.TruncateAt.END)
-                    .build()
+                floatArrayOf(0f, 0f, radius, radius, radius, radius, 0f, 0f)
             }
-        bodyLayout =
-            if (target.body.isEmpty()) {
-                null
-            } else {
-                StaticLayout.Builder
-                    .obtain(target.body, 0, target.body.length, bodyTextPaint, textWidth)
-                    .setMaxLines(3)
-                    .setEllipsize(TextUtils.TruncateAt.END)
-                    .build()
-            }
-    }
+        tmpRect.set(0f, 0f, w, h)
+        dockPath.reset()
+        dockPath.addRoundRect(tmpRect, radii, Path.Direction.CW)
+        canvas.drawPath(dockPath, surfacePaint)
+        canvas.drawPath(dockPath, ringPaint)
 
-    private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
-        if (paint.measureText(text) <= maxWidth) return text
-        return TextUtils.ellipsize(text, TextPaint(paint), maxWidth, TextUtils.TruncateAt.END).toString()
+        val iconSize = iconDock
+        tmpIconRect.set((w - iconSize) / 2f, (h - iconSize) / 2f, (w + iconSize) / 2f, (h + iconSize) / 2f)
+        val head = rows.firstOrNull()
+        if (head != null) {
+            drawIcon(canvas, head.payload, tmpIconRect, dp(5f))
+            if (head.badgeCount > 1) {
+                canvas.drawCircle(w - dp(7f), dp(8f), dp(4f), badgePaint)
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 触摸
@@ -362,17 +570,23 @@ internal class BubbleOverlayView(
                 lastRawY = downRawY
                 dragging = false
                 downAtMs = System.currentTimeMillis()
+                downRow = if (docked) -1 else hitRow(event.x, event.y)
+                downDismiss = downRow >= 0 && hitDismiss(downRow, event.x, event.y)
+                pressedRow = if (!docked && downRow >= 0 && !downDismiss) downRow else -1
                 isPressed = true
+                invalidate()
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                // 贴边形态不参与拖动：它只有 14dp，拖动几乎没有目标区域，点一下就是展开。
+                // 贴边形态不参与拖动：只有 22dp 宽，拖动几乎没有目标区域，点一下就是恢复。
                 if (docked) return true
                 val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
                 if (!dragging && hypot(dx, dy) > touchSlop) {
                     dragging = true
+                    pressedRow = -1
+                    invalidate()
                 }
                 if (dragging) {
                     host.onDragBy(
@@ -387,18 +601,36 @@ internal class BubbleOverlayView(
 
             MotionEvent.ACTION_UP -> {
                 isPressed = false
+                pressedRow = -1
+                invalidate()
                 if (docked) {
                     host.onUndock()
                     return true
                 }
                 val dx = event.rawX - downRawX
                 val dy = event.rawY - downRawY
-                val threwAway = abs(dx) > bubbleDiameter * SWIPE_AWAY_RATIO && abs(dx) > abs(dy)
+                val threwAway = abs(dx) > bubbleSize * SWIPE_AWAY_RATIO && abs(dx) > abs(dy)
                 when {
                     threwAway -> host.onSwipeAway()
                     dragging -> host.onDragSettled()
                     // 按住不放超过长按阈值不算点：用户多半在犹豫或准备拖。
-                    System.currentTimeMillis() - downAtMs < TAP_MAX_MS -> host.onTap()
+                    System.currentTimeMillis() - downAtMs < TAP_MAX_MS -> {
+                        val upRow = hitRow(event.x, event.y)
+                        when {
+                            isExpanded() && downRow >= 0 -> {
+                                if (downDismiss) {
+                                    if (upRow == downRow && hitDismiss(downRow, event.x, event.y)) {
+                                        host.onDismiss(downRow)
+                                    }
+                                } else if (upRow == downRow) {
+                                    host.onTap(downRow)
+                                }
+                            }
+                            // 点展开胶囊的空白区：打开队首（与原型一致，不吞掉这次点击）。
+                            isExpanded() -> host.onTap(0)
+                            else -> host.onTap(0)
+                        }
+                    }
                     else -> host.onDragSettled()
                 }
                 return true
@@ -406,6 +638,10 @@ internal class BubbleOverlayView(
 
             MotionEvent.ACTION_CANCEL -> {
                 isPressed = false
+                pressedRow = -1
+                downRow = -1
+                downDismiss = false
+                invalidate()
                 if (dragging) host.onDragSettled()
                 return true
             }
@@ -414,49 +650,29 @@ internal class BubbleOverlayView(
     }
 
     companion object {
-        private const val BUBBLE_DP = 58f
-        private const val INSET_DP = 10f
-        private const val BADGE_RADIUS_DP = 8.5f
-        /** 图标占气泡直径的比例，留出一圈底色，图标边界更清楚。 */
-        private const val ICON_INSET_RATIO = 0.075f
+        private const val BUBBLE_DP = 52f
+        private const val ICON_BUBBLE_DP = 36f
+        private const val DOCK_WIDTH_DP = 22f
+        private const val ICON_DOCK_DP = 18f
+        private const val EXPANDED_WIDTH_DP = 286f
+        private const val EXPANDED_PAD_V_DP = 8f
+        private const val ROW_PAD_H_DP = 4f
+        private const val ROW_CONTENT_PAD_DP = 5f
+        private const val SINGLE_ROW_HEIGHT_DP = 68f
+        private const val MULTI_ROW_HEIGHT_DP = 56f
+        private const val FOOTER_HEIGHT_DP = 24f
+        private const val ICON_SINGLE_DP = 36f
+        private const val ICON_MULTI_DP = 32f
+        private const val DISMISS_SIZE_DP = 22f
+        private const val DISMISS_TOUCH_DP = 30f
         private const val SWIPE_AWAY_RATIO = 1.6f
         private const val TAP_MAX_MS = 420L
         private const val DIMMED_ALPHA = 0.55f
 
-        private const val CARD_WIDTH_DP = 232f
-        private const val CARD_GAP_DP = 8f
-        private const val CARD_RADIUS_DP = 16f
-        private const val CARD_PADDING_DP = 12f
-        private const val CARD_MIN_HEIGHT_DP = 72f
-
-        /** 贴边后露出的宽度。太窄点不中，太宽又开始挡内容。 */
-        private const val DOCK_PEEK_DP = 14f
-
-        /** 深色底 + 一层冷白描边：深浅壁纸下都能看出边界，且不依赖系统主题。 */
-        private const val SURFACE_COLOR = 0xF21C1C20.toInt()
-        private const val RING_COLOR = 0x33FFFFFF
-        private const val ACCENT_COLOR = 0xFF3B82F6.toInt()
-        private const val SECONDARY_COLOR = 0x99FFFFFF.toInt()
-        private const val BODY_COLOR = 0xCCFFFFFF.toInt()
-
-        /** 窗口边长 = 气泡直径 + 四周留白；建窗口前就要知道，所以做成静态函数。 */
-        fun windowSizePx(context: Context): Int {
+        /** 纯气泡/贴边态的基准尺寸（px），Controller 的定位与吸附都以它为准。 */
+        fun bubbleSizePx(context: Context): Int {
             val d = context.resources.displayMetrics.density
-            return ((BUBBLE_DP + INSET_DP * 2f) * d).toInt()
-        }
-
-        /** 完整窗口（气泡 + 内容卡）的宽度。 */
-        fun windowWidthPx(context: Context, preview: Boolean): Int {
-            val d = context.resources.displayMetrics.density
-            val bubbleBox = BUBBLE_DP + INSET_DP * 2f
-            return if (preview) {
-                ((bubbleBox + CARD_GAP_DP + CARD_WIDTH_DP) * d).toInt()
-            } else {
-                (bubbleBox * d).toInt()
-            }
+            return (BUBBLE_DP * d).toInt()
         }
     }
-
-    /** 窗口左边相对「气泡区左边」的偏移：卡片在左时要往左让出卡片的宽度。 */
-    fun cardOffsetPx(): Int = if (cardOnLeft()) (cardGap + cardWidth).toInt() else 0
 }

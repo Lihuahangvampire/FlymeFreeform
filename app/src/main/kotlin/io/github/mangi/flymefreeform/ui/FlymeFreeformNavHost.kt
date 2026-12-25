@@ -166,6 +166,7 @@ internal fun FlymeFreeformNavHost(
     onBubbleTimeoutSecondsChange: (Int) -> Unit,
     onBubbleTimeoutActionChange: (Int) -> Unit,
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
+    onBubbleMaxExpandedChange: (Int) -> Unit,
     /** @author bomo 通知域：即时建议（总闸 + 四类子项）。 */
     onSuggestionEnabledChange: (Boolean) -> Unit,
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
@@ -295,6 +296,7 @@ internal fun FlymeFreeformNavHost(
                 onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
                 onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
                 onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
+                onBubbleMaxExpandedChange = onBubbleMaxExpandedChange,
                 onNavigateToBubbleApps = navigateToBubbleApps,
                 onNavigateToContactBarApps = navigateToContactBarApps,
                 onContactBarEnabledChange = onContactBarEnabledChange,

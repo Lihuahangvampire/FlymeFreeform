@@ -516,6 +516,12 @@ internal object ModulePreferences {
     const val KEY_BUBBLE_PREVIEW_ENABLED = "bubble_preview_enabled_v1"
     const val DEFAULT_BUBBLE_PREVIEW_ENABLED = false
 
+    /** 展开态最多同时展示几条；超出的进入排队，底部提示还有多少条。 */
+    const val KEY_BUBBLE_MAX_EXPANDED = "bubble_max_expanded_v1"
+    const val DEFAULT_BUBBLE_MAX_EXPANDED = 2
+    const val MIN_BUBBLE_MAX_EXPANDED = 1
+    const val MAX_BUBBLE_MAX_EXPANDED = 3
+
     /**
      * @author bomo 即时建议（P3-C7）：手电筒没关、新装了应用、插上耳机这几件事发生时，
      * 借气泡的位置给一条「点一下就好」的建议。
@@ -756,6 +762,10 @@ internal object ModulePreferences {
     /** @author bomo 气泡停留秒数钳制；0 保留原意（不自动处理）。 */
     fun coerceBubbleTimeoutSeconds(value: Int): Int =
         value.coerceIn(MIN_BUBBLE_TIMEOUT_SECONDS, MAX_BUBBLE_TIMEOUT_SECONDS)
+
+    /** 气泡展开条数钳制在 1..3；默认 2 条，兼顾信息量与不遮挡屏幕。 */
+    fun coerceBubbleMaxExpanded(value: Int): Int =
+        value.coerceIn(MIN_BUBBLE_MAX_EXPANDED, MAX_BUBBLE_MAX_EXPANDED)
 
     fun coerceCornerTriggerRangeDp(value: Int): Int =
         value.coerceIn(MIN_CORNER_TRIGGER_RANGE_DP, MAX_CORNER_TRIGGER_RANGE_DP)

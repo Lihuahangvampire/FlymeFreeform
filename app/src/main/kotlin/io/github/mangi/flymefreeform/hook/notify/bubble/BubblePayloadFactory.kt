@@ -13,6 +13,9 @@ import android.graphics.drawable.Drawable
 import android.os.UserHandle
 import android.service.notification.StatusBarNotification
 import io.github.mangi.flymefreeform.hook.notify.NotifyPayloadFactory
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 internal class BubblePayloadFactory(
     private val context: Context,
@@ -30,6 +33,7 @@ internal class BubblePayloadFactory(
             title = text.title,
             body = text.body,
             icon = iconOf(sbn.packageName.orEmpty(), sbn.user),
+            time = runCatching { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sbn.postTime)) }.getOrDefault(""),
         )
     }
 

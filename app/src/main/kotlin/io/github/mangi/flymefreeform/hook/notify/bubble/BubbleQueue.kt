@@ -16,6 +16,8 @@ internal data class BubblePayload(
     val title: String,
     val body: String,
     val icon: Drawable?,
+    /** 通知时间（HH:mm）；即时建议没有时间，留空即可。 */
+    val time: String = "",
 )
 
 /**
@@ -91,6 +93,9 @@ internal class BubbleQueue(private val capacity: Int = 32) {
 
     fun snapshot(): List<BubbleItem> = entries.toList()
 
+    /** 展开态最多展示前 [limit] 条，其余继续排队。 */
+    fun visible(limit: Int): List<BubbleItem> = entries.take(limit.coerceAtLeast(0))
+
     fun add(item: BubbleItem) {
         entries.removeAll { it.sameNotification(item) }
         entries.addFirst(item)
@@ -98,6 +103,12 @@ internal class BubbleQueue(private val capacity: Int = 32) {
     }
 
     fun removeHead(): BubbleItem? = entries.removeFirstOrNull()
+
+    /** 展开态按行移除：越界返回 null，不抛异常，避免触摸坐标漂移把 SystemUI 带崩。 */
+    fun removeAt(index: Int): BubbleItem? {
+        if (index !in entries.indices) return null
+        return entries.removeAt(index)
+    }
 
     fun remove(notificationKey: String): BubbleItem? {
         val removed = entries.firstOrNull { it.notificationKey == notificationKey } ?: return null

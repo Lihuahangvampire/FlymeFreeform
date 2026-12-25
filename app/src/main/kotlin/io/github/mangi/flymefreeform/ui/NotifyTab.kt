@@ -35,6 +35,7 @@ internal fun LazyListScope.notifyTab(
     onBubbleTimeoutSecondsChange: (Int) -> Unit,
     onBubbleTimeoutActionChange: (Int) -> Unit,
     onBubblePreviewEnabledChange: (Boolean) -> Unit,
+    onBubbleMaxExpandedChange: (Int) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
     onNavigateToContactBarApps: () -> Unit,
     onContactBarEnabledChange: (Boolean) -> Unit,
@@ -93,6 +94,7 @@ internal fun LazyListScope.notifyTab(
             onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
             onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
             onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
+            onBubbleMaxExpandedChange = onBubbleMaxExpandedChange,
             onNavigateToBubbleApps = onNavigateToBubbleApps,
         )
     }
