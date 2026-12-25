@@ -11,7 +11,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
-import io.github.mangi.flymefreeform.framework.setBubbleMaxExpanded
+import io.github.mangi.flymefreeform.framework.setBubbleSetting
 import io.github.mangi.flymefreeform.framework.setCloseIncludesMini
 import io.github.mangi.flymefreeform.framework.setDebugGestureTrace
 import io.github.mangi.flymefreeform.framework.setSidebarPause
@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
                     onHeadsUpSilencedChange = repository::setHeadsUpSilenced,
                     onHeadsUpOnlyListedChange = repository::setHeadsUpOnlyListed,
                     onHeadsUpSilencePackagesChange = repository::setHeadsUpSilencePackages,
-                    onBubbleEnabledChange = repository::setBubbleEnabled,
+                    onBubbleSettingChange = repository::setBubbleSetting,
                     onBubblePackagesChange = repository::setBubblePackages,
                     onContactBarEnabledChange = repository::setContactBarEnabled,
                     onContactBarPackagesChange = repository::setContactBarPackages,
@@ -178,10 +178,6 @@ class MainActivity : ComponentActivity() {
                     onContactBarOpenInWindowChange = repository::setContactBarOpenInWindow,
                     onContactBarKeepAfterOpenChange = repository::setContactBarKeepAfterOpen,
                     onContactBarAutoHideSecondsChange = repository::setContactBarAutoHideSeconds,
-                    onBubbleTimeoutSecondsChange = repository::setBubbleTimeoutSeconds,
-                    onBubbleTimeoutActionChange = repository::setBubbleTimeoutAction,
-                    onBubblePreviewEnabledChange = repository::setBubblePreviewEnabled,
-                    onBubbleMaxExpandedChange = repository::setBubbleMaxExpanded,
                     onSuggestionEnabledChange = repository::setSuggestionEnabled,
                     onSuggestionChildChange = repository::setSuggestionChild,
                     onFillOuterWithRecentChange = repository::setFillOuterWithRecent,

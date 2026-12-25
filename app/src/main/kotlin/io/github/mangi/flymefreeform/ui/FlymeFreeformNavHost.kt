@@ -153,8 +153,8 @@ internal fun FlymeFreeformNavHost(
     /** @author bomo 通知域：屏蔽范围（全部 / 仅名单）与名单。 */
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onHeadsUpSilencePackagesChange: (List<String>) -> Unit,
-    /** @author bomo 通知域：气泡通知（开关 / 名单 / 停留秒数 / 到点行为）。 */
-    onBubbleEnabledChange: (Boolean) -> Unit,
+    /** @author bomo 通知域：气泡通知 v4（设置项统一通过 BubbleSettingChange 写入）。 */
+    onBubbleSettingChange: (io.github.mangi.flymefreeform.config.BubbleSettingChange) -> Unit,
     onBubblePackagesChange: (List<String>) -> Unit,
     onContactBarEnabledChange: (Boolean) -> Unit,
     onContactBarPackagesChange: (List<String>) -> Unit,
@@ -163,10 +163,6 @@ internal fun FlymeFreeformNavHost(
     onContactBarOpenInWindowChange: (Boolean) -> Unit,
     onContactBarKeepAfterOpenChange: (Boolean) -> Unit,
     onContactBarAutoHideSecondsChange: (Int) -> Unit,
-    onBubbleTimeoutSecondsChange: (Int) -> Unit,
-    onBubbleTimeoutActionChange: (Int) -> Unit,
-    onBubblePreviewEnabledChange: (Boolean) -> Unit,
-    onBubbleMaxExpandedChange: (Int) -> Unit,
     /** @author bomo 通知域：即时建议（总闸 + 四类子项）。 */
     onSuggestionEnabledChange: (Boolean) -> Unit,
     onSuggestionChildChange: (SuggestionKind, Boolean) -> Unit,
@@ -292,11 +288,7 @@ internal fun FlymeFreeformNavHost(
                 onHeadsUpSilencePackagesChange = onHeadsUpSilencePackagesChange,
                 onNavigateToHeadsUpApps = navigateToHeadsUpApps,
                 onNavigateToNotifBox = navigateToNotifBox,
-                onBubbleEnabledChange = onBubbleEnabledChange,
-                onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
-                onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
-                onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
-                onBubbleMaxExpandedChange = onBubbleMaxExpandedChange,
+                onBubbleSettingChange = onBubbleSettingChange,
                 onNavigateToBubbleApps = navigateToBubbleApps,
                 onNavigateToContactBarApps = navigateToContactBarApps,
                 onContactBarEnabledChange = onContactBarEnabledChange,

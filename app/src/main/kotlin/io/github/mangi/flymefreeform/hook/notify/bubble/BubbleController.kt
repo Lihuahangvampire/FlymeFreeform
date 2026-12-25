@@ -1,147 +1,163 @@
 /*
- * FlymeFreeform — 通知域：气泡的窗口与生命周期（P3-C5 / P3-C6 / 多条展开）。
+ * FlymeFreeform — 气泡通知 v4 编排（消息气泡 / 贴边把手与重叠图标组 / 对话消息态 / 全量消息态）。
  *
- * 输入是「通知来了 / 通知没了 / 监听连上了 / 设置变了」四类事件，输出是屏幕上的气泡：
- *  - 纯气泡：一颗 52dp 圆；
- *  - 开启「显示内容」后：展开成 286dp 胶囊，默认最多展示前 N 条（1..3 可配），
- *    超出的在队列里等待，底部提示剩余条数；逐行点击打开 / 点 × 移出后自动补位；
- *  - 到点按三态处理：变暗 / 贴边收起（22×52dp） / 直接消失。
+ * 数据：全局扁平队列 [BubbleQueue] 保留「最新在前」顺序；按来源 [BubbleSource] 聚合；
+ * 每个来源独立维护 phase（BUBBLE 气泡 / DOCK 贴边）；另有两个不改变 phase 的覆盖层状态：
+ *  - dockExpanded：贴边把手展开成全屏舞台里的重叠图标组；
+ *  - panelSource + panelMode：对话消息态 / 全量消息态（来源必须处于气泡态）。
  *
- * 窗口用 TYPE_APPLICATION_OVERLAY：气泡要能被拖到任意位置，挂在 SystemUI 现有容器里
- * 只能在自己的窗口内移动（滚动通知那条路线就是这么做的，够用但不适合拖动）。
+ * 窗口：空闲态最多两个紧凑悬浮窗（BubbleStackView + BubbleDockView），只覆盖自身区域；
+ * 进入全屏舞台时移除这两个小窗，关闭后再重建，避免全屏常驻窗拦截所有触摸。
  *
- * 一条硬约束：SystemUI 崩了整个手机会黑屏重来，所以这里所有窗口操作都 runCatching，
- * 拿不到 WindowManager / 添加被拒时只打日志并退化成「不显示气泡」，绝不往上抛。
+ * 所有窗口操作保持 runCatching，绝不把异常抛回 SystemUI 主线程。
  */
 
 package io.github.mangi.flymefreeform.hook.notify.bubble
 
+import android.app.Notification
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
-import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
+import io.github.mangi.flymefreeform.config.BubbleV4Settings
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.hook.notify.NotifyPayloadFactory
 import io.github.mangi.flymefreeform.hook.notify.notifyIdentityKey
 import io.github.mangi.flymefreeform.hook.notify.suggest.Suggestion
+import java.lang.reflect.Method
+import kotlin.math.roundToInt
 
 internal class BubbleController(
     private val context: Context,
     private val tag: String,
     /**
-     * @author bomo 「此刻该不该保持全静默」（游戏模式 + 配置的合流，判定在 [GameModeSilence]）。
-     *
-     * 放在这里而不是每个调用点：通知有三条入口（新发布 / 连接后补扫 / 建议），
-     * 逐个判一定会漏掉一条，收在一个函数里只判一次。
+     * 「此刻该不该保持全静默」（游戏模式 + 配置的合流）。所有通知入口都先过这一关。
      */
     private val silenced: () -> Boolean = { false },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager: WindowManager? =
-        runCatching { context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager }
-            .getOrNull()
+        runCatching { context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager }.getOrNull()
     private val payloadFactory = BubblePayloadFactory(context, NotifyPayloadFactory(context))
+    private val painter = BubblePainter(context)
 
     private val queue = BubbleQueue()
     private var snapshot: ModuleSettingsSnapshot = ModuleSettingsSnapshot()
+    private var cfg: BubbleV4Settings = snapshot.bubbleV4
 
-    private var view: BubbleOverlayView? = null
-    private var params: WindowManager.LayoutParams? = null
+    // ---------------------------------------------------------------- 四态状态
 
-    /**
-     * 收起态气泡（52dp 盒）左上角的屏幕坐标。
-     *
-     * 用「气泡盒」而不是窗口坐标：展开成 286dp 胶囊时以气泡中心/所在侧为锚点，
-     * 气泡本身不该跟着跳；窗口 x/y 由 [applyLayout] 统一推导。
-     */
-    private var posX = Int.MIN_VALUE
-    private var posY = Int.MIN_VALUE
+    private val phases = HashMap<String, BubbleSourcePhase>()
+    private var globalDockExpanded = false
+    private var panelSourceKey: String? = null
+    private var panelMode: BubbleStageMode? = null
+    private var pendingNewKey: String? = null
 
-    /** 贴边状态：0 = 未贴边，1 = 贴左，2 = 贴右。 */
-    private var dockedEdge = 0
+    private var breatheKey: String? = null
+    private var breatheStartMs = -1L
 
-    private var dimmed = false
-    private var timeoutPosted = false
+    /** 拖动中的本地位置（session 级）：默认取快照值，仅在快照值本身变化时重置。 */
+    private var dockOnLeft = snapshot.bubbleV4.dockOnLeft
+    private var stackYPercent = snapshot.bubbleV4.stackYPercent
+    private var dockAnchorPercent = snapshot.bubbleV4.dockAnchorPercent
+    private var dragStartStackY = stackYPercent
+    private var dragStartAnchor = dockAnchorPercent
+    private var dragUsablePx = 1f
 
-    private val timeoutRunnable = Runnable { onTimeout() }
+    // ---------------------------------------------------------------- 窗口
 
-    // ---------------------------------------------------------------- 事件入口
+    private var stackView: BubbleStackView? = null
+    private var stackParams: WindowManager.LayoutParams? = null
+    private var dockView: BubbleDockView? = null
+    private var dockParams: WindowManager.LayoutParams? = null
+    private var stageView: BubbleStageView? = null
+    private var stageParams: WindowManager.LayoutParams? = null
 
-    /** 设置快照变化：关掉功能立刻收掉，白名单收缩时把队列里不该留的剪掉。 */
+    // ---------------------------------------------------------------- 通知监听（左滑清除系统通知用）
+
+    private var listener: Any? = null
+
+    // ---------------------------------------------------------------- 计时器
+
+    private val autoDockRunnable = Runnable { autoDockNow() }
+    private val panelAutoRunnable = Runnable { autoCollapsePanel() }
+
+    // ================================================================ 事件入口
+
+    fun attachListener(target: Any?) {
+        listener = target
+        Log.i(tag, "BUBBLE_V4_LISTENER_" + (target?.javaClass?.name ?: "none"))
+    }
+
+    /** 设置快照变化：关功能立刻收；白名单收缩剪枝；外观/行为变化即时重绘。 */
     fun applySnapshot(newSnapshot: ModuleSettingsSnapshot) {
-        snapshot = newSnapshot
         mainHandler.post {
+            val oldCfg = snapshot.bubbleV4
+            val newCfg = newSnapshot.bubbleV4
+            if (newCfg.dockSide != oldCfg.dockSide) dockOnLeft = newCfg.dockOnLeft
+            if (newCfg.stackYPercent != oldCfg.stackYPercent) stackYPercent = newCfg.stackYPercent
+            if (newCfg.dockAnchorPercent != oldCfg.dockAnchorPercent) dockAnchorPercent = newCfg.dockAnchorPercent
+            val oldPackages = snapshot.bubblePackages
+            snapshot = newSnapshot
+            cfg = newCfg
+
             if (silenced() || !newSnapshot.bubbleActive) {
-                if (queue.size > 0 || view != null) {
-                    Log.i(tag, "BUBBLE_OFF_clear_${queue.size}")
-                    queue.clear()
-                    cancelTimeout()
-                    dismissWindow()
+                if (queue.size > 0 || hasAnyWindow()) {
+                    Log.i(tag, "BUBBLE_V4_OFF_clear_${queue.size}")
+                    clearAllState()
                 }
                 return@post
             }
+
             val before = queue.size
-            val headBefore = queue.head?.notificationKey
-            queue.prune { newSnapshot.acceptsBubble(it.packageName) }
-            if (queue.size != before) Log.i(tag, "BUBBLE_PRUNE_${before}_to_${queue.size}")
-            if (queue.head?.notificationKey != headBefore) {
-                showNext()
-                return@post
+            val packagesChanged = oldPackages != newSnapshot.bubblePackages
+            if (packagesChanged || before > 0) {
+                queue.prune { newSnapshot.acceptsBubble(it.packageName) }
+                if (queue.size != before) Log.i(tag, "BUBBLE_V4_PRUNE_${before}_to_${queue.size}")
             }
             if (queue.size == 0) {
-                if (view != null) dismissWindow()
+                cancelTimers()
+                dismissAllWindows()
+                resetTransientState()
                 return@post
             }
-            refreshRows()
-            rescheduleTimeout()
+            cleanupPhases(sourcesNow())
+            ensurePanelValid()
+            renderAll()
+            rescheduleTimers()
         }
     }
 
-    /**
-     * 新通知。白名单、常驻/组摘要排除、自身应用都在这层兜底。
-     */
+    /** 新通知。白名单、常备/组摘要排除、自身应用都在这层兜底。 */
     fun onPosted(sbn: StatusBarNotification) {
         val packageName = sbn.packageName ?: return
         if (packageName == context.packageName) return
-        // 与连接后的补扫保持同一套门槛：组摘要/常驻/通话/进度不冒气泡。
         if (!payloadFactory.isEligible(sbn)) return
-        val item =
-            runCatching {
-                BubbleItem(
-                    identityKey = notifyIdentityKey(packageName, sbn.userId),
-                    packageName = packageName,
-                    userId = sbn.userId,
-                    notificationKey = sbn.key ?: (packageName + "|" + sbn.id),
-                    payload = payloadFactory.build(sbn),
-                    contentIntent = sbn.notification?.contentIntent,
-                )
-            }.getOrNull() ?: return
-
+        val item = buildItem(sbn) ?: return
         mainHandler.post {
             if (silenced()) return@post
             if (!snapshot.bubbleActive) return@post
             if (!snapshot.acceptsBubble(packageName)) return@post
-            queue.add(item)
+            enqueueItem(item)
             Log.i(
                 tag,
-                "BUBBLE_POST_${queue.size}_$packageName" +
+                "BUBBLE_V4_POST_${queue.size}_$packageName" +
                     (item.payload.title.takeIf { it.isNotEmpty() }?.let { "_" + it.take(24) } ?: ""),
             )
-            // 有新通知就直接换屏上的内容：气泡的意义是「不用下拉也能看到最新一条」，
-            // 让它排在旧条目后面等，用户就得多点一次才能看到刚来的消息。
-            showNext()
+            afterIncoming()
         }
     }
 
-    /**
-     * 即时建议（P3-C7）。建议与通知同处一队，靠 suggestionId 去重：
-     * 同一类建议反复触发（插拔耳机、连点安装器）只该看到一颗。
-     */
+    /** 即时建议：与通知同队，靠 suggestionId 去重。 */
     fun onSuggestion(suggestion: Suggestion) {
         mainHandler.post {
             if (silenced()) return@post
@@ -162,51 +178,35 @@ internal class BubbleController(
                     contentIntent = null,
                     suggestionId = suggestion.id,
                     action = suggestion.action,
+                    autoCancel = false,
                 )
-            queue.add(item)
+            enqueueItem(item)
             Log.i(tag, "BUBBLE_SUGGEST_${suggestion.id}")
-            showNext()
+            afterIncoming()
         }
     }
 
-    /** 通知被移除：只有「用户主动清除」才收气泡，应用自己 cancel 不算。 */
+    /** 通知被系统移除：只认用户主动清除；应用自己 cancel 不算。 */
     fun onRemoved(key: String?, reason: Int) {
         if (key == null) return
         if (!BubbleRemovalPolicy.shouldDrop(reason)) return
         mainHandler.post {
-            val wasHead = queue.head?.notificationKey == key
             val removed = queue.remove(key) ?: return@post
-            if (queue.size == 0) {
-                Log.i(tag, "BUBBLE_REMOVED_${reason}_empty")
-                showNext()
-            } else if (wasHead) {
-                Log.i(tag, "BUBBLE_REMOVED_${reason}_next_${queue.size}")
-                showNext()
-            } else {
-                // 移出的是展示中/排队中的条目：展开列表与排队提示都要重新拍一次，
-                // 让后面排队的自动补位，而不只是刷新一下角标数字。
-                Log.i(tag, "BUBBLE_REMOVED_QUEUED_${removed.packageName}_${queue.size}")
-                refreshRows()
-            }
+            Log.i(tag, "BUBBLE_V4_REMOVED_${reason}_${removed.packageName}_${queue.size}")
+            afterRemoval(removed.identityKey, "REMOVED")
         }
     }
 
-    /**
-     * 进入「全静默」（游戏模式）时把屏上的气泡收掉。
-     *
-     * 只收不记：那一批通知还在通知栏里，退出游戏后下拉就能看到，不需要我们在气泡里重放。
-     */
+    /** 进入全静默（游戏模式）：只收不记，通知栏里还在。 */
     fun clearSilently() {
         mainHandler.post {
-            if (queue.size == 0 && view == null) return@post
-            Log.i(tag, "BUBBLE_SILENCED_clear_${queue.size}")
-            queue.clear()
-            cancelTimeout()
-            dismissWindow()
+            if (queue.size == 0 && !hasAnyWindow()) return@post
+            Log.i(tag, "BUBBLE_V4_SILENCED_clear_${queue.size}")
+            clearAllState()
         }
     }
 
-    /** 监听刚连上：先把已存在的那批补进队列，否则重启后第一条通知之前气泡是空的。 */
+    /** 监听刚连上：把已存在的通知补进队列。 */
     fun onConnected(active: List<StatusBarNotification>) {
         mainHandler.post {
             if (silenced()) return@post
@@ -216,370 +216,990 @@ internal class BubbleController(
                 if (packageName == context.packageName) return@forEach
                 if (!snapshot.acceptsBubble(packageName)) return@forEach
                 if (!payloadFactory.isEligible(sbn)) return@forEach
-                val item =
-                    runCatching {
-                        BubbleItem(
-                            identityKey = notifyIdentityKey(packageName, sbn.userId),
-                            packageName = packageName,
-                            userId = sbn.userId,
-                            notificationKey = sbn.key ?: (packageName + "|" + sbn.id),
-                            payload = payloadFactory.build(sbn),
-                            contentIntent = sbn.notification?.contentIntent,
-                        )
-                    }.getOrNull() ?: return@forEach
-                queue.add(item)
+                val item = buildItem(sbn) ?: return@forEach
+                enqueueItem(item, incoming = false)
             }
-            if (queue.size > 0) showNext() else refreshRows()
+            if (queue.size > 0) {
+                Log.i(tag, "BUBBLE_V4_CONNECTED_n${queue.size}")
+                cleanupPhases(sourcesNow())
+                ensurePanelValid()
+                renderAll()
+                scheduleAutoDock()
+            }
         }
     }
 
-    /** 进程退出前收干净，避免 WindowManager 里留一个野窗口。 */
+    /** 进程退出前收干净。 */
     fun release() {
         mainHandler.removeCallbacksAndMessages(null)
-        runCatching { dismissWindow() }
+        runCatching { dismissAllWindows() }
         queue.clear()
+        phases.clear()
+        listener = null
     }
 
-    // ---------------------------------------------------------------- 窗口
+    // ================================================================ 入队 / 移除
 
-    private fun showNext() {
-        cancelTimeout()
-        if (queue.head == null) {
-            dismissWindow()
-            return
-        }
-        dimmed = false
-        // 新内容一律回到完整形态：贴边的小条上没法逐条展示与操作。
-        dockedEdge = 0
-        ensureWindow()
-        rescheduleTimeout()
+    private fun buildItem(sbn: StatusBarNotification): BubbleItem? {
+        val packageName = sbn.packageName ?: return null
+        return runCatching {
+            val flags = sbn.notification?.flags ?: 0
+            BubbleItem(
+                identityKey = notifyIdentityKey(packageName, sbn.userId),
+                packageName = packageName,
+                userId = sbn.userId,
+                notificationKey = sbn.key ?: (packageName + "|" + sbn.id),
+                payload = payloadFactory.build(sbn),
+                contentIntent = sbn.notification?.contentIntent,
+                autoCancel = (flags and Notification.FLAG_AUTO_CANCEL) != 0,
+            )
+        }.getOrNull()
     }
 
-    private fun ensureWindow() {
-        val wm = windowManager ?: run {
-            Log.w(tag, "BUBBLE_NO_WM")
-            return
-        }
-        val existing = view
-        if (existing == null) {
-            val screen = screenBounds()
-            val anchor = BubbleOverlayView.bubbleSizePx(context)
-            val bubbleView = createView()
-            bindRows(bubbleView)
-            bubbleView.setPreviewEnabled(snapshot.bubblePreviewActive)
-            if (posX == Int.MIN_VALUE || posY == Int.MIN_VALUE) {
-                // 默认落在右侧中部偏下：单手能拖到，又压不住底部导航条。
-                posX = screen.first - anchor - dpToPx(EDGE_MARGIN_DP)
-                posY = (screen.second * DEFAULT_Y_RATIO).toInt()
+    private fun enqueueItem(item: BubbleItem, incoming: Boolean = true) {
+        val key = item.identityKey
+        val before = sourcesNow()
+        val existed = before.any { it.key == key }
+        val wasDock = existed && phaseOf(key) == BubbleSourcePhase.DOCK
+        queue.add(item)
+        when {
+            !existed -> {
+                phases[key] = BubbleSourcePhase.BUBBLE
             }
-            val lp =
-                WindowManager.LayoutParams(
-                    bubbleView.widthPx(),
-                    bubbleView.heightPx(),
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                        WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-                    PixelFormat.TRANSLUCENT,
-                ).apply {
-                    gravity = Gravity.TOP or Gravity.START
-                    layoutInDisplayCutoutMode =
-                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                }
-            applyLayout(lp, bubbleView, screen, anchor)
-            val added = runCatching { wm.addView(bubbleView, lp) }
-            if (added.isFailure) {
-                Log.w(tag, "BUBBLE_ADD_FAIL", added.exceptionOrNull())
-                return
-            }
-            view = bubbleView
-            params = lp
-            Log.i(tag, "BUBBLE_SHOW_${queue.head?.packageName}_${posX}_${posY}")
-            return
-        }
-        // 已经有窗口：换内容即可，不动坐标，避免每来一条通知都跳位置。
-        existing.setDocked(false, false)
-        existing.setDimmed(false)
-        bindRows(existing)
-        existing.setPreviewEnabled(snapshot.bubblePreviewActive)
-        existing.requestLayout()
-        existing.invalidate()
-        syncWindow()
-    }
 
-    private fun createView(): BubbleOverlayView =
-        BubbleOverlayView(
-            context,
-            object : BubbleOverlayView.Host {
-                override fun onDragBy(dx: Int, dy: Int) = moveBy(dx, dy)
-                override fun onDragSettled() = snapToEdge()
-                override fun onTap(index: Int) = openAt(index)
-                override fun onDismiss(index: Int) = dismissAt(index)
-                override fun onSwipeAway() = swipeAwayCurrent()
-                override fun onUndock() = undock()
-            },
-        )
-
-    /**
-     * 把 View 的尺寸/坐标同步进窗口参数。
-     *
-     * 所有形态变化（内容开关、展开条数、贴边、拖动）都走这一个出口，
-     * 避免「哪条路径忘了 updateViewLayout」导致的尺寸与内容不一致。
-     */
-    private fun syncWindow() {
-        val v = view ?: return
-        val lp = params ?: return
-        val wm = windowManager ?: return
-        val screen = screenBounds()
-        val anchor = BubbleOverlayView.bubbleSizePx(context)
-        applyLayout(lp, v, screen, anchor)
-        runCatching { wm.updateViewLayout(v, lp) }
-            .onFailure { Log.w(tag, "BUBBLE_LAYOUT_FAIL", it) }
-    }
-
-    /**
-     * 根据当前 View 尺寸和气泡锚点计算窗口位置。
-     *
-     * - 非贴边：横向以气泡所在的半屏为锚，贴右时胶囊右缘对齐气泡右缘，贴左时左缘对齐气泡左缘；
-     *   纵向以气泡中心为锚，展开/收起时胶囊围绕气泡中心长高，不会突然跳到屏幕顶部；
-     * - 贴边：窗口宽度只有 22dp，直接贴屏幕左/右缘，高度沿用气泡顶部位置。
-     */
-    private fun applyLayout(
-        lp: WindowManager.LayoutParams,
-        v: BubbleOverlayView,
-        screen: Pair<Int, Int>,
-        anchor: Int,
-    ) {
-        lp.width = v.widthPx()
-        lp.height = v.heightPx()
-        if (dockedEdge != 0) {
-            lp.x = if (dockedEdge == 1) 0 else (screen.first - lp.width).coerceAtLeast(0)
-            lp.y = posY.coerceIn(0, (screen.second - lp.height).coerceAtLeast(0))
-            return
-        }
-        val margin = dpToPx(EDGE_MARGIN_DP)
-        val minTop = dpToPx(MIN_TOP_DP)
-        val maxBubbleTop = (screen.second - dpToPx(BOTTOM_SAFE_DP) - anchor).coerceAtLeast(minTop)
-        posX = posX.coerceIn(margin, (screen.first - anchor - margin).coerceAtLeast(margin))
-        posY = posY.coerceIn(minTop, maxBubbleTop)
-
-        val anchorRight = posX + anchor / 2 >= screen.first / 2
-        val desiredX = if (anchorRight) posX + anchor - lp.width else posX
-        lp.x = desiredX.coerceIn(0, (screen.first - lp.width).coerceAtLeast(0))
-
-        val centerY = posY + anchor / 2f
-        val desiredTop = (centerY - lp.height / 2f).toInt()
-        val maxTop = (screen.second - dpToPx(BOTTOM_SAFE_DP) - lp.height).coerceAtLeast(minTop)
-        lp.y = desiredTop.coerceIn(minTop, maxTop)
-    }
-
-    private fun moveBy(dx: Int, dy: Int) {
-        if (dockedEdge != 0) return
-        posX += dx
-        posY += dy
-        syncWindow()
-    }
-
-    /** 松手吸边：左右各半个屏幕算近哪边，和气泡原行为一致。 */
-    private fun snapToEdge() {
-        val screen = screenBounds()
-        val anchor = BubbleOverlayView.bubbleSizePx(context)
-        val margin = dpToPx(EDGE_MARGIN_DP)
-        val center = posX + anchor / 2
-        val left = center < screen.first / 2
-        posX = if (left) margin else (screen.first - anchor - margin).coerceAtLeast(margin)
-        syncWindow()
-        Log.i(tag, "BUBBLE_SNAP_${if (left) "left" else "right"}")
-    }
-
-    private fun dismissWindow() {
-        cancelTimeout()
-        view?.let { v -> runCatching { windowManager?.removeView(v) } }
-        view = null
-        params = null
-        dockedEdge = 0
-        dimmed = false
-    }
-
-    /** 展开态/排队数量/设置变化时重绑列表并同步窗口尺寸；空队列时会自己收窗。 */
-    private fun refreshRows() {
-        val v = view ?: return
-        if (queue.size == 0) {
-            dismissWindow()
-            return
-        }
-        bindRows(v)
-        v.setPreviewEnabled(snapshot.bubblePreviewActive && !v.isDocked())
-        v.requestLayout()
-        v.invalidate()
-        syncWindow()
-    }
-
-    /** 把「前 N 条 + 剩余排队数」灌给 View；纯气泡/贴边态只需要队首一条。 */
-    private fun bindRows(v: BubbleOverlayView) {
-        val all = queue.snapshot()
-        val preview = snapshot.bubblePreviewActive
-        val visible = if (preview) all.take(snapshot.bubbleMaxExpandedClamped) else all.take(1)
-        val rows = visible.map { BubbleOverlayView.Row(it.payload, badgeFor(it)) }
-        val queued = if (preview) (all.size - visible.size).coerceAtLeast(0) else 0
-        v.setRows(rows, queued)
-    }
-
-    private fun visibleItems(): List<BubbleItem> {
-        val all = queue.snapshot()
-        return if (snapshot.bubblePreviewActive) all.take(snapshot.bubbleMaxExpandedClamped) else all.take(1)
-    }
-
-    /** 角标 = 队列里同包名的条数（含自己），1 条时不画角标。 */
-    private fun badgeFor(item: BubbleItem): Int =
-        queue.snapshot().count { it.packageName == item.packageName }
-
-    // ---------------------------------------------------------------- 动作
-
-    private fun openAt(index: Int) {
-        if (dockedEdge != 0) return
-        val item = visibleItems().getOrNull(index) ?: queue.head ?: return
-        Log.i(tag, "BUBBLE_TAP_${index}_${item.packageName}")
-        val action = item.action
-        if (action != null) {
-            // 建议自带动作；通知走 contentIntent。两条路都不能让异常冒到 SystemUI 的主线程。
-            runCatching { action() }
-                .onFailure { Log.w(tag, "BUBBLE_SUGGEST_ACTION_FAIL_${item.suggestionId}", it) }
-            Log.i(tag, "BUBBLE_SUGGEST_RUN_${item.suggestionId}")
-        } else {
-            val intent = item.contentIntent
-            if (intent != null) {
-                val ok =
-                    runCatching {
-                        intent.send()
-                        true
-                    }.getOrElse {
-                        Log.w(tag, "BUBBLE_SEND_FAIL_${item.packageName}", it)
-                        false
+            wasDock -> {
+                if (cfg.dockNewBehavior == BubbleV4Settings.NEW_BEHAVIOR_BREATHE) {
+                    // 保持贴边，把手/图标组呼吸 3 轮 + 角标自然 +1。
+                    phases[key] = BubbleSourcePhase.DOCK
+                    if (incoming) {
+                        breatheKey = key
+                        breatheStartMs = SystemClock.uptimeMillis()
                     }
-                if (ok) Log.i(tag, "BUBBLE_OPEN_${item.packageName}")
-            }
-        }
-        // 点过就收：系统会随后发一条 REASON_CLICK 的移除，这里主动收能立刻让出屏幕并补位。
-        queue.remove(item.notificationKey)
-        showNext()
-    }
-
-    /** 点某一行右侧 ×：只从气泡移出，系统通知保留；排队项自动补位。 */
-    private fun dismissAt(index: Int) {
-        if (dockedEdge != 0) return
-        val item = visibleItems().getOrNull(index) ?: return
-        Log.i(tag, "BUBBLE_ROW_DISMISS_${item.packageName}")
-        queue.remove(item.notificationKey)
-        showNext()
-    }
-
-    private fun swipeAwayCurrent() {
-        val item = queue.head ?: return
-        Log.i(tag, "BUBBLE_SWIPE_${item.packageName}")
-        queue.remove(item.notificationKey)
-        showNext()
-    }
-
-    /** 贴边形态被点：回到完整气泡/展开态，并重新给一轮停留时间。 */
-    private fun undock() {
-        if (dockedEdge == 0) return
-        Log.i(tag, "BUBBLE_UNDOCK_$dockedEdge")
-        dockedEdge = 0
-        dimmed = false
-        val v = view ?: return
-        v.setDocked(false, false)
-        v.setDimmed(false)
-        bindRows(v)
-        v.setPreviewEnabled(snapshot.bubblePreviewActive)
-        v.requestLayout()
-        v.invalidate()
-        // 贴边前是在屏边，展开后气泡要整个回到屏幕里。
-        val screen = screenBounds()
-        val anchor = BubbleOverlayView.bubbleSizePx(context)
-        val margin = dpToPx(EDGE_MARGIN_DP)
-        posX = if (posX + anchor / 2 < screen.first / 2) margin else (screen.first - anchor - margin).coerceAtLeast(margin)
-        syncWindow()
-        rescheduleTimeout()
-    }
-
-    private fun onTimeout() {
-        timeoutPosted = false
-        if (queue.head == null) return
-        when (snapshot.bubbleTimeoutActionEffective) {
-            BubbleTimeoutAction.DOCK -> {
-                Log.i(tag, "BUBBLE_TIMEOUT_dock")
-                val v = view ?: return
-                val screen = screenBounds()
-                val anchor = BubbleOverlayView.bubbleSizePx(context)
-                dockedEdge = if (posX + anchor / 2 < screen.first / 2) 1 else 2
-                v.setDocked(true, dockedEdge == 2)
-                v.setPreviewEnabled(false)
-                v.requestLayout()
-                v.invalidate()
-                syncWindow()
-            }
-
-            BubbleTimeoutAction.DISMISS -> {
-                Log.i(tag, "BUBBLE_TIMEOUT_dismiss")
-                val item = queue.head ?: return
-                queue.remove(item.notificationKey)
-                showNext()
+                } else {
+                    // 该来源弹出为气泡，其余贴边来源保持不动。
+                    phases[key] = BubbleSourcePhase.BUBBLE
+                    if (globalDockExpanded) globalDockExpanded = false
+                }
             }
 
             else -> {
-                Log.i(tag, "BUBBLE_TIMEOUT_dim")
-                dimmed = true
-                view?.setDimmed(true)
+                phases[key] = BubbleSourcePhase.BUBBLE
+            }
+        }
+        if (phaseOf(key) == BubbleSourcePhase.BUBBLE && panelSourceKey == key) {
+            pendingNewKey = item.notificationKey
+        }
+    }
+
+    private fun afterIncoming() {
+        val sources = sourcesNow()
+        cleanupPhases(sources)
+        ensurePanelValid()
+        renderAll()
+        touchActivity()
+    }
+
+    private fun afterRemoval(sourceKey: String, reason: String) {
+        val sources = sourcesNow()
+        cleanupPhases(sources)
+        val sourceGone = sources.none { it.key == sourceKey }
+        if (sourceGone && panelSourceKey == sourceKey) {
+            panelSourceKey = null
+            panelMode = null
+            pendingNewKey = null
+            cancelPanelAuto()
+            Log.i(tag, "BUBBLE_V4_PANEL_SOURCE_GONE_$reason")
+        }
+        if (sources.isEmpty()) {
+            Log.i(tag, "BUBBLE_V4_EMPTY_$reason")
+            cancelTimers()
+            queue.clear()
+            resetTransientState()
+            dismissAllWindows()
+            return
+        }
+        ensurePanelValid()
+        renderAll()
+        if (panelMode == null) scheduleAutoDock() else schedulePanelAuto()
+    }
+
+    private fun clearAllState() {
+        cancelTimers()
+        queue.clear()
+        resetTransientState()
+        dismissAllWindows()
+    }
+
+    private fun resetTransientState() {
+        phases.clear()
+        globalDockExpanded = false
+        panelSourceKey = null
+        panelMode = null
+        pendingNewKey = null
+        breatheKey = null
+        breatheStartMs = -1L
+    }
+
+    private fun cleanupPhases(sources: List<BubbleSource>) {
+        val keys = sources.map { it.key }.toSet()
+        phases.keys.retainAll(keys)
+        sources.forEach { phases.putIfAbsent(it.key, BubbleSourcePhase.BUBBLE) }
+        if (breatheKey != null) {
+            val key = breatheKey
+            val stillDocked = sources.any { it.key == key && phaseOf(key) == BubbleSourcePhase.DOCK }
+            if (!stillDocked) {
+                breatheKey = null
+                breatheStartMs = -1L
             }
         }
     }
 
-    private fun rescheduleTimeout() {
-        cancelTimeout()
-        val seconds = snapshot.bubbleTimeoutClamped
-        if (seconds <= 0) return
-        if (queue.head == null) return
-        if (dockedEdge != 0) return
-        dimmed = false
-        view?.setDimmed(false)
-        timeoutPosted = true
-        mainHandler.postDelayed(timeoutRunnable, seconds * 1000L)
-    }
-
-    private fun cancelTimeout() {
-        if (timeoutPosted) {
-            mainHandler.removeCallbacks(timeoutRunnable)
-            timeoutPosted = false
+    private fun ensurePanelValid() {
+        if (panelMode == null && panelSourceKey == null) return
+        val key = panelSourceKey
+        if (key == null || sourcesNow().none { it.key == key }) {
+            panelSourceKey = null
+            panelMode = null
+            pendingNewKey = null
+            cancelPanelAuto()
         }
     }
 
-    // ---------------------------------------------------------------- 工具
+    private fun sourcesNow(): List<BubbleSource> = groupBubbleSources(queue.snapshot())
 
-    private fun screenBounds(): Pair<Int, Int> {
-        val wm = windowManager ?: return 1080 to 2400
-        return runCatching {
-            val bounds = wm.currentWindowMetrics.bounds
-            bounds.width() to bounds.height()
-        }.getOrDefault(1080 to 2400)
+    private fun phaseOf(key: String): BubbleSourcePhase = phases[key] ?: BubbleSourcePhase.BUBBLE
+
+    // ================================================================ 计时器
+
+    private fun autoDockNow() {
+        if (panelMode != null || globalDockExpanded) return
+        val sources = sourcesNow()
+        var moved = 0
+        sources.forEach { src ->
+            if (phaseOf(src.key) == BubbleSourcePhase.BUBBLE) {
+                phases[src.key] = BubbleSourcePhase.DOCK
+                moved++
+            }
+        }
+        if (moved == 0) return
+        Log.i(tag, "BUBBLE_V4_AUTODOCK_n$moved")
+        renderAll()
     }
 
-    private fun density(): Float = context.resources.displayMetrics.density
+    private fun autoCollapsePanel() {
+        if (panelMode == null) return
+        Log.i(tag, "BUBBLE_V4_PANEL_AUTOCOLLAPSE_$panelMode")
+        panelSourceKey = null
+        panelMode = null
+        pendingNewKey = null
+        renderAll()
+        scheduleAutoDock()
+    }
 
-    private fun dpToPx(dp: Float): Int = (dp * density()).toInt()
+    private fun scheduleAutoDock() {
+        mainHandler.removeCallbacks(autoDockRunnable)
+        val seconds = cfg.autoDockSeconds
+        if (seconds <= 0) return
+        if (panelMode != null || globalDockExpanded) return
+        val hasBubble = sourcesNow().any { phaseOf(it.key) == BubbleSourcePhase.BUBBLE }
+        if (!hasBubble) return
+        mainHandler.postDelayed(autoDockRunnable, seconds * 1000L)
+    }
+
+    private fun schedulePanelAuto() {
+        mainHandler.removeCallbacks(panelAutoRunnable)
+        val seconds = cfg.panelAutoCollapseSeconds
+        if (panelMode == null || seconds <= 0) return
+        mainHandler.postDelayed(panelAutoRunnable, seconds * 1000L)
+    }
+
+    private fun cancelAutoDock() {
+        mainHandler.removeCallbacks(autoDockRunnable)
+    }
+
+    private fun cancelPanelAuto() {
+        mainHandler.removeCallbacks(panelAutoRunnable)
+    }
+
+    private fun cancelTimers() {
+        mainHandler.removeCallbacks(autoDockRunnable)
+        mainHandler.removeCallbacks(panelAutoRunnable)
+    }
+
+    private fun rescheduleTimers() {
+        if (panelMode != null) {
+            cancelAutoDock()
+            schedulePanelAuto()
+        } else {
+            cancelPanelAuto()
+            scheduleAutoDock()
+        }
+    }
+
+    private fun touchActivity() {
+        if (panelMode != null) schedulePanelAuto() else scheduleAutoDock()
+    }
+
+    // ================================================================ 渲染与窗口布局
+
+    private data class ScreenInfo(
+        val width: Int,
+        val height: Int,
+        val safeTop: Float,
+        val safeBottom: Float,
+    )
+
+    private data class LayoutResult(
+        val bubbleOriginX: Float,
+        val bubbleOriginY: Float,
+        val dockTop: Float,
+    )
+
+    private fun renderAll() {
+        if (queue.size == 0) {
+            dismissAllWindows()
+            return
+        }
+        val sources = sourcesNow()
+        cleanupPhases(sources)
+        ensurePanelValid()
+        val screen = screenInfo()
+        val bubbles = sources.filter { phaseOf(it.key) == BubbleSourcePhase.BUBBLE }
+        val docked = sources.filter { phaseOf(it.key) == BubbleSourcePhase.DOCK }
+
+        val stageMode =
+            when {
+                panelMode != null -> panelMode
+                globalDockExpanded && docked.isNotEmpty() -> BubbleStageMode.DOCK
+                else -> null
+            }
+
+        if (stageMode != null) {
+            removeStackView()
+            removeDockView()
+            val dockVisible = stageMode == BubbleStageMode.DOCK
+            val dockVisualH = if (dockVisible) painter.dockGroupSize(cfg, docked.size).second else 0f
+            val geom = painter.stackGeometry(cfg, bubbles.size)
+            val layout = computeLayout(screen, geom, dockVisualH, bubbles.isNotEmpty(), dockVisible && docked.isNotEmpty())
+            val panelSource =
+                if (stageMode == BubbleStageMode.DOCK) {
+                    null
+                } else {
+                    sources.firstOrNull { it.key == panelSourceKey && phaseOf(it.key) == BubbleSourcePhase.BUBBLE }
+                }
+            val state =
+                BubbleStageState(
+                    mode = stageMode,
+                    cfg = cfg,
+                    screenWidth = screen.width,
+                    screenHeight = screen.height,
+                    safeTop = screen.safeTop.roundToInt(),
+                    safeBottom = screen.safeBottom.roundToInt(),
+                    bubbleSources = bubbles,
+                    bubbleOriginX = layout.bubbleOriginX,
+                    bubbleOriginY = layout.bubbleOriginY,
+                    dockedSources = docked,
+                    dockTopPx = layout.dockTop,
+                    panelSource = panelSource,
+                    newItemKey = pendingNewKey,
+                    breatheKey = breatheKey,
+                    breatheStartMs = breatheStartMs,
+                )
+            showOrUpdateStage(state, screen)
+            pendingNewKey = null
+            return
+        }
+
+        removeStageView()
+        if (docked.isEmpty()) globalDockExpanded = false
+        val geom = painter.stackGeometry(cfg, bubbles.size)
+        val handleH = painter.dockHandleSize(cfg).second
+        val layout =
+            computeLayout(
+                screen = screen,
+                geom = geom,
+                dockVisualH = if (docked.isNotEmpty()) handleH else 0f,
+                hasBubbles = bubbles.isNotEmpty(),
+                hasDock = docked.isNotEmpty(),
+            )
+        pendingNewKey = null
+        if (bubbles.isNotEmpty()) showOrUpdateStack(bubbles, layout, screen) else removeStackView()
+        if (docked.isNotEmpty()) showOrUpdateDock(docked, layout, screen) else removeDockView()
+    }
+
+    private fun computeLayout(
+        screen: ScreenInfo,
+        geom: StackGeometry,
+        dockVisualH: Float,
+        hasBubbles: Boolean,
+        hasDock: Boolean,
+    ): LayoutResult {
+        val stackW = geom.contentWidth
+        val stackH = geom.contentHeight
+        val maxBubbleTop = (screen.height - screen.safeBottom - stackH).coerceAtLeast(screen.safeTop)
+        var bubbleTop = (screen.height * stackYPercent / 100f).coerceIn(screen.safeTop, maxBubbleTop)
+        val maxDockTop = (screen.height - screen.safeBottom - dockVisualH).coerceAtLeast(screen.safeTop)
+        var dockTop = (screen.height * dockAnchorPercent / 100f).coerceIn(screen.safeTop, maxDockTop)
+        if (hasBubbles && hasDock) {
+            val gap = painter.dp(14f)
+            val overlaps = bubbleTop < dockTop + dockVisualH + gap && bubbleTop + stackH + gap > dockTop
+            if (overlaps) {
+                val below = dockTop + dockVisualH + gap
+                val above = dockTop - gap - stackH
+                when {
+                    below + stackH <= screen.height - screen.safeBottom -> bubbleTop = below
+                    above >= screen.safeTop -> bubbleTop = above
+                    else -> {
+                        bubbleTop = screen.safeTop
+                        val shifted = screen.safeTop + stackH + gap
+                        dockTop = shifted.coerceIn(screen.safeTop, maxDockTop)
+                    }
+                }
+            }
+        }
+        val originX =
+            if (dockOnLeft) {
+                painter.dp(8f)
+            } else {
+                screen.width - painter.dp(8f) - stackW
+            }
+        return LayoutResult(originX, bubbleTop, dockTop)
+    }
+
+    private fun makeParams(width: Int, height: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            width,
+            height,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+
+    private fun showOrUpdateStack(bubbles: List<BubbleSource>, layout: LayoutResult, screen: ScreenInfo) {
+        val wm = windowManager ?: return
+        val v =
+            stackView ?: run {
+                val created = BubbleStackView(context, stackHost)
+                val lp = makeParams(1, 1)
+                val added = runCatching { wm.addView(created, lp) }
+                if (added.isFailure) {
+                    Log.w(tag, "BUBBLE_V4_ADD_STACK_FAIL", added.exceptionOrNull())
+                    return
+                }
+                stackView = created
+                stackParams = lp
+                created
+            }
+        v.setData(bubbles, cfg)
+        val w = v.windowWidthPx()
+        val h = v.windowHeightPx()
+        val pad = painter.stackPad()
+        val x = (layout.bubbleOriginX - pad).roundToInt()
+        val y = (layout.bubbleOriginY - pad).roundToInt()
+        updateWindow(v, stackParams, x, y, w, h, screen)
+    }
+
+    private fun showOrUpdateDock(docked: List<BubbleSource>, layout: LayoutResult, screen: ScreenInfo) {
+        val wm = windowManager ?: return
+        val v =
+            dockView ?: run {
+                val created = BubbleDockView(context, dockHost)
+                val lp = makeParams(1, 1)
+                val added = runCatching { wm.addView(created, lp) }
+                if (added.isFailure) {
+                    Log.w(tag, "BUBBLE_V4_ADD_DOCK_FAIL", added.exceptionOrNull())
+                    return
+                }
+                dockView = created
+                dockParams = lp
+                created
+            }
+        v.setData(docked, cfg)
+        if (breatheKey != null && breatheStartMs > 0L) v.startBreathe(breatheStartMs) else v.clearBreathe()
+        val w = v.windowWidthPx()
+        val h = v.windowHeightPx()
+        val x = if (cfg.dockOnLeft) 0 else screen.width - w
+        val y = (layout.dockTop - painter.dockVerticalPad()).roundToInt()
+        updateWindow(v, dockParams, x, y, w, h, screen)
+    }
+
+    private fun showOrUpdateStage(state: BubbleStageState, screen: ScreenInfo) {
+        val wm = windowManager ?: return
+        val v =
+            stageView ?: run {
+                val created = BubbleStageView(context, stageHost)
+                val lp = makeParams(screen.width, screen.height)
+                val added = runCatching { wm.addView(created, lp) }
+                if (added.isFailure) {
+                    Log.w(tag, "BUBBLE_V4_ADD_STAGE_FAIL", added.exceptionOrNull())
+                    return
+                }
+                stageView = created
+                stageParams = lp
+                created
+            }
+        stageParams?.let { lp ->
+            if (lp.width != screen.width || lp.height != screen.height || lp.x != 0 || lp.y != 0) {
+                lp.width = screen.width
+                lp.height = screen.height
+                lp.x = 0
+                lp.y = 0
+                runCatching { wm.updateViewLayout(v, lp) }
+                    .onFailure { Log.w(tag, "BUBBLE_V4_STAGE_LAYOUT_FAIL", it) }
+            }
+        }
+        v.render(state)
+    }
+
+    private fun updateWindow(
+        view: View,
+        lp: WindowManager.LayoutParams?,
+        x: Int,
+        y: Int,
+        w: Int,
+        h: Int,
+        screen: ScreenInfo,
+    ) {
+        val wm = windowManager ?: return
+        val params = lp ?: return
+        val left = x.coerceIn(0, (screen.width - w).coerceAtLeast(0))
+        val top = y.coerceIn(0, (screen.height - h).coerceAtLeast(0))
+        if (params.width == w && params.height == h && params.x == left && params.y == top) return
+        params.width = w
+        params.height = h
+        params.x = left
+        params.y = top
+        runCatching { wm.updateViewLayout(view, params) }
+            .onFailure { Log.w(tag, "BUBBLE_V4_LAYOUT_FAIL", it) }
+    }
+
+    private fun removeStackView() {
+        val v = stackView ?: return
+        runCatching { windowManager?.removeView(v) }
+        stackView = null
+        stackParams = null
+    }
+
+    private fun removeDockView() {
+        val v = dockView ?: return
+        runCatching { windowManager?.removeView(v) }
+        dockView = null
+        dockParams = null
+    }
+
+    private fun removeStageView() {
+        val v = stageView ?: return
+        runCatching { windowManager?.removeView(v) }
+        stageView = null
+        stageParams = null
+    }
+
+    private fun dismissAllWindows() {
+        removeStageView()
+        removeStackView()
+        removeDockView()
+    }
+
+    private fun hasAnyWindow(): Boolean = stackView != null || dockView != null || stageView != null
+
+    private fun screenInfo(): ScreenInfo {
+        val wm = windowManager
+        var width = 1080
+        var height = 2400
+        var statusInset = 0
+        var navInset = 0
+        if (wm != null) {
+            runCatching {
+                val metrics = wm.currentWindowMetrics
+                val bounds = metrics.bounds
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    width = bounds.width()
+                    height = bounds.height()
+                }
+                val insets = metrics.windowInsets
+                statusInset = insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
+                navInset = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            }.onFailure { Log.w(tag, "BUBBLE_V4_METRICS_FAIL", it) }
+        }
+        val res = context.resources
+        val statusFallback = dimenPx("status_bar_height", 28f, res)
+        val navFallback = dimenPx("navigation_bar_height", 24f, res)
+        val status = if (statusInset > 0) statusInset.toFloat() else statusFallback
+        val nav = if (navInset > 0) navInset.toFloat() else navFallback
+        return ScreenInfo(
+            width = width,
+            height = height,
+            safeTop = status + painter.dp(6f),
+            safeBottom = nav + painter.dp(8f),
+        )
+    }
+
+    private fun dimenPx(name: String, fallbackDp: Float, res: Resources): Float {
+        val id = runCatching { res.getIdentifier(name, "dimen", "android") }.getOrDefault(0)
+        val px = if (id != 0) runCatching { res.getDimensionPixelSize(id) }.getOrDefault(-1) else -1
+        return if (px > 0) px.toFloat() else fallbackDp * painter.density
+    }
+
+    private fun usableHeightPx(): Float {
+        val screen = screenInfo()
+        return (screen.height - screen.safeTop - screen.safeBottom).coerceAtLeast(1f)
+    }
+
+    // ================================================================ 状态切换
+
+    private fun openDialogue(key: String) {
+        val src = sourcesNow().firstOrNull { it.key == key } ?: return
+        if (phaseOf(key) == BubbleSourcePhase.DOCK) phases[key] = BubbleSourcePhase.BUBBLE
+        globalDockExpanded = false
+        panelSourceKey = key
+        panelMode = BubbleStageMode.DIALOGUE
+        pendingNewKey = null
+        cancelAutoDock()
+        cancelPanelAuto()
+        Log.i(tag, "BUBBLE_V4_DIALOGUE_OPEN_${src.packageName}_${src.count}")
+        renderAll()
+        schedulePanelAuto()
+    }
+
+    private fun openFull(key: String) {
+        val src = sourcesNow().firstOrNull { it.key == key } ?: return
+        if (phaseOf(key) == BubbleSourcePhase.DOCK) phases[key] = BubbleSourcePhase.BUBBLE
+        globalDockExpanded = false
+        panelSourceKey = key
+        panelMode = BubbleStageMode.FULL
+        pendingNewKey = null
+        cancelAutoDock()
+        cancelPanelAuto()
+        Log.i(tag, "BUBBLE_V4_FULL_OPEN_${src.packageName}_${src.count}")
+        renderAll()
+        schedulePanelAuto()
+    }
+
+    private fun closePanel() {
+        val key = panelSourceKey
+        val mode = panelMode
+        if (key == null && mode == null) return
+        Log.i(tag, "BUBBLE_V4_PANEL_CLOSE_${mode}_${key ?: "none"}")
+        panelSourceKey = null
+        panelMode = null
+        pendingNewKey = null
+        cancelPanelAuto()
+        renderAll()
+        scheduleAutoDock()
+    }
+
+    private fun openDockStage() {
+        val docked = sourcesNow().filter { phaseOf(it.key) == BubbleSourcePhase.DOCK }
+        if (docked.isEmpty()) return
+        globalDockExpanded = true
+        panelSourceKey = null
+        panelMode = null
+        pendingNewKey = null
+        cancelAutoDock()
+        cancelPanelAuto()
+        Log.i(tag, "BUBBLE_V4_DOCK_OPEN_n${docked.size}")
+        renderAll()
+    }
+
+    private fun closeDockStage() {
+        if (!globalDockExpanded) return
+        globalDockExpanded = false
+        Log.i(tag, "BUBBLE_V4_DOCK_CLOSE")
+        renderAll()
+        scheduleAutoDock()
+    }
+
+    private fun expandAllDocked() {
+        val docked = sourcesNow().filter { phaseOf(it.key) == BubbleSourcePhase.DOCK }
+        if (docked.isEmpty()) return
+        docked.forEach { phases[it.key] = BubbleSourcePhase.BUBBLE }
+        globalDockExpanded = false
+        Log.i(tag, "BUBBLE_V4_DOCK_EXPAND_ALL_n${docked.size}")
+        renderAll()
+        scheduleAutoDock()
+    }
+
+    private fun popDockSource(key: String, openDialogueAfter: Boolean) {
+        val src = sourcesNow().firstOrNull { it.key == key } ?: return
+        if (phaseOf(key) != BubbleSourcePhase.DOCK) return
+        phases[key] = BubbleSourcePhase.BUBBLE
+        Log.i(tag, "BUBBLE_V4_UNDOCK_${src.packageName}")
+        if (openDialogueAfter) {
+            openDialogue(key)
+            return
+        }
+        val hasDocked = sourcesNow().any { it.key != key && phaseOf(it.key) == BubbleSourcePhase.DOCK }
+        if (!hasDocked) globalDockExpanded = false
+        renderAll()
+        scheduleAutoDock()
+    }
+
+    private fun dockPanelSource() {
+        val key = panelSourceKey ?: return
+        val src = sourcesNow().firstOrNull { it.key == key }
+        panelSourceKey = null
+        panelMode = null
+        pendingNewKey = null
+        cancelPanelAuto()
+        if (src != null) {
+            phases[key] = BubbleSourcePhase.DOCK
+            Log.i(tag, "BUBBLE_V4_PANEL_DOCK_${src.packageName}")
+        }
+        renderAll()
+        scheduleAutoDock()
+    }
+
+    private fun removePanelSource() {
+        val key = panelSourceKey ?: return
+        val src = sourcesNow().firstOrNull { it.key == key }
+        queue.prune { it.identityKey != key }
+        phases.remove(key)
+        panelSourceKey = null
+        panelMode = null
+        pendingNewKey = null
+        cancelPanelAuto()
+        Log.i(tag, "BUBBLE_V4_SOURCE_REMOVE_${src?.packageName ?: key}")
+        val sources = sourcesNow()
+        if (sources.isEmpty()) {
+            cancelTimers()
+            resetTransientState()
+            dismissAllWindows()
+            return
+        }
+        cleanupPhases(sources)
+        renderAll()
+        scheduleAutoDock()
+    }
+
+    // ================================================================ 消息动作
+
+    private fun executeItem(item: BubbleItem) {
+        val action = item.action
+        if (action != null) {
+            runCatching { action() }
+                .onFailure { Log.w(tag, "BUBBLE_SUGGEST_ACTION_FAIL_${item.suggestionId}", it) }
+            Log.i(tag, "BUBBLE_SUGGEST_RUN_${item.suggestionId}")
+            return
+        }
+        val intent = item.contentIntent
+        if (intent != null) {
+            val ok =
+                runCatching {
+                    intent.send()
+                    true
+                }.getOrElse {
+                    Log.w(tag, "BUBBLE_SEND_FAIL_${item.packageName}", it)
+                    false
+                }
+            if (ok) Log.i(tag, "BUBBLE_OPEN_${item.packageName}")
+        }
+    }
+
+    private fun onMessageTap(item: BubbleItem) {
+        Log.i(tag, "BUBBLE_V4_MSG_TAP_${item.packageName}")
+        executeItem(item)
+        if (item.suggestionId == null && item.autoCancel) {
+            cancelSystemNotification(item.notificationKey)
+        }
+        queue.remove(item.notificationKey)
+        dockAllRemaining("MSG_TAP")
+    }
+
+    private fun onMessageDismiss(item: BubbleItem) {
+        Log.i(tag, "BUBBLE_ROW_DISMISS_${item.packageName}")
+        queue.remove(item.notificationKey)
+        afterRemoval(item.identityKey, "DISMISS")
+    }
+
+    private fun onMessageClear(item: BubbleItem) {
+        Log.i(tag, "BUBBLE_V4_MSG_CLEAR_${item.packageName}")
+        if (item.suggestionId == null) cancelSystemNotification(item.notificationKey)
+        queue.remove(item.notificationKey)
+        afterRemoval(item.identityKey, "CLEAR")
+    }
+
+    /** 点任意消息后：所有剩余来源收为贴边、关闭面板。 */
+    private fun dockAllRemaining(reason: String) {
+        val sources = sourcesNow()
+        phases.keys.retainAll(sources.map { it.key }.toSet())
+        sources.forEach { phases[it.key] = BubbleSourcePhase.DOCK }
+        globalDockExpanded = false
+        panelSourceKey = null
+        panelMode = null
+        pendingNewKey = null
+        breatheKey = null
+        breatheStartMs = -1L
+        cancelTimers()
+        Log.i(tag, "BUBBLE_V4_$reason remaining_${queue.size}")
+        if (sources.isEmpty()) {
+            phases.clear()
+            dismissAllWindows()
+            return
+        }
+        renderAll()
+    }
+
+    private fun cancelSystemNotification(key: String): Boolean {
+        val target = listener
+        if (target == null) {
+            Log.w(tag, "BUBBLE_V4_CANCEL_NO_LISTENER")
+            return false
+        }
+        val method = findCancelMethod(target.javaClass)
+        if (method == null) {
+            Log.w(tag, "BUBBLE_V4_CANCEL_NO_METHOD_${target.javaClass.simpleName}")
+            return false
+        }
+        val ok =
+            runCatching {
+                method.isAccessible = true
+                method.invoke(target, key)
+                true
+            }.getOrElse {
+                Log.w(tag, "BUBBLE_V4_CANCEL_FAIL", it)
+                false
+            }
+        Log.i(tag, "BUBBLE_V4_CANCEL_" + if (ok) "OK" else "FAIL")
+        return ok
+    }
+
+    private fun findCancelMethod(type: Class<*>): Method? {
+        var current: Class<*>? = type
+        while (current != null && current != Any::class.java) {
+            current.declaredMethods
+                .firstOrNull {
+                    it.name == "cancelNotification" &&
+                        it.parameterCount == 1 &&
+                        it.parameterTypes[0] == String::class.java
+                }
+                ?.let { return it }
+            current = current.superclass
+        }
+        return null
+    }
+
+    private fun haptic() {
+        if (!cfg.haptic) return
+        val v = stageView ?: stackView ?: dockView ?: return
+        runCatching { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+    }
+
+    // ================================================================ 手势 Host
+
+    private val stackHost =
+        object : BubbleStackView.Host {
+            override fun onGroupDragStart() {
+                dragStartStackY = stackYPercent
+                dragUsablePx = usableHeightPx()
+                cancelTimers()
+                Log.i(tag, "BUBBLE_V4_STACK_DRAG_START_$stackYPercent")
+            }
+
+            override fun onGroupDragBy(dy: Float) {
+                val raw = dragStartStackY + dy / dragUsablePx * 100f
+                val clamped =
+                    raw.roundToInt().coerceIn(
+                        BubbleV4Settings.MIN_STACK_Y_PERCENT,
+                        BubbleV4Settings.MAX_STACK_Y_PERCENT,
+                    )
+                if (clamped != stackYPercent) {
+                    stackYPercent = clamped
+                    renderAll()
+                }
+            }
+
+            override fun onGroupDragEnd() {
+                Log.i(tag, "BUBBLE_V4_STACK_DRAG_END_$stackYPercent")
+                touchActivity()
+                renderAll()
+            }
+
+            override fun onGroupDragCancel() {
+                stackYPercent = dragStartStackY
+                renderAll()
+            }
+
+            override fun onBubbleTap(key: String) {
+                openDialogue(key)
+            }
+
+            override fun onBubbleLongPress(key: String) {
+                haptic()
+                Log.i(tag, "BUBBLE_V4_BUBBLE_LONGPRESS")
+                openFull(key)
+            }
+
+            override fun onBubbleFlingDown(key: String) {
+                stackYPercent = dragStartStackY
+                phases[key] = BubbleSourcePhase.DOCK
+                Log.i(tag, "BUBBLE_V4_FLING_DOCK")
+                renderAll()
+                touchActivity()
+            }
+        }
+
+    private val dockHost =
+        object : BubbleDockView.Host {
+            override fun onDockTap() {
+                openDockStage()
+            }
+
+            override fun onDockExpandAll() {
+                expandAllDocked()
+            }
+
+            override fun onDockDragStart() {
+                beginAnchorDrag()
+            }
+
+            override fun onDockDragBy(dy: Float) {
+                dragAnchorBy(dy)
+            }
+
+            override fun onDockDragEnd() {
+                endAnchorDrag()
+            }
+
+            override fun onDockDragCancel() {
+                cancelAnchorDrag()
+            }
+        }
+
+    private val stageHost =
+        object : BubbleStageView.Host {
+            override fun onUserInteraction() {
+                touchActivity()
+            }
+
+            override fun onScrimTap() {
+                closeDockStage()
+            }
+
+            override fun onBubbleTap(key: String) {
+                if (panelMode != null) {
+                    if (key == panelSourceKey) closePanel() else openDialogue(key)
+                } else {
+                    openDialogue(key)
+                }
+            }
+
+            override fun onDockIconTap(key: String) {
+                popDockSource(key, openDialogueAfter = false)
+            }
+
+            override fun onDockIconLongPress(key: String) {
+                haptic()
+                Log.i(tag, "BUBBLE_V4_DOCK_LONGPRESS")
+                phases[key] = BubbleSourcePhase.BUBBLE
+                globalDockExpanded = false
+                openDialogue(key)
+            }
+
+            override fun onDockExpandAll() {
+                expandAllDocked()
+            }
+
+            override fun onDockCollapse() {
+                closeDockStage()
+            }
+
+            override fun onDockDragStart() {
+                beginAnchorDrag()
+            }
+
+            override fun onDockDragBy(dy: Float) {
+                dragAnchorBy(dy)
+            }
+
+            override fun onDockDragEnd() {
+                endAnchorDrag()
+            }
+
+            override fun onDockDragCancel() {
+                cancelAnchorDrag()
+            }
+
+            override fun onDialogueAll() {
+                if (panelMode == null) return
+                panelMode = BubbleStageMode.FULL
+                pendingNewKey = null
+                Log.i(tag, "BUBBLE_V4_FULL_FROM_DIALOGUE")
+                renderAll()
+                schedulePanelAuto()
+            }
+
+            override fun onDialogueDock() {
+                dockPanelSource()
+            }
+
+            override fun onDialogueClose() {
+                closePanel()
+            }
+
+            override fun onFullCollapse() {
+                closePanel()
+            }
+
+            override fun onFullDock() {
+                dockPanelSource()
+            }
+
+            override fun onSourceRemove() {
+                removePanelSource()
+            }
+
+            override fun onMessageTap(item: BubbleItem) {
+                this@BubbleController.onMessageTap(item)
+            }
+
+            override fun onMessageDismiss(item: BubbleItem) {
+                this@BubbleController.onMessageDismiss(item)
+            }
+
+            override fun onMessageClear(item: BubbleItem) {
+                this@BubbleController.onMessageClear(item)
+            }
+        }
+
+    private fun beginAnchorDrag() {
+        dragStartAnchor = dockAnchorPercent
+        dragUsablePx = usableHeightPx()
+        cancelTimers()
+        Log.i(tag, "BUBBLE_V4_DOCK_DRAG_START_$dockAnchorPercent")
+    }
+
+    private fun dragAnchorBy(dy: Float) {
+        val raw = dragStartAnchor + dy / dragUsablePx * 100f
+        val clamped =
+            raw.roundToInt().coerceIn(
+                BubbleV4Settings.MIN_DOCK_ANCHOR_PERCENT,
+                BubbleV4Settings.MAX_DOCK_ANCHOR_PERCENT,
+            )
+        if (clamped != dockAnchorPercent) {
+            dockAnchorPercent = clamped
+            renderAll()
+        }
+    }
+
+    private fun endAnchorDrag() {
+        Log.i(tag, "BUBBLE_V4_DOCK_DRAG_END_$dockAnchorPercent")
+        touchActivity()
+        renderAll()
+    }
+
+    private fun cancelAnchorDrag() {
+        dockAnchorPercent = dragStartAnchor
+        renderAll()
+    }
 
     private companion object {
-        const val EDGE_MARGIN_DP = 8f
-        const val DEFAULT_Y_RATIO = 0.62f
-
-        /** 气泡/展开胶囊离状态栏至少留出的顶部空间（dp）。 */
-        const val MIN_TOP_DP = 48f
-
-        /** 底部给导航条/手势区留出的安全区（dp），避免胶囊压住系统导航。 */
-        const val BOTTOM_SAFE_DP = 88f
-
         /** 建议的 notificationKey 前缀：与系统通知 key（`0|包名|id|tag|uid`）不会撞。 */
         const val SUGGESTION_KEY_PREFIX = "suggestion:"
     }

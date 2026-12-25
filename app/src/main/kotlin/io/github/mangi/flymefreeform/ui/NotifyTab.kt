@@ -3,6 +3,7 @@ package io.github.mangi.flymefreeform.ui
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.config.BubbleSettingChange
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.SuggestionKind
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
@@ -31,11 +32,7 @@ internal fun LazyListScope.notifyTab(
     onHeadsUpOnlyListedChange: (Boolean) -> Unit,
     onNavigateToHeadsUpApps: () -> Unit,
     onNavigateToNotifBox: () -> Unit,
-    onBubbleEnabledChange: (Boolean) -> Unit,
-    onBubbleTimeoutSecondsChange: (Int) -> Unit,
-    onBubbleTimeoutActionChange: (Int) -> Unit,
-    onBubblePreviewEnabledChange: (Boolean) -> Unit,
-    onBubbleMaxExpandedChange: (Int) -> Unit,
+    onBubbleSettingChange: (BubbleSettingChange) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
     onNavigateToContactBarApps: () -> Unit,
     onContactBarEnabledChange: (Boolean) -> Unit,
@@ -90,11 +87,7 @@ internal fun LazyListScope.notifyTab(
     item(key = "notify_bubble") {
         BubbleCard(
             state = cardState,
-            onBubbleEnabledChange = onBubbleEnabledChange,
-            onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
-            onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
-            onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
-            onBubbleMaxExpandedChange = onBubbleMaxExpandedChange,
+            onSettingChange = onBubbleSettingChange,
             onNavigateToBubbleApps = onNavigateToBubbleApps,
         )
     }

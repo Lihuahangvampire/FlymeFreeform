@@ -236,6 +236,9 @@ internal data class ModuleSettingsSnapshot(
     val bubblePreviewEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
     val bubbleMaxExpanded: Int = ModulePreferences.DEFAULT_BUBBLE_MAX_EXPANDED,
 
+    /** 气泡 v4（四态）：气泡外观 / 贴边把手与图标组 / 对话与全量消息态 / 自动贴边等行为。 */
+    val bubbleV4: BubbleV4Settings = BubbleV4Settings(),
+
     /** 联系人条总开关 + 认哪些聊天应用；名单空 = 用内置聊天应用清单。 */
     val contactBarEnabled: Boolean = ModulePreferences.DEFAULT_CONTACT_BAR_ENABLED,
     val contactBarPackages: List<String> = emptyList(),
@@ -628,6 +631,7 @@ internal data class ModuleSettingsSnapshot(
             .putBoolean(ModulePreferences.KEY_INNER_SPIN_DEPTH_EFFECT, innerSpinDepthEffect)
             .putInt(ModulePreferences.KEY_HOVER_DISMISS_TIMEOUT_MS, ModulePreferences.coerceHoverDismissTimeoutMs(hoverDismissTimeoutMs))
         sidebarPause.writeTo(editor)
+        bubbleV4.writeTo(editor)
         if (pinsSaved) {
             editor.putString(ModulePreferences.KEY_CORNER_PINS, encodePinnedComponents(pinnedComponents))
         } else {
@@ -1029,6 +1033,7 @@ internal data class ModuleSettingsSnapshot(
                 recentsClearOnBoot = recentsClearOnBoot,
                 keyguardSlide = keyguardSlide,
                 sidebarPause = sidebarPause,
+                bubbleV4 = BubbleV4Settings.readFrom(preferences),
                 zoomLaunchNotice = zoomLaunchNotice,
                 zoomLaunchControlCenter = zoomLaunchControlCenter,
                 zoomLaunchInterApp = zoomLaunchInterApp,

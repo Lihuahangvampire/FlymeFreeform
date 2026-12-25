@@ -1,57 +1,71 @@
 package io.github.mangi.flymefreeform.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Crop32
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.SwipeRight
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.mangi.flymefreeform.R
-import io.github.mangi.flymefreeform.config.BubbleTimeoutAction
-import io.github.mangi.flymefreeform.config.ModulePreferences
+import io.github.mangi.flymefreeform.config.BubbleSettingChange
+import io.github.mangi.flymefreeform.config.BubbleSettingKey
+import io.github.mangi.flymefreeform.config.BubbleV4Settings
 import io.github.mangi.flymefreeform.framework.FrameworkConnectionState
 import io.github.mangi.flymefreeform.ui.coui.CouiArrow
 import io.github.mangi.flymefreeform.ui.coui.CouiCardGroup
 import io.github.mangi.flymefreeform.ui.coui.CouiPick
+import io.github.mangi.flymefreeform.ui.coui.CouiSlider
 import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
+import kotlin.math.roundToInt
 
 /**
- * @author bomo 气泡通知（P3-C5）：白名单应用来通知时，屏幕边上浮出一颗可拖动的图标气泡。
+ * 气泡通知 v4 设置卡：总开关/应用名单 + 外观 + 贴边把手/图标组 + 消息态/动效。
  *
- * 与「屏蔽悬浮通知」是一对：那个负责把不想看的横幅按掉，这个负责把想看的通知从横幅
- * 换成一颗不打断操作的小圆。所以两者的名单各自独立，互不联动。
- *
- * 单独成文件是为了不把已到行数门禁基线的 `SettingsCards.kt` 继续撑大。
+ * 旧 v3 的「停留时长 / 到点行为 / 显示内容 / 展开条数」已被四态方案取代：
+ * 自动贴边时间、新消息行为、消息态自动收起都收到第一组；全部改动统一封装成
+ * [BubbleSettingChange] 走唯一写入口 `setBubbleSetting`。
  */
 @Composable
 internal fun BubbleCard(
     state: FrameworkConnectionState,
-    onBubbleEnabledChange: (Boolean) -> Unit,
-    onBubbleTimeoutSecondsChange: (Int) -> Unit,
-    onBubbleTimeoutActionChange: (Int) -> Unit,
-    onBubblePreviewEnabledChange: (Boolean) -> Unit,
-    onBubbleMaxExpandedChange: (Int) -> Unit,
+    onSettingChange: (BubbleSettingChange) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
 ) {
-    val timeoutOptions = BUBBLE_TIMEOUT_OPTIONS
-    val currentTimeout = state.settings.bubbleTimeoutSeconds
-    val timeoutIndex = timeoutOptions.indexOf(currentTimeout).takeIf { it >= 0 } ?: 1
-    val actionOptions = BubbleTimeoutAction.entries
-    val actionIndex = actionOptions.indexOf(state.settings.bubbleTimeoutActionEffective).coerceAtLeast(0)
-    val maxOptions = BUBBLE_MAX_EXPANDED_OPTIONS
-    val maxIndex = (state.settings.bubbleMaxExpandedClamped - ModulePreferences.MIN_BUBBLE_MAX_EXPANDED).coerceIn(0, maxOptions.lastIndex)
-    CouiCardGroup(title = stringResource(R.string.category_bubble_title)) {
+    val settings = state.settings
+    val v = settings.bubbleV4
+    val editable = state.canChangeSettings
+    val enabled = editable && settings.bubbleEnabled
+    val res = LocalContext.current.resources
+
+    CouiCardGroup(title = stringResource(R.string.bubble_group_main)) {
         item {
             CouiSwitch(
                 icon = Icons.Rounded.NotificationsActive,
                 title = stringResource(R.string.bubble_title),
                 summary = stringResource(R.string.bubble_summary),
-                checked = state.settings.bubbleEnabled,
-                enabled = state.canChangeSettings,
-                onCheckedChange = onBubbleEnabledChange,
+                checked = settings.bubbleEnabled,
+                enabled = editable,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.ENABLED, flag = it)) },
             )
         }
         item {
@@ -60,86 +74,474 @@ internal fun BubbleCard(
                 title = stringResource(R.string.bubble_apps_row),
                 summary = stringResource(R.string.bubble_apps_row_summary),
                 valueText =
-                    if (state.settings.bubblePackages.isEmpty()) {
+                    if (settings.bubblePackages.isEmpty()) {
                         stringResource(R.string.auto_dock_apps_empty)
                     } else {
-                        stringResource(
-                            R.string.auto_dock_apps_value,
-                            state.settings.bubblePackages.size,
-                        )
+                        stringResource(R.string.auto_dock_apps_value, settings.bubblePackages.size)
                     },
                 onClick = onNavigateToBubbleApps,
-                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
+                enabled = enabled,
             )
         }
         item {
-            CouiPick(
+            SettingSlider(
                 icon = Icons.Rounded.Timer,
-                title = stringResource(R.string.bubble_timeout_title),
-                summary = stringResource(R.string.bubble_timeout_summary),
-                entries = timeoutOptions.map { seconds -> bubbleTimeoutLabel(seconds) },
-                selectedIndex = timeoutIndex,
-                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
-                onSelectedIndexChange = { index ->
-                    timeoutOptions.getOrNull(index)?.let(onBubbleTimeoutSecondsChange)
+                title = stringResource(R.string.bubble_auto_dock_title),
+                summary = stringResource(R.string.bubble_auto_dock_summary),
+                value = v.autoDockSeconds,
+                range = 0..15,
+                enabled = enabled,
+                valueLabel = { seconds ->
+                    if (seconds <= 0) res.getString(R.string.bubble_value_off) else res.getString(R.string.bubble_value_seconds, seconds)
+                },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.AUTO_DOCK, number = it)) },
+            )
+        }
+        item {
+            SettingPick(
+                icon = Icons.Rounded.Layers,
+                title = stringResource(R.string.bubble_dock_new_title),
+                summary = stringResource(R.string.bubble_dock_new_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_dock_new_popup),
+                        stringResource(R.string.bubble_dock_new_breathe),
+                    ),
+                selectedIndex = indexOf(v.dockNewBehavior, BubbleV4Settings.DOCK_NEW_BEHAVIORS),
+                enabled = enabled,
+                onSelect = { index ->
+                    BubbleV4Settings.DOCK_NEW_BEHAVIORS.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_NEW_BEHAVIOR, text = it))
+                    }
                 },
             )
         }
         item {
-            CouiPick(
-                icon = Icons.Rounded.VisibilityOff,
-                title = stringResource(R.string.bubble_timeout_action_title),
-                summary = stringResource(R.string.bubble_timeout_action_summary),
+            val panelAutoOptions = PANEL_AUTO_COLLAPSE_OPTIONS
+            SettingPick(
+                icon = Icons.Rounded.Timer,
+                title = stringResource(R.string.bubble_panel_auto_title),
+                summary = stringResource(R.string.bubble_panel_auto_summary),
+                entries = panelAutoOptions.map { seconds -> panelAutoLabel(res, seconds) },
+                selectedIndex = panelAutoOptions.indexOf(v.panelAutoCollapseSeconds).takeIf { it >= 0 } ?: 0,
+                enabled = enabled,
+                onSelect = { index ->
+                    panelAutoOptions.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.PANEL_AUTO_COLLAPSE, number = it))
+                    }
+                },
+            )
+        }
+    }
+
+    CouiCardGroup(title = stringResource(R.string.bubble_group_appearance)) {
+        item {
+            SettingPick(
+                icon = Icons.Rounded.Crop32,
+                title = stringResource(R.string.bubble_shape_title),
+                summary = stringResource(R.string.bubble_shape_summary),
                 entries =
                     listOf(
-                        stringResource(R.string.bubble_timeout_action_dim),
-                        stringResource(R.string.bubble_timeout_action_dock),
-                        stringResource(R.string.bubble_timeout_action_dismiss),
+                        stringResource(R.string.bubble_shape_squircle),
+                        stringResource(R.string.bubble_shape_circle),
+                        stringResource(R.string.bubble_shape_pill),
                     ),
-                selectedIndex = actionIndex,
-                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
-                onSelectedIndexChange = { index ->
-                    actionOptions.getOrNull(index)?.let(onBubbleTimeoutActionChange)
+                selectedIndex = indexOf(v.bubbleShape, BubbleV4Settings.SHAPES),
+                enabled = enabled,
+                onSelect = { index ->
+                    BubbleV4Settings.SHAPES.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.SHAPE, text = it))
+                    }
+                },
+            )
+        }
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.Straighten,
+                title = stringResource(R.string.bubble_size_title),
+                summary = stringResource(R.string.bubble_size_summary),
+                value = v.bubbleSizeDp,
+                range = BubbleV4Settings.MIN_BUBBLE_SIZE_DP..BubbleV4Settings.MAX_BUBBLE_SIZE_DP,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.SIZE, number = it)) },
+            )
+        }
+        item {
+            SettingPick(
+                icon = Icons.Rounded.FormatSize,
+                title = stringResource(R.string.bubble_name_layout_title),
+                summary = stringResource(R.string.bubble_name_layout_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_name_inside),
+                        stringResource(R.string.bubble_name_tag),
+                    ),
+                selectedIndex = indexOf(v.bubbleNameLayout, BubbleV4Settings.NAME_LAYOUTS),
+                enabled = enabled && v.bubbleShape != BubbleV4Settings.SHAPE_PILL,
+                onSelect = { index ->
+                    BubbleV4Settings.NAME_LAYOUTS.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.NAME_LAYOUT, text = it))
+                    }
+                },
+            )
+        }
+        item {
+            SettingPick(
+                icon = Icons.Rounded.Adjust,
+                title = stringResource(R.string.bubble_badge_pos_title),
+                summary = stringResource(R.string.bubble_badge_pos_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_badge_top),
+                        stringResource(R.string.bubble_badge_bottom),
+                    ),
+                selectedIndex = indexOf(v.bubbleBadgePos, BubbleV4Settings.BADGE_POSITIONS),
+                enabled = enabled && v.showBubbleBadge,
+                onSelect = { index ->
+                    BubbleV4Settings.BADGE_POSITIONS.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.BADGE_POS, text = it))
+                    }
+                },
+            )
+        }
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.OpenWith,
+                title = stringResource(R.string.bubble_gap_title),
+                summary = stringResource(R.string.bubble_gap_summary),
+                value = v.bubbleGapDp,
+                range = BubbleV4Settings.MIN_BUBBLE_GAP_DP..BubbleV4Settings.MAX_BUBBLE_GAP_DP,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.GAP, number = it)) },
+            )
+        }
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.Opacity,
+                title = stringResource(R.string.bubble_opacity_title),
+                summary = stringResource(R.string.bubble_opacity_summary),
+                value = v.bubbleOpacity,
+                range = BubbleV4Settings.MIN_OPACITY..100,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_percent, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.OPACITY, number = it)) },
+            )
+        }
+        item {
+            SettingPick(
+                icon = Icons.Rounded.Palette,
+                title = stringResource(R.string.bubble_surface_title),
+                summary = stringResource(R.string.bubble_surface_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_surface_glass),
+                        stringResource(R.string.bubble_surface_solid),
+                        stringResource(R.string.bubble_surface_tint),
+                    ),
+                selectedIndex = indexOf(v.bubbleSurface, BubbleV4Settings.SURFACES),
+                enabled = enabled,
+                onSelect = { index ->
+                    BubbleV4Settings.SURFACES.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.SURFACE, text = it))
+                    }
                 },
             )
         }
         item {
             CouiSwitch(
-                icon = Icons.Rounded.Dashboard,
-                title = stringResource(R.string.bubble_preview_title),
-                summary = stringResource(R.string.bubble_preview_summary),
-                checked = state.settings.bubblePreviewEnabled,
-                enabled = state.canChangeSettings && state.settings.bubbleEnabled,
-                onCheckedChange = onBubblePreviewEnabledChange,
+                icon = Icons.Rounded.NotificationsActive,
+                title = stringResource(R.string.bubble_show_badge_title),
+                summary = stringResource(R.string.bubble_show_badge_summary),
+                checked = v.showBubbleBadge,
+                enabled = enabled,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.SHOW_BADGE, flag = it)) },
+            )
+        }
+    }
+
+    CouiCardGroup(title = stringResource(R.string.bubble_group_dock)) {
+        item {
+            SettingPick(
+                icon = Icons.Rounded.SwipeRight,
+                title = stringResource(R.string.bubble_dock_style_title),
+                summary = stringResource(R.string.bubble_dock_style_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_dock_style_capsule),
+                        stringResource(R.string.bubble_dock_style_icon),
+                        stringResource(R.string.bubble_dock_style_bar),
+                    ),
+                selectedIndex = indexOf(v.dockHandleStyle, BubbleV4Settings.DOCK_HANDLE_STYLES),
+                enabled = enabled,
+                onSelect = { index ->
+                    BubbleV4Settings.DOCK_HANDLE_STYLES.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_STYLE, text = it))
+                    }
+                },
             )
         }
         item {
-            CouiPick(
+            SettingSlider(
+                icon = Icons.Rounded.Straighten,
+                title = stringResource(R.string.bubble_dock_height_title),
+                summary = stringResource(R.string.bubble_dock_height_summary),
+                value = v.dockHandleHeightDp,
+                range = BubbleV4Settings.MIN_DOCK_HANDLE_HEIGHT_DP..BubbleV4Settings.MAX_DOCK_HANDLE_HEIGHT_DP,
+                enabled = enabled && v.dockHandleStyle != BubbleV4Settings.DOCK_STYLE_BAR,
+                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_HEIGHT, number = it)) },
+            )
+        }
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.OpenWith,
+                title = stringResource(R.string.bubble_dock_width_title),
+                summary = stringResource(R.string.bubble_dock_width_summary),
+                value = v.dockHandleWidthDp,
+                range = BubbleV4Settings.MIN_DOCK_HANDLE_WIDTH_DP..BubbleV4Settings.MAX_DOCK_HANDLE_WIDTH_DP,
+                enabled = enabled && v.dockHandleStyle == BubbleV4Settings.DOCK_STYLE_CAPSULE,
+                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_WIDTH, number = it)) },
+            )
+        }
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.Dashboard,
+                title = stringResource(R.string.bubble_dock_icon_size_title),
+                summary = stringResource(R.string.bubble_dock_icon_size_summary),
+                value = v.dockIconSizeDp,
+                range = BubbleV4Settings.MIN_DOCK_ICON_SIZE_DP..BubbleV4Settings.MAX_DOCK_ICON_SIZE_DP,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_ICON_SIZE, number = it)) },
+            )
+        }
+        item {
+            SettingSlider(
                 icon = Icons.Rounded.Layers,
-                title = stringResource(R.string.bubble_max_expanded_title),
-                summary = stringResource(R.string.bubble_max_expanded_summary),
-                entries = maxOptions.map { count -> stringResource(R.string.bubble_max_expanded_value, count) },
-                selectedIndex = maxIndex,
-                enabled = state.canChangeSettings && state.settings.bubbleEnabled && state.settings.bubblePreviewEnabled,
-                onSelectedIndexChange = { index ->
-                    maxOptions.getOrNull(index)?.let(onBubbleMaxExpandedChange)
+                title = stringResource(R.string.bubble_dock_overlap_title),
+                summary = stringResource(R.string.bubble_dock_overlap_summary),
+                value = v.dockOverlapDp,
+                range = BubbleV4Settings.MIN_DOCK_OVERLAP_DP..BubbleV4Settings.MAX_DOCK_OVERLAP_DP,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_OVERLAP, number = it)) },
+            )
+        }
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.Opacity,
+                title = stringResource(R.string.bubble_dock_opacity_title),
+                summary = stringResource(R.string.bubble_dock_opacity_summary),
+                value = v.dockOpacity,
+                range = BubbleV4Settings.MIN_DOCK_OPACITY..100,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_percent, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_OPACITY, number = it)) },
+            )
+        }
+        item {
+            SettingPick(
+                icon = Icons.Rounded.Palette,
+                title = stringResource(R.string.bubble_dock_color_title),
+                summary = stringResource(R.string.bubble_dock_color_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_dock_color_gray),
+                        stringResource(R.string.bubble_dock_color_app),
+                        stringResource(R.string.bubble_dock_color_dark),
+                    ),
+                selectedIndex = indexOf(v.dockColor, BubbleV4Settings.DOCK_COLORS),
+                enabled = enabled && v.dockHandleStyle != BubbleV4Settings.DOCK_STYLE_ICON,
+                onSelect = { index ->
+                    BubbleV4Settings.DOCK_COLORS.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_COLOR, text = it))
+                    }
                 },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.NotificationsActive,
+                title = stringResource(R.string.bubble_dock_badge_title),
+                summary = stringResource(R.string.bubble_dock_badge_summary),
+                checked = v.dockBadge,
+                enabled = enabled,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_BADGE, flag = it)) },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Speed,
+                title = stringResource(R.string.bubble_dock_breathe_title),
+                summary = stringResource(R.string.bubble_dock_breathe_summary),
+                checked = v.dockBreathe,
+                enabled = enabled,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_BREATHE, flag = it)) },
+            )
+        }
+        item {
+            SettingPick(
+                icon = Icons.Rounded.SwapHoriz,
+                title = stringResource(R.string.bubble_dock_side_title),
+                summary = stringResource(R.string.bubble_dock_side_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_dock_side_right),
+                        stringResource(R.string.bubble_dock_side_left),
+                    ),
+                selectedIndex = indexOf(v.dockSide, BubbleV4Settings.SIDES),
+                enabled = enabled,
+                onSelect = { index ->
+                    BubbleV4Settings.SIDES.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_SIDE, text = it))
+                    }
+                },
+            )
+        }
+    }
+
+    CouiCardGroup(title = stringResource(R.string.bubble_group_panel)) {
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.OpenInFull,
+                title = stringResource(R.string.bubble_dialogue_width_title),
+                summary = stringResource(R.string.bubble_dialogue_width_summary),
+                value = v.dialogueWidthDp,
+                range = BubbleV4Settings.MIN_DIALOGUE_WIDTH_DP..BubbleV4Settings.MAX_DIALOGUE_WIDTH_DP,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DIALOGUE_WIDTH, number = it)) },
+            )
+        }
+        item {
+            SettingSlider(
+                icon = Icons.Rounded.Dashboard,
+                title = stringResource(R.string.bubble_full_height_title),
+                summary = stringResource(R.string.bubble_full_height_summary),
+                value = v.fullHeightPercent,
+                range = BubbleV4Settings.MIN_FULL_HEIGHT_PERCENT..BubbleV4Settings.MAX_FULL_HEIGHT_PERCENT,
+                enabled = enabled,
+                valueLabel = { res.getString(R.string.bubble_value_percent, it) },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.FULL_HEIGHT, number = it)) },
+            )
+        }
+        item {
+            SettingPick(
+                icon = Icons.Rounded.FormatSize,
+                title = stringResource(R.string.bubble_full_lines_title),
+                summary = stringResource(R.string.bubble_full_lines_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_full_lines_2),
+                        stringResource(R.string.bubble_full_lines_3),
+                        stringResource(R.string.bubble_full_lines_full),
+                    ),
+                selectedIndex = indexOf(v.fullLines, BubbleV4Settings.FULL_LINE_OPTIONS),
+                enabled = enabled,
+                onSelect = { index ->
+                    BubbleV4Settings.FULL_LINE_OPTIONS.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.FULL_LINES, text = it))
+                    }
+                },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.bubble_scrim_close_title),
+                summary = stringResource(R.string.bubble_scrim_close_summary),
+                checked = v.scrimClose,
+                enabled = enabled,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.SCRIM_CLOSE, flag = it)) },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Speed,
+                title = stringResource(R.string.bubble_motion_title),
+                summary = stringResource(R.string.bubble_motion_summary),
+                checked = v.motion,
+                enabled = enabled,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.MOTION, flag = it)) },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.bubble_haptic_title),
+                summary = stringResource(R.string.bubble_haptic_summary),
+                checked = v.haptic,
+                enabled = enabled,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.HAPTIC, flag = it)) },
             )
         }
     }
 }
 
-/** 气泡停留可选秒数：0 = 不自动处理。与 ModulePreferences 的钳制区间一致。 */
-private val BUBBLE_TIMEOUT_OPTIONS = listOf(0, 5, 8, 10, 15, 30)
-
-/** 展开条数可选值：与 ModulePreferences.MIN/MAX 一致。 */
-private val BUBBLE_MAX_EXPANDED_OPTIONS =
-    (ModulePreferences.MIN_BUBBLE_MAX_EXPANDED..ModulePreferences.MAX_BUBBLE_MAX_EXPANDED).toList()
+@Composable
+private fun SettingPick(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    entries: List<String>,
+    selectedIndex: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    CouiPick(
+        icon = icon,
+        title = title,
+        summary = summary,
+        entries = entries,
+        selectedIndex = selectedIndex.coerceIn(0, entries.lastIndex.coerceAtLeast(0)),
+        enabled = enabled,
+        onSelectedIndexChange = onSelect,
+    )
+}
 
 @Composable
-private fun bubbleTimeoutLabel(seconds: Int): String =
+private fun SettingSlider(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    value: Int,
+    range: IntRange,
+    enabled: Boolean,
+    valueLabel: (Int) -> String,
+    onCommit: (Int) -> Unit,
+) {
+    var draft by remember(value) { mutableStateOf(value) }
+    CouiSlider(
+        icon = icon,
+        title = title,
+        summary = summary,
+        valueText = valueLabel(draft),
+        value = draft.toFloat(),
+        valueRange = range.first.toFloat()..range.last.toFloat(),
+        steps = (range.last - range.first - 1).coerceAtLeast(0),
+        enabled = enabled,
+        onValueChange = { raw ->
+            val next = raw.roundToInt().coerceIn(range.first, range.last)
+            if (next != draft) draft = next
+        },
+        onValueChangeFinished = {
+            if (draft != value) onCommit(draft)
+        },
+    )
+}
+
+private fun indexOf(value: String, allowed: List<String>): Int =
+    allowed.indexOf(value).takeIf { it >= 0 } ?: 0
+
+/** 消息态自动收起只允许关闭或 5–30 秒，避免滑出 1–4 秒被归一弹回引起跳变。 */
+private val PANEL_AUTO_COLLAPSE_OPTIONS = listOf(0, 5, 10, 15, 20, 30)
+
+private fun panelAutoLabel(res: android.content.res.Resources, seconds: Int): String =
     if (seconds <= 0) {
-        stringResource(R.string.bubble_timeout_never)
+        res.getString(R.string.bubble_value_off)
     } else {
-        stringResource(R.string.bubble_timeout_value, seconds)
+        res.getString(R.string.bubble_value_seconds, seconds)
     }

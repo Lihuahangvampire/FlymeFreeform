@@ -34,7 +34,27 @@ internal class BubblePayloadFactory(
             body = text.body,
             icon = iconOf(sbn.packageName.orEmpty(), sbn.user),
             time = runCatching { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(sbn.postTime)) }.getOrDefault(""),
+            sender = runCatching { senderOf(sbn) }.getOrDefault(""),
         )
+    }
+
+    /**
+     * 消息卡头部左侧的发送者：聊天的 MessagingStyle 最后一条发送者优先，
+     * 其次 subText，再退到会话标题；全拿不到就留空，由视图回落到应用名。
+     */
+    private fun senderOf(sbn: StatusBarNotification): String {
+        val extras = sbn.notification?.extras ?: return ""
+        val messages =
+            extras.getParcelableArray("android.messages")
+                ?.let { android.app.Notification.MessagingStyle.Message.getMessagesFromBundleArray(it) }
+                .orEmpty()
+        val person = messages.lastOrNull()?.senderPerson?.name
+        if (!person.isNullOrBlank()) return person.toString()
+        val subText = extras.getCharSequence(android.app.Notification.EXTRA_SUB_TEXT)
+        if (!subText.isNullOrBlank()) return subText.toString()
+        val conversation = extras.getCharSequence("android.conversationTitle")
+        if (!conversation.isNullOrBlank()) return conversation.toString()
+        return ""
     }
 
     /** 冒气泡前的合格性判定：与滚动通知共用一套排除规则（通话 / 组摘要 / 常驻 / 进度）。 */

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.mangi.flymefreeform.R
+import io.github.mangi.flymefreeform.config.BubbleSettingChange
 import io.github.mangi.flymefreeform.config.ModuleCategory
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.config.SidebarPauseSettings
@@ -181,12 +182,8 @@ internal fun ControlScreen(
     onNavigateToHeadsUpApps: () -> Unit,
     /** @author bomo 通知域：通知收纳箱（被按掉的横幅）。 */
     onNavigateToNotifBox: () -> Unit,
-    /** @author bomo 通知域：气泡通知（开关 / 名单 / 停留秒数 / 到点行为）。 */
-    onBubbleEnabledChange: (Boolean) -> Unit,
-    onBubbleTimeoutSecondsChange: (Int) -> Unit,
-    onBubbleTimeoutActionChange: (Int) -> Unit,
-    onBubblePreviewEnabledChange: (Boolean) -> Unit,
-    onBubbleMaxExpandedChange: (Int) -> Unit,
+    /** @author bomo 通知域：气泡通知 v4（设置项统一通过 BubbleSettingChange 写入）。 */
+    onBubbleSettingChange: (BubbleSettingChange) -> Unit,
     onNavigateToBubbleApps: () -> Unit,
     onNavigateToContactBarApps: () -> Unit,
     onContactBarEnabledChange: (Boolean) -> Unit,
@@ -400,11 +397,7 @@ internal fun ControlScreen(
                             onHeadsUpOnlyListedChange = onHeadsUpOnlyListedChange,
                             onNavigateToHeadsUpApps = onNavigateToHeadsUpApps,
                             onNavigateToNotifBox = onNavigateToNotifBox,
-                            onBubbleEnabledChange = onBubbleEnabledChange,
-                            onBubbleTimeoutSecondsChange = onBubbleTimeoutSecondsChange,
-                            onBubbleTimeoutActionChange = onBubbleTimeoutActionChange,
-                            onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
-                            onBubbleMaxExpandedChange = onBubbleMaxExpandedChange,
+                            onBubbleSettingChange = onBubbleSettingChange,
                             onNavigateToBubbleApps = onNavigateToBubbleApps,
                             onNavigateToContactBarApps = onNavigateToContactBarApps,
                             onContactBarEnabledChange = onContactBarEnabledChange,

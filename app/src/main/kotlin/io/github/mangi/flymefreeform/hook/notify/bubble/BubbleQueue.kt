@@ -18,6 +18,8 @@ internal data class BubblePayload(
     val icon: Drawable?,
     /** 通知时间（HH:mm）；即时建议没有时间，留空即可。 */
     val time: String = "",
+    /** 消息卡头部左侧的发送者/副标题；取不到时留空，绘制时回落到应用名。 */
+    val sender: String = "",
 )
 
 /**
@@ -38,6 +40,8 @@ internal data class BubbleItem(
     val contentIntent: PendingIntent?,
     val suggestionId: String? = null,
     val action: (() -> Unit)? = null,
+    /** 通知是否带 FLAG_AUTO_CANCEL：点消息直达来源后需要同步清掉这条系统通知。 */
+    val autoCancel: Boolean = true,
 ) {
     /** 同一条通知的更新要替换旧条目，而不是叠出第二颗；建议按 suggestionId 去重。 */
     fun sameNotification(other: BubbleItem): Boolean =

@@ -594,7 +594,7 @@ private val RETIRED_CATEGORY_KEYS =
         ModulePreferences.KEY_CATEGORY_SYSTEM_ENABLED,
     )
 
-private class InMemoryPreferences(vararg initialValues: Pair<String, Any>) : SharedPreferences {
+internal class InMemoryPreferences(vararg initialValues: Pair<String, Any>) : SharedPreferences {
     private val values = linkedMapOf(*initialValues)
 
     override fun getAll(): Map<String, *> = values.toMap()
