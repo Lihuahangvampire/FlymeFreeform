@@ -23,7 +23,6 @@ internal class SidebarPauseEdgePanelInstaller(
         SidebarPauseSidebarHook(module, configuration).install(
             loader = loader,
             includeFloatBar = true,
-            includePanel = false,
         )
         installConfigPush()
     }

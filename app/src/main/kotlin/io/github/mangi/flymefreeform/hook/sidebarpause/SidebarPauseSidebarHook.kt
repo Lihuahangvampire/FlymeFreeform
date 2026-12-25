@@ -1,8 +1,5 @@
 package io.github.mangi.flymefreeform.hook.sidebarpause
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.os.Handler
@@ -10,30 +7,30 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.AccelerateDecelerateInterpolator
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.config.sidebarPauseActive
 import io.github.mangi.flymefreeform.hook.OemReflect
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * SidebarPause 的智能侧边栏进程侧：隐藏原生全局浮标、清理面板收起后的残留矩形。
+ * SidebarPause 的智能侧边栏进程侧：只负责隐藏原生全局浮标。
  *
- * 兼容旧版命名（updateFloatBarVisibility / closeUserPanel / showOrDismissPanelByScale）
- * 与 ColorOS 16.15.2 / 17.13 的 R8 混淆签名（FloatBarMainView.R、PanelMainView.T / i0）。
+ * 侧边栏面板的呼出/收起完全交给 SmartSidebar 原生 `PanelMainView` 动画：
+ * 不再拦截 `PanelMainView.showOrDismissPanelByScale` / `changeState` 做二次淡出或隐藏，
+ * 否则会在原生收起动画尚未结束时把面板直接设为 INVISIBLE，出现白屏后硬消失。
+ * 原生 `refreshShowState()` 在面板回到 `FLOAT_BAR_SHOWING` 后会自行延迟淡出并隐藏。
+ *
+ * 兼容旧版命名（updateFloatBarVisibility / PanelMainView）与 ColorOS 16.15.2 / 17.13
+ * 的 R8 混淆签名。
  */
 internal class SidebarPauseSidebarHook(
     private val module: XposedModule,
     private val configuration: ProcessConfiguration,
 ) {
-    private var fadingPanel: View? = null
-    private var closedFade: ValueAnimator? = null
-    private var panelHiddenByUs = false
     private val hiddenFloatBars: MutableSet<View> =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<View, Boolean>()))
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -41,12 +38,11 @@ internal class SidebarPauseSidebarHook(
     fun install(
         loader: ClassLoader,
         includeFloatBar: Boolean = true,
-        includePanel: Boolean = true,
     ) {
         val handles = mutableListOf<XposedInterface.HookHandle>()
         try {
             if (includeFloatBar) installFloatBar(loader, handles)
-            if (includePanel) installPanel(loader, handles)
+            installSlideOutBlock(loader, handles)
             if (includeFloatBar) {
                 // 浮标窗口可能在 Hook 安装前就已创建，配置变化时也要把当前视图一并同步。
                 configuration.observe { scheduleEnforceFloatBar(loader, 0L) }
@@ -55,7 +51,7 @@ internal class SidebarPauseSidebarHook(
             }
             log(
                 Log.INFO,
-                "SIDEBAR_PAUSE_SIDEBAR_INSTALLED hooks=${handles.size} float=$includeFloatBar panel=$includePanel",
+                "SIDEBAR_PAUSE_SIDEBAR_INSTALLED hooks=${handles.size} float=$includeFloatBar",
                 null,
             )
         } catch (t: Throwable) {
@@ -142,6 +138,28 @@ internal class SidebarPauseSidebarHook(
                 }
             }
         }.onFailure { log(Log.WARN, "SIDEBAR_PAUSE_RESTORE_BAR_FAILED", it) }
+    }
+
+    // ------------------------------ 手势滑出阻塞 ------------------------------
+
+    /**
+     * 原生 `toShowSideBar` 展示侧边栏时会调 `GestureSlideOutBlockManager.registerInputEvent()`，
+     * 等手指抬起（输入回调收到 ACTION_UP）后把 `mBlockEnable` 置回 false；但本模块是在
+     * 边缘手势 ACTION_UP 之后才调 `startSideBarUI`，SmartSidebar 永远收不到这次抬手，
+     * `mBlockEnable` 残留 true，导致 `PanelMainView` 收起动画结束时 `changeState(FLOAT_BAR_SHOWING)`
+     * 被跳过，面板停在缩放后的 sourceRect 小药丸不消失。
+     *
+     * 这里在 SidebarPause 启用时跳过 registerInputEvent，使收起动画结束直接走原生
+     * `changeState(FLOAT_BAR_SHOWING)` → `refreshShowState()` → 原生淡出/隐藏链路。
+     */
+    private fun installSlideOutBlock(loader: ClassLoader, handles: MutableList<XposedInterface.HookHandle>) {
+        val manager = runCatching {
+            loader.loadClass("com.oplus.smartsidebar.panelview.edgepanel.custom.GestureSlideOutBlockManager")
+        }.getOrNull() ?: return
+        val register = runCatching { manager.getDeclaredMethod("registerInputEvent") }.getOrNull() ?: return
+        addHook(handles, register, "slideout.register") { chain ->
+            if (configuration.snapshot.sidebarPauseActive) null else chain.proceed()
+        }
     }
 
     // ------------------------------ 浮标隐藏 ------------------------------
@@ -289,229 +307,6 @@ internal class SidebarPauseSidebarHook(
     private fun windowParamsFromMap(loader: ClassLoader, view: View): WindowManager.LayoutParams? =
         runCatching { windowParamsMap(loader)?.get(view) as? WindowManager.LayoutParams }.getOrNull()
 
-    // ------------------------------ 面板收起清理 ------------------------------
-
-    private fun installPanel(loader: ClassLoader, handles: MutableList<XposedInterface.HookHandle>) {
-        val panel = runCatching {
-            loader.loadClass("com.oplus.smartsidebar.panelview.edgepanel.PanelMainView")
-        }.getOrNull()
-        if (panel == null) {
-            log(Log.WARN, "SIDEBAR_PAUSE_PANEL_UNAVAILABLE", null)
-            return
-        }
-        val stateClass =
-            runCatching { loader.loadClass("${panel.name}\$State") }.getOrNull()
-        if (stateClass != null) {
-            val changeState =
-                runCatching { panel.getDeclaredMethod("changeState", stateClass) }.getOrNull()
-                    ?: panel.declaredMethods.firstOrNull { method ->
-                        !Modifier.isStatic(method.modifiers) &&
-                            method.returnType == Void.TYPE &&
-                            method.parameterCount == 1 &&
-                            method.parameterTypes[0] == stateClass &&
-                            !method.isSynthetic &&
-                            !method.name.contains("$")
-                    }
-            if (changeState != null) {
-                addHook(handles, changeState, "panel.state") { chain ->
-                    val result = chain.proceed()
-                    runCatching { onPanelState(chain.thisObject as? View, enumName(chain.getArg(0))) }
-                    result
-                }
-            }
-        }
-
-        panel.declaredMethods
-            .filter {
-                !Modifier.isStatic(it.modifiers) && it.name == "closeUserPanel" &&
-                    it.parameterCount == 2 &&
-                    it.parameterTypes[0] == Boolean::class.javaPrimitiveType &&
-                    it.parameterTypes[1] == Boolean::class.javaPrimitiveType
-            }
-            .forEach { method ->
-                addHook(handles, method, "panel.close") { chain ->
-                    val result = chain.proceed()
-                    if (result == true) {
-                        runCatching {
-                            (chain.thisObject as? View)?.let { startHideWatch(it, "close-user-panel") }
-                        }
-                    }
-                    result
-                }
-            }
-
-        // 16.15.2 / 17.13：closeUserPanel 被静态化为 T(PanelMainView, boolean, int)
-        panel.declaredMethods
-            .filter {
-                Modifier.isStatic(it.modifiers) && it.name == "T" && it.returnType == Boolean::class.javaPrimitiveType &&
-                    it.parameterCount == 3 && it.parameterTypes[0] == panel &&
-                    it.parameterTypes[1] == Boolean::class.javaPrimitiveType
-            }
-            .forEach { method ->
-                addHook(handles, method, "panel.close_new") { chain ->
-                    val result = chain.proceed()
-                    if (result == true) {
-                        runCatching {
-                            (chain.getArg(0) as? View)?.let { startHideWatch(it, "close-user-panel") }
-                        }
-                    }
-                    result
-                }
-            }
-
-        // 旧版实例方法 showOrDismissPanelByScale(boolean, ...) 5 参数
-        panel.declaredMethods
-            .filter {
-                !Modifier.isStatic(it.modifiers) && it.name == "showOrDismissPanelByScale" &&
-                    it.parameterCount == 5 &&
-                    it.parameterTypes[0] == Boolean::class.javaPrimitiveType
-            }
-            .forEach { method ->
-                addHook(handles, method, "panel.dismiss_old") { chain ->
-                    val result = chain.proceed()
-                    if (chain.getArg(0) == false) {
-                        runCatching {
-                            (chain.thisObject as? View)?.let {
-                                fadeOutClosedPanel(it, "dismiss", stateName(it))
-                            }
-                        }
-                    }
-                    result
-                }
-            }
-        // 16.15.2 / 17.13：showOrDismissPanelByScale 静态化为 i0(PanelMainView, boolean, ...)
-        panel.declaredMethods
-            .filter {
-                Modifier.isStatic(it.modifiers) && it.name == "i0" &&
-                    it.parameterCount == 6 && it.parameterTypes[0] == panel &&
-                    it.parameterTypes[1] == Boolean::class.javaPrimitiveType
-            }
-            .forEach { method ->
-                addHook(handles, method, "panel.dismiss_new") { chain ->
-                    val result = chain.proceed()
-                    if (chain.getArg(1) == false) {
-                        runCatching {
-                            (chain.getArg(0) as? View)?.let {
-                                fadeOutClosedPanel(it, "dismiss", stateName(it))
-                            }
-                        }
-                    }
-                    result
-                }
-            }
-        // 旧版不可见延迟任务；新版被 R8 编译成独立 Runnable（靠 changeState 看护已覆盖）
-        panel.declaredMethods
-            .filter { it.name == "panelInvisibleDelayTask\$lambda\$3" }
-            .forEach { method ->
-                addHook(handles, method, "panel.invisible_task") { chain ->
-                    runCatching {
-                        val view =
-                            (if (Modifier.isStatic(method.modifiers)) chain.getArg(0) else chain.thisObject) as? View
-                        view?.let { startHideWatch(it, "invisible-task") }
-                    }
-                    chain.proceed()
-                }
-            }
-    }
-
-    private fun onPanelState(view: View?, name: String) {
-        if (view == null) return
-        if (name.endsWith("FLOAT_BAR_SHOWING")) {
-            if (hideBar()) startHideWatch(view, "float-bar-state")
-        } else {
-            restorePanel(view, name)
-        }
-    }
-
-    private fun stateName(panel: Any?): String = enumName(panel?.let { readPanelState(it) })
-
-    private fun enumName(state: Any?): String =
-        when (state) {
-            is Enum<*> -> state.name
-            else -> state?.toString() ?: "UNKNOWN"
-        }
-
-    private fun readPanelState(panel: Any): Any? =
-        OemReflect.callNoArg(panel, "getMState")
-            ?: OemReflect.readField(panel, "mState")
-            ?: OemReflect.readField(panel, "e")
-
-    private fun startHideWatch(view: View, why: String) {
-        if (!hideBar()) return
-        val start = android.os.SystemClock.uptimeMillis()
-        val tick = object : Runnable {
-            override fun run() {
-                runCatching {
-                    if (!hideBar()) return
-                    val state = stateName(view)
-                    if (!state.endsWith("FLOAT_BAR_SHOWING")) {
-                        if (android.os.SystemClock.uptimeMillis() - start < 2200L) {
-                            view.postDelayed(this, 120L)
-                        }
-                        return
-                    }
-                    hideClosedPanel(view, "$why/$state")
-                    if (android.os.SystemClock.uptimeMillis() - start < 2200L) {
-                        view.postDelayed(this, 120L)
-                    }
-                }.onFailure { log(Log.WARN, "SIDEBAR_PAUSE_HIDE_WATCH_FAILED", it) }
-            }
-        }
-        view.postDelayed(tick, 450L)
-    }
-
-    private fun hideClosedPanel(view: View, why: String) {
-        if (!hideBar() || fadingPanel === view || panelHiddenByUs) return
-        if (view.visibility == View.INVISIBLE && view.alpha == 0f) return
-        fadeOutClosedPanel(view, why, stateName(view))
-    }
-
-    private fun fadeOutClosedPanel(view: View, why: String, state: String) {
-        if (!hideBar() || fadingPanel === view) return
-        val animator = ValueAnimator.ofFloat(view.alpha, 0f)
-        animator.duration = FADE_OUT_MS
-        animator.interpolator = AccelerateDecelerateInterpolator()
-        animator.addUpdateListener { animation ->
-            runCatching { view.alpha = (animation.animatedValue as? Float) ?: 0f }
-        }
-        animator.addListener(
-            object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    if (closedFade !== animation) return
-                    fadingPanel = null
-                    closedFade = null
-                    runCatching {
-                        view.visibility = View.INVISIBLE
-                        view.alpha = 0f
-                    }
-                }
-            },
-        )
-        fadingPanel = view
-        closedFade = animator
-        panelHiddenByUs = true
-        animator.start()
-        log(Log.INFO, "SIDEBAR_PAUSE_PANEL_FADE state=$state why=$why", null)
-    }
-
-    private fun restorePanel(view: View, state: String) {
-        if (!panelHiddenByUs) return
-        runCatching {
-            val fade = closedFade
-            if (fade != null) {
-                closedFade = null
-                fadingPanel = null
-                fade.cancel()
-            }
-            if (view.visibility != View.VISIBLE || view.alpha < 1f) {
-                view.visibility = View.VISIBLE
-                view.alpha = 1f
-                log(Log.INFO, "SIDEBAR_PAUSE_PANEL_RESTORED state=$state", null)
-            }
-            panelHiddenByUs = false
-        }.onFailure { log(Log.WARN, "SIDEBAR_PAUSE_RESTORE_FAILED", it) }
-    }
-
     private fun addHook(
         handles: MutableList<XposedInterface.HookHandle>,
         method: Method,
@@ -534,6 +329,5 @@ internal class SidebarPauseSidebarHook(
 
     private companion object {
         const val TAG = "SidebarPause"
-        const val FADE_OUT_MS = 300L
     }
 }

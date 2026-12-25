@@ -6,11 +6,18 @@ import org.junit.Test
 
 class SidebarPauseGestureMathTest {
     @Test
-    fun `兜底最远距离按屏幕宽度自适应`() {
-        assertEquals(189f, SidebarPauseGestureMath.fallbackMaxDistancePx(1240, 3.5f), 0.01f)
-        assertEquals(162f, SidebarPauseGestureMath.fallbackMaxDistancePx(1080, 3.0f), 0.01f)
-        assertEquals(216f, SidebarPauseGestureMath.fallbackMaxDistancePx(1440, 4.0f), 0.01f)
-        assertEquals(140f, SidebarPauseGestureMath.fallbackMaxDistancePx(3200, 2.0f), 0.01f)
+    fun `兜底返回门槛按屏幕宽度自适应`() {
+        assertEquals(189f, SidebarPauseGestureMath.fallbackBackDistancePx(1240, 3.5f), 0.01f)
+        assertEquals(162f, SidebarPauseGestureMath.fallbackBackDistancePx(1080, 3.0f), 0.01f)
+        assertEquals(216f, SidebarPauseGestureMath.fallbackBackDistancePx(1440, 4.0f), 0.01f)
+        assertEquals(140f, SidebarPauseGestureMath.fallbackBackDistancePx(3200, 2.0f), 0.01f)
+    }
+
+    @Test
+    fun `四宫格长滑距离为返回门槛加原生65dp余量`() {
+        assertEquals(416.5f, SidebarPauseGestureMath.longSwipeDistancePx(1240, 3.5f), 0.01f)
+        assertEquals(357f, SidebarPauseGestureMath.longSwipeDistancePx(1080, 3.0f), 0.01f)
+        assertEquals(476f, SidebarPauseGestureMath.longSwipeDistancePx(1440, 4.0f), 0.01f)
     }
 
     @Test

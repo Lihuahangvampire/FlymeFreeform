@@ -27,16 +27,20 @@ import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * SidebarPause 的 SystemUI 侧：把「边缘内滑呼出侧边栏」改为原生返回手势体验。
+ * SidebarPause 的 SystemUI 侧：边缘内滑到「最长滑动距离」才把返回箭头变为四宫格「更多」，
+ * 松手呼出侧边栏；普通内滑保持系统原生返回。
  *
- * 主链路直接读取系统 [SideGestureViewManager] 下发的 `gestureState`：
- * - `2` = 原生返回手势已就绪/到达最远距离：把 [SideGestureNavView] 的返回箭头替换成 2×2 四宫格「更多」图标；
- * - 回到 `1`/结束：还原原生箭头；状态退回后也不会再触发侧边栏；
- * - ACTION_UP 时若仍为 `2`：拦截原生 `triggerBack()`，通过 SystemUI 内部通道
- *   `OplusSideBarHelper.startSideBarUI(rect)` 呼出侧边栏；不可用时回退 [PanelBridge]。
+ * 触发判据：
+ * - 原生 `gestureState == 2` 只是返回手势门槛（`getBackDistance()`，C16 仅约 54dp），太短，不能当「最长」；
+ * - 使用原生 `SideGestureConfiguration.mPreBackDropBackDistance`（`getBackDistance() + 65dp`，
+ *   C16 约 119dp / 416px，随屏幕宽度自适应）作为四宫格阈值：
+ *   手指内滑距离达到该值才替换 `SideGestureNavView.backIcon` 为 2×2 四宫格并震动；
+ *   回退到阈值以内立刻恢复原生箭头；
+ * - ACTION_UP 只有确实到过四宫格状态才预置 SUPPRESSED 拦截原生 `triggerBack()`，
+ *   经 `OplusSideBarHelper.startSideBarUI(emptyRect)` 呼出侧边栏（系统原生按浮标尺寸/位置做形变动画）；
+ *   普通滑动不预置 SUPPRESSED，原生返回照常触发。
  *
- * 不再自行计算 14dp / 200ms 停顿；图标几何、兜底距离阈值都按屏幕宽度/原生资源自适应，
- * 兼容 ColorOS 16（`onMotionEventImpl(MotionEvent)`）与 ColorOS 17（带 Map 参数）。
+ * 不再拦截原生 `cancelGesture`；手势被系统取消时只同步清理我们的图标/状态。
  */
 internal class SidebarPauseSystemUiHook(
     private val module: XposedModule,
@@ -110,7 +114,7 @@ internal class SidebarPauseSystemUiHook(
                         MotionEvent.ACTION_POINTER_DOWN -> {
                             runCatching {
                                 state.enabled = false
-                                state.maxReached = false
+                                state.longReached = false
                                 restoreIconIfMorphed(state)
                             }
                             chain.proceed()
@@ -147,24 +151,34 @@ internal class SidebarPauseSystemUiHook(
     ): Any? {
         state.lastX = event.rawX
         state.lastY = event.rawY
+        // UP 事件本身可能刚好越过阈值：用最终坐标再判一次，同时同步四宫格图标。
+        val longEnough = state.enabled && inwardDistance(state) >= state.longThresholdPx
+        if (longEnough && state.nativeState != -1) {
+            state.longReached = true
+            if (!state.morphed) {
+                val view = resolveView(owner, state)
+                if (view != null) {
+                    state.activeView = view
+                    state.morphed = morphIcon(view)
+                }
+            }
+        } else if (!longEnough) {
+            state.longReached = false
+            restoreIconIfMorphed(state)
+        }
         val preArmed = isArmed(state)
         if (triggerBackHookInstalled) {
-            // 预置 SUPPRESSED，让原生 onGestureFinished/onUpEvent 正常收尾但跳过 triggerBack；
-            // 原生 UP 还会再调一次 onUpdateGestureView，最终是否过期以那次 state 为准。
-            if (state.enabled && state.down && (preArmed || managerHookInstalled)) {
-                SUPPRESSED.add(owner)
-            }
+            // 只有确实滑到四宫格阈值才拦截原生 triggerBack()；普通返回不拦截，保证系统返回照常触发。
+            if (preArmed) SUPPRESSED.add(owner)
             val result = chain.proceedSafe()
             runCatching {
-                observeState(owner, state, event)
-                if (isArmed(state)) trigger(owner, state, event) else restoreIconIfMorphed(state)
+                if (preArmed) trigger(owner, state, event)
                 cleanup(owner, state)
             }.onFailure { log(Log.WARN, "SIDEBAR_PAUSE_UP_FAILED", it) }
             SUPPRESSED.remove(owner)
             return result
         }
-        // 极端回退：C17 上找不到 triggerBack 内部类时，像旧实现一样直接吞掉 UP，
-        // 用前一帧原生 state 判定并手动收尾，避免同时触发系统返回与侧边栏。
+        // 极端回退：C17 上找不到 triggerBack 内部类时，直接吞掉已确认的呼出 UP。
         if (preArmed) {
             runCatching {
                 trigger(owner, state, event)
@@ -181,7 +195,7 @@ internal class SidebarPauseSystemUiHook(
         restoreIconIfMorphed(state)
         state.morphed = false
         state.activeView = null
-        state.maxReached = false
+        state.longReached = false
         state.nativeState = -1
         state.triggered = false
         state.down = true
@@ -198,6 +212,7 @@ internal class SidebarPauseSystemUiHook(
         state.screenW = size.x
         state.screenH = size.y
         state.isLeft = state.downX < state.screenW / 2f
+        state.longThresholdPx = longSwipeThresholdPx(owner, state.context!!, state)
         val manager = OemReflect.readField(owner, "mSideGestureViewManager")
         if (manager != null) MANAGER_STATES[manager] = state
         SUPPRESSED.remove(owner)
@@ -212,6 +227,22 @@ internal class SidebarPauseSystemUiHook(
             }
         }
         if (config.sidebarPauseActive) applyBarHidden(state.context!!, pause.hideBar)
+    }
+
+    /** 原生「最长滑动距离」：SideGestureConfiguration.mPreBackDropBackDistance = 返回门槛 + 65dp。 */
+    private fun longSwipeThresholdPx(owner: Any, context: Context, state: State): Float {
+        val config = OemReflect.readField(owner, "mSideGestureConfiguration")
+        val nativeDropBack =
+            (OemReflect.readField(config, "mPreBackDropBackDistance") as? Number)?.toFloat()
+        if (nativeDropBack != null && nativeDropBack > 0f) return nativeDropBack
+        val back =
+            (OemReflect.callNoArg(config, "getBackDistance") as? Number)?.toFloat()
+                ?: (OemReflect.readField(config, "mPreBackMinCancelDistance") as? Number)?.toFloat()
+        if (back != null && back > 0f) return back + SidebarPauseGestureMath.LONG_SWIPE_EXTRA_DP * density(context)
+        return SidebarPauseGestureMath.longSwipeDistancePx(
+            minOf(state.screenW, state.screenH),
+            density(context),
+        )
     }
 
     private fun trackVelocity(state: State, event: MotionEvent) {
@@ -236,10 +267,13 @@ internal class SidebarPauseSystemUiHook(
             return
         }
         if (managerHookInstalled) return
-        val distance = if (state.isLeft) event.rawX - state.downX else state.downX - event.rawX
+        val distance = inwardDistance(state)
         val threshold = nativeBackDistance(owner, context, state)
         updateNativeState(state, if (distance >= threshold) 2 else 1, side, null, context)
     }
+
+    private fun inwardDistance(state: State): Float =
+        if (state.isLeft) state.lastX - state.downX else state.downX - state.lastX
 
     private fun updateNativeState(
         state: State,
@@ -254,18 +288,24 @@ internal class SidebarPauseSystemUiHook(
         val edgeOn = if (side == 0) pause.left else pause.right
         if (!config.sidebarPauseActive || !edgeOn || !state.enabled) {
             restoreIconIfMorphed(state)
-            state.maxReached = false
+            state.longReached = false
             return
         }
-        if (nativeState != 2) {
+        // 原生 state 2 只是 ~54dp 的返回门槛；必须同时滑到 mPreBackDropBackDistance（~119dp）
+        // 才进入四宫格「更多」状态，避免普通返回被误判成呼出侧边栏。
+        val longEnough =
+            nativeState == 2 && state.longThresholdPx > 0f &&
+                inwardDistance(state) >= state.longThresholdPx
+        if (!longEnough) {
             restoreIconIfMorphed(state)
-            state.maxReached = false
+            state.longReached = false
             return
         }
         if (view != null) state.activeView = view
-        if (!state.maxReached) {
-            state.maxReached = true
+        if (!state.longReached) {
+            state.longReached = true
             if (shouldModuleHaptic(context)) haptic(context)
+            logCode("SIDEBAR_PAUSE_LONG_SWIPE side=$side distance=${inwardDistance(state).toInt()} threshold=${state.longThresholdPx.toInt()}")
         }
         if (!state.morphed) {
             val target = view ?: state.activeView
@@ -280,7 +320,7 @@ internal class SidebarPauseSystemUiHook(
         val config = configuration.snapshot
         val pause = config.sidebarPause
         val edgeOn = if (state.isLeft) pause.left else pause.right
-        return state.down && state.enabled && state.maxReached && state.nativeState == 2 &&
+        return state.down && state.enabled && state.longReached &&
             !state.triggered && config.sidebarPauseActive && edgeOn
     }
 
@@ -288,7 +328,7 @@ internal class SidebarPauseSystemUiHook(
         restoreIconIfMorphed(state)
         state.down = false
         state.enabled = false
-        state.maxReached = false
+        state.longReached = false
         state.nativeState = -1
         SUPPRESSED.remove(owner)
     }
@@ -345,26 +385,24 @@ internal class SidebarPauseSystemUiHook(
                 .setId("flymefreeform.sidebarpause.cancel_gesture")
                 .setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                 .intercept { chain ->
-                    val keep =
-                        runCatching {
-                            shouldKeepBack(
-                                chain.thisObject,
-                                chain.getArg(0) as? MotionEvent,
-                                chain.getArg(1),
-                                chain.getArg(2),
-                            )
-                        }.getOrDefault(false)
-                    if (keep) null else chain.proceed()
+                    // 不拦原生 cancel：回退取消动画/返回动画完全走系统原生；
+                    // cancel 结束后只同步还原四宫格图标与状态。
+                    val result = chain.proceed()
+                    runCatching {
+                        val owner = chain.thisObject
+                        val state = STATES[owner] ?: return@runCatching
+                        if (state.down && !state.triggered) {
+                            // 原生已取消本次手势（例如回退超过原生取消距离），
+                            // 本次抬手前不再重新进入四宫格/侧边栏，避免和系统状态不一致。
+                            state.enabled = false
+                            state.nativeState = -1
+                            state.longReached = false
+                            restoreIconIfMorphed(state)
+                        }
+                    }
+                    result
                 }
         }.onFailure { log(Log.WARN, "SIDEBAR_PAUSE_CANCEL_HOOK_FAILED", it) }
-    }
-
-    private fun shouldKeepBack(owner: Any?, event: MotionEvent?, flag1: Any?, flag2: Any?): Boolean {
-        if (flag1 != false || flag2 != true) return false
-        if (event == null || event.actionMasked != MotionEvent.ACTION_MOVE || event.pointerCount != 1) return false
-        if (SUPPRESSED.contains(owner)) return false
-        val state = STATES[owner] ?: return false
-        return isArmed(state)
     }
 
     private fun hookManager(loader: ClassLoader): Boolean {
@@ -576,14 +614,17 @@ internal class SidebarPauseSystemUiHook(
             (OemReflect.callNoArg(config, "getBackDistance") as? Number)?.toFloat()
                 ?: (OemReflect.callNoArg(config, "getPreBackMinCancelDistance") as? Number)?.toFloat()
         if (configured != null && configured > 0f) return configured
-        return SidebarPauseGestureMath.fallbackMaxDistancePx(state.screenW, density(context))
+        return SidebarPauseGestureMath.fallbackBackDistancePx(
+            minOf(state.screenW, state.screenH),
+            density(context),
+        )
     }
 
     private fun trigger(owner: Any, state: State, event: MotionEvent) {
         if (!configuration.snapshot.sidebarPauseActive) return
         val context = state.context ?: appContext
         state.triggered = true
-        state.maxReached = false
+        state.longReached = false
         cancelSystemBack(owner, event)
         hideSideGestureView(owner)
         scheduleGestureViewHides(owner, state, state.generation)
@@ -613,7 +654,11 @@ internal class SidebarPauseSystemUiHook(
             Runnable {
                 runCatching {
                     setPanelSideRaw(context, side)
-                    waitForSceneSide(context, handler, side, screenW, SystemClock.uptimeMillis() + 1200L) {
+                    invalidateSceneCache()
+                    // 没有场景区域（C16/C17 常态）时只需给 SmartSidebar 设置观察者一点刷新时间，
+                    // 不再白等 1200ms；有场景区域时仍等场景切到目标侧。
+                    val settleMs = if (sceneRect(context) == null) SIDE_SWITCH_SETTLE_MS else 1200L
+                    waitForSceneSide(context, handler, side, screenW, SystemClock.uptimeMillis() + settleMs) {
                         runCatching {
                             val anchor = sideAnchor(context, side, anchorY, screenW, screenH)
                             markPanelShown(context)
@@ -677,22 +722,14 @@ internal class SidebarPauseSystemUiHook(
         }.onFailure { log(Log.WARN, "SIDEBAR_PAUSE_CANCEL_BACK_FAILED", it) }
     }
 
-    private fun anchorRect(context: Context, state: State): Rect {
-        val anchorY = state.lastY.toInt()
-        val scene = sceneRect(context)
-        if (scene != null && (scene.centerX() < state.screenW / 2f) == state.isLeft) return Rect(scene)
-        return sideAnchor(context, if (state.isLeft) 1 else 0, anchorY, state.screenW, state.screenH)
-    }
+    /**
+     * 传空 Rect 给原生通道：SmartSidebar `PanelMainView.updateFloatBarRect` 对空 Rect
+     * 会按自身资源 `coloros_ep_floatbar_width/gap/height` 与当前浮标位置计算 sourceRect，
+     * 使呼出/收起的缩放形变与原生浮标完全一致（不再用自定义 18dp×300dp 矩形）。
+     */
+    private fun anchorRect(context: Context, state: State): Rect = Rect()
 
-    private fun sideAnchor(context: Context, side: Int, anchorY: Int, screenW: Int, screenH: Int): Rect {
-        val scene = sceneRect(context)
-        if (scene != null && (if (scene.centerX() < screenW / 2f) 1 else 0) == side) return Rect(scene)
-        val width = maxOf(1, (18f * density(context)).toInt())
-        val height = minOf(screenH, (300f * density(context)).toInt())
-        val top = (anchorY - height / 2).coerceIn(0, maxOf(0, screenH - height))
-        val left = if (side == 1) 0 else screenW - width
-        return Rect(left, top, left + width, top + height)
-    }
+    private fun sideAnchor(context: Context, side: Int, anchorY: Int, screenW: Int, screenH: Int): Rect = Rect()
 
     private fun currentPanelSide(context: Context, screenW: Int): Int {
         val side =
@@ -862,7 +899,8 @@ internal class SidebarPauseSystemUiHook(
         var lastY = 0f
         var velocityX = 0f
         var nativeState = -1
-        var maxReached = false
+        var longReached = false
+        var longThresholdPx = 0f
         var morphed = false
         var activeView: Any? = null
         var context: Context? = null
@@ -882,6 +920,7 @@ internal class SidebarPauseSystemUiHook(
         const val SIDE_BACK_VIBRATE_KEY = "gesture_side_back_vibrate_enable"
         const val SCENE_TTL_MS = 1000L
         const val PANEL_OPEN_WINDOW_MS = 8000L
+        const val SIDE_SWITCH_SETTLE_MS = 180L
         val STATES = Collections.synchronizedMap(WeakHashMap<Any, State>())
         val MANAGER_STATES = Collections.synchronizedMap(WeakHashMap<Any, State>())
         val SUPPRESSED: MutableSet<Any> =

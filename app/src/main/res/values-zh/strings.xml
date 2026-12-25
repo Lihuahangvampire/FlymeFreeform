@@ -572,7 +572,7 @@
     <string name="module_io_fan_sim_hint_recents_missing">本进程读不到最近任务，外圈只显示已固定的应用</string>
 <string name="category_system_sidebar_pause_title">边缘内滑呼出侧边栏</string>
     <string name="sidebar_pause_title">内滑到最远松手呼出智能侧边栏</string>
-    <string name="sidebar_pause_summary">从屏幕边缘向内滑到最远距离，返回图标变为四宫格「更多」后松手，即呼出智能侧边栏；未到最远距离松手仍是系统取消返回。</string>
+    <string name="sidebar_pause_summary">从屏幕边缘向内滑到最远距离，返回图标变为四宫格「更多」后松手，即呼出智能侧边栏；普通内滑松手仍是系统返回。</string>
     <string name="sidebar_pause_left_title">左边缘</string>
     <string name="sidebar_pause_right_title">右边缘</string>
     <string name="sidebar_pause_edge_summary">允许在该侧边缘使用「内滑到最远后松手」手势。</string>

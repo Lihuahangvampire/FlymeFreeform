@@ -570,7 +570,7 @@
     <string name="module_io_fan_sim_hint_recents_missing">Recents cannot be read in this process, so the outer ring only shows pinned apps</string>
 <string name="category_system_sidebar_pause_title">Swipe to far end for sidebar</string>
     <string name="sidebar_pause_title">Swipe to far end and release for sidebar</string>
-    <string name="sidebar_pause_summary">Swipe inward from a screen edge to the far end; the back arrow turns into a four-square “More” icon. Release there to open the smart sidebar; releasing earlier cancels back as usual.</string>
+    <string name="sidebar_pause_summary">Swipe inward from a screen edge to the far end; the back arrow turns into a four-square “More” icon. Release there to open the smart sidebar; a normal swipe still performs system back.</string>
     <string name="sidebar_pause_left_title">Left edge</string>
     <string name="sidebar_pause_right_title">Right edge</string>
     <string name="sidebar_pause_edge_summary">Allow the swipe-to-far-end gesture on this edge.</string>
