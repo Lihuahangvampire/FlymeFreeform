@@ -95,6 +95,7 @@ internal class SystemUiHookInstaller(
                         val applyBar = { snapshot: io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot ->
                             runCatching {
                                 bar.applyBarConfig(
+                                    snapshot.categoryNotifyEnabled && snapshot.contactBarEnabled,
                                     snapshot.contactBarShape,
                                     snapshot.contactBarCornerDp,
                                     snapshot.contactBarOpenInWindow,

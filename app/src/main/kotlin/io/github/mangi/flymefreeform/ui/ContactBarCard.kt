@@ -29,6 +29,7 @@ import io.github.mangi.flymefreeform.ui.coui.CouiSwitch
 internal fun ContactBarCard(
     state: FrameworkConnectionState,
     onNavigateToContactBarApps: () -> Unit,
+    onContactBarEnabledChange: (Boolean) -> Unit,
     onContactBarShapeChange: (String) -> Unit,
     onContactBarCornerDpChange: (Int) -> Unit,
     onContactBarOpenInWindowChange: (Boolean) -> Unit,
@@ -36,6 +37,8 @@ internal fun ContactBarCard(
     onContactBarAutoHideSecondsChange: (Int) -> Unit,
 ) {
     val settings = state.settings
+    val masterOn = settings.contactBarEnabled
+    val childEnabled = state.canChangeSettings && masterOn
     val shapes = ModulePreferences.CONTACT_BAR_SHAPES
     val shapeIndex = shapes.indexOf(settings.contactBarShape).coerceAtLeast(0)
     val corners = ModulePreferences.CONTACT_BAR_CORNER_OPTIONS
@@ -44,6 +47,16 @@ internal fun ContactBarCard(
     val autoHideSeconds = (settings.contactBarAutoHideMs / 1000L).toInt()
     val autoHideIndex = autoHideOptions.indexOf(autoHideSeconds).takeIf { it >= 0 } ?: 0
     CouiCardGroup(title = stringResource(R.string.category_contact_bar_title)) {
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Face,
+                title = stringResource(R.string.contact_bar_enabled_row),
+                summary = stringResource(R.string.contact_bar_enabled_row_summary),
+                checked = masterOn,
+                enabled = state.canChangeSettings,
+                onCheckedChange = onContactBarEnabledChange,
+            )
+        }
         item {
             CouiArrow(
                 icon = Icons.Rounded.Apps,
@@ -59,7 +72,7 @@ internal fun ContactBarCard(
                         )
                     },
                 onClick = onNavigateToContactBarApps,
-                enabled = state.canChangeSettings,
+                enabled = childEnabled,
             )
         }
         item {
@@ -73,7 +86,7 @@ internal fun ContactBarCard(
                         stringResource(R.string.contact_bar_open_full),
                     ),
                 selectedIndex = if (settings.contactBarOpenInWindow) 0 else 1,
-                enabled = state.canChangeSettings,
+                enabled = childEnabled,
                 onSelectedIndexChange = { onContactBarOpenInWindowChange(it == 0) },
             )
         }
@@ -83,7 +96,7 @@ internal fun ContactBarCard(
                 title = stringResource(R.string.contact_bar_keep_row),
                 summary = stringResource(R.string.contact_bar_keep_row_summary),
                 checked = settings.contactBarKeepAfterOpen,
-                enabled = state.canChangeSettings,
+                enabled = childEnabled,
                 onCheckedChange = onContactBarKeepAfterOpenChange,
             )
         }
@@ -99,7 +112,7 @@ internal fun ContactBarCard(
                         stringResource(R.string.contact_bar_shape_original),
                     ),
                 selectedIndex = shapeIndex,
-                enabled = state.canChangeSettings,
+                enabled = childEnabled,
                 onSelectedIndexChange = { index ->
                     shapes.getOrNull(index)?.let(onContactBarShapeChange)
                 },
@@ -112,7 +125,7 @@ internal fun ContactBarCard(
                 summary = stringResource(R.string.contact_bar_corner_row_summary),
                 entries = corners.map { stringResource(R.string.contact_bar_corner_value, it) },
                 selectedIndex = cornerIndex,
-                enabled = state.canChangeSettings && settings.contactBarShape == "rounded",
+                enabled = childEnabled && settings.contactBarShape == "rounded",
                 onSelectedIndexChange = { index ->
                     corners.getOrNull(index)?.let(onContactBarCornerDpChange)
                 },
@@ -132,7 +145,7 @@ internal fun ContactBarCard(
                         }
                     },
                 selectedIndex = autoHideIndex,
-                enabled = state.canChangeSettings,
+                enabled = childEnabled,
                 onSelectedIndexChange = { index ->
                     autoHideOptions.getOrNull(index)?.let(onContactBarAutoHideSecondsChange)
                 },

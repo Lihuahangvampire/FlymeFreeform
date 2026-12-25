@@ -170,6 +170,7 @@ class MainActivity : ComponentActivity() {
                     onHeadsUpSilencePackagesChange = repository::setHeadsUpSilencePackages,
                     onBubbleEnabledChange = repository::setBubbleEnabled,
                     onBubblePackagesChange = repository::setBubblePackages,
+                    onContactBarEnabledChange = repository::setContactBarEnabled,
                     onContactBarPackagesChange = repository::setContactBarPackages,
                     onContactBarShapeChange = repository::setContactBarShape,
                     onContactBarCornerDpChange = repository::setContactBarCornerDp,

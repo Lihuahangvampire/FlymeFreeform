@@ -315,6 +315,8 @@
     <string name="bubble_apps_title">Select apps</string>
     <string name="contact_bar_title">Freeform contact bar</string>
     <string name="contact_bar_summary">When a chat app opens in a freeform window, a row of recent conversation bubbles floats near the bottom; tap one to jump straight into that chat</string>
+    <string name="contact_bar_enabled_row">Enable freeform contact bar</string>
+    <string name="contact_bar_enabled_row_summary">Turning it off hides every conversation bubble immediately while keeping the current configuration</string>
     <string name="contact_bar_apps_row">Message sources</string>
     <string name="contact_bar_apps_row_summary">Conversations are collected only from the selected apps; the built-in recommended list is used when nothing is selected</string>
     <string name="contact_bar_apps_title">Contact bar: select apps</string>

@@ -263,6 +263,11 @@ internal class ContactBarController(
         lastTaskId = taskId
         lastPackage = pkg
         lastBounds = Rect(bounds)
+        if (!barConfig().enabled) {
+            // 总开关关闭：记住最近一次任务回调，重新打开时不必等小窗下一次变化。
+            if (floatingTaskId >= 0 || view != null) stopSessionForDisabled()
+            return
+        }
         val floating = RecentContacts.wanted(pkg) && !isFullscreen(bounds)
         if (floating) {
             // 从小窗「刚出现」到「出现」只开一轮：条子展示的是这一轮里到达的会话。
@@ -320,6 +325,11 @@ internal class ContactBarController(
     }
 
     private fun handleTaskGone(taskId: Int) {
+        if (lastTaskId == taskId) {
+            lastTaskId = -1
+            lastPackage = ""
+            lastBounds = null
+        }
         if (floatingTaskId == taskId) {
             floatingTaskId = -1
             taskIsMini = false
@@ -345,6 +355,10 @@ internal class ContactBarController(
         // 入口可能来自模块加载线程或 wmshell 线程：统一回主线程，避免视图操作跨线程。
         if (Looper.myLooper() != Looper.getMainLooper()) {
             handler.post { showAggregated() }
+            return
+        }
+        if (!barConfig().enabled) {
+            if (floatingTaskId >= 0 || view != null) stopSessionForDisabled()
             return
         }
         if (floatingTaskId < 0) return
@@ -474,6 +488,7 @@ internal class ContactBarController(
                 }
                 .toMap()
         return BarConfig(
+            enabled = (map["enabled"] ?: "1") != "0",
             shape = map["shape"] ?: SHAPE_CIRCLE,
             cornerDp = map["corner"]?.toIntOrNull() ?: 8,
             openWindow = (map["open"] ?: "window") == "window",
@@ -489,15 +504,24 @@ internal class ContactBarController(
      * 设置页改了外观 / 打开方式：SystemUI 侧自己把它落成 `contact_bar_config.txt`
      * （设置进程写不进 SystemUI 私有目录），再重建一次条子让形状立即生效。
      */
-    internal fun applyBarConfig(shape: String, cornerDp: Int, openWindow: Boolean, keep: Boolean, autoHideMs: Long) {
+    internal fun applyBarConfig(
+        enabled: Boolean,
+        shape: String,
+        cornerDp: Int,
+        openWindow: Boolean,
+        keep: Boolean,
+        autoHideMs: Long,
+    ) {
         val current = barConfig()
         // 其它设置项变动也会触发快照回调：值没变就什么都不做，绝不因此重建条子。
-        if (current.shape == shape && current.cornerDp == cornerDp && current.openWindow == openWindow &&
-            current.keepAfterOpen == keep && current.autoHideMs == autoHideMs
+        if (current.enabled == enabled && current.shape == shape && current.cornerDp == cornerDp &&
+            current.openWindow == openWindow && current.keepAfterOpen == keep &&
+            current.autoHideMs == autoHideMs
         ) {
             return
         }
         val text = buildString {
+            appendLine("enabled=" + (if (enabled) "1" else "0"))
             appendLine("shape=" + shape)
             appendLine("corner=" + cornerDp)
             appendLine("open=" + (if (openWindow) "window" else "full"))
@@ -506,9 +530,39 @@ internal class ContactBarController(
             appendLine("max=" + current.maxBubbles)
         }
         runCatching { java.io.File(context.filesDir, CONFIG_FILE).writeText(text) }
-        log(Log.INFO, "CONTACT_BAR_CONFIG_APPLIED_" + shape + "_c" + cornerDp + "_w" + openWindow + "_k" + keep + "_a" + autoHideMs, null)
+        log(Log.INFO, "CONTACT_BAR_CONFIG_APPLIED_e" + enabled + "_" + shape + "_c" + cornerDp + "_w" + openWindow + "_k" + keep + "_a" + autoHideMs, null)
+        if (!enabled) {
+            // 总开关关闭：立即收掉条子并结束本轮会话；lastTask 保留，重新打开时可直接恢复评估。
+            stopSessionForDisabled()
+            return
+        }
         hideNow("rebuild")
-        handler.post { runCatching { showAggregated() } }
+        handler.post {
+            val taskId = lastTaskId
+            val bounds = lastBounds
+            if (taskId >= 0 && bounds != null) {
+                handleTask(taskId, lastPackage, bounds)
+            } else {
+                runCatching { showAggregated() }
+            }
+        }
+    }
+
+    /** 关闭总开关时收尾：结束本轮会话并拆窗口，但不清掉最近一次任务回调。 */
+    private fun stopSessionForDisabled() {
+        if (floatingTaskId >= 0) {
+            floatingTaskId = -1
+            taskIsMini = false
+            baselineScale = 0f
+            anchor = null
+            stableHits = 0
+            lastSeenRect = null
+            lastTickRect = null
+            stopWatch()
+            RecentContactsStore.instance?.endSession()
+            runCatching { RecentContactsStore.instance?.clearAll() }
+        }
+        hideNow("disabled")
     }
 
     /** 侧边气泡确认：`windowShown` 在形态切换那几帧会短暂变 false，所以「藏起来」≠「拆窗口」。 */
@@ -1496,8 +1550,10 @@ internal data class ContactBarLiveTask(
     val bounds: Rect,
 )
 
-/** 联系人条的运行时配置（外观 + 打开方式 + 生命周期）。 */
+/** 联系人条的运行时配置（总开关 + 外观 + 打开方式 + 生命周期）。 */
 internal data class BarConfig(
+    /** 总开关（同时受通知大类总闸约束）；关闭时控制器不创建/保留任何条子窗口。 */
+    val enabled: Boolean = true,
     val shape: String,
     val cornerDp: Int,
     val openWindow: Boolean,

@@ -156,6 +156,7 @@ internal fun FlymeFreeformNavHost(
     /** @author bomo 通知域：气泡通知（开关 / 名单 / 停留秒数 / 到点行为）。 */
     onBubbleEnabledChange: (Boolean) -> Unit,
     onBubblePackagesChange: (List<String>) -> Unit,
+    onContactBarEnabledChange: (Boolean) -> Unit,
     onContactBarPackagesChange: (List<String>) -> Unit,
     onContactBarShapeChange: (String) -> Unit,
     onContactBarCornerDpChange: (Int) -> Unit,
@@ -296,6 +297,7 @@ internal fun FlymeFreeformNavHost(
                 onBubblePreviewEnabledChange = onBubblePreviewEnabledChange,
                 onNavigateToBubbleApps = navigateToBubbleApps,
                 onNavigateToContactBarApps = navigateToContactBarApps,
+                onContactBarEnabledChange = onContactBarEnabledChange,
                 onContactBarShapeChange = onContactBarShapeChange,
                 onContactBarCornerDpChange = onContactBarCornerDpChange,
                 onContactBarOpenInWindowChange = onContactBarOpenInWindowChange,

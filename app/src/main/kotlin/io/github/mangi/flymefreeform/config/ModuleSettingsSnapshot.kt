@@ -235,7 +235,8 @@ internal data class ModuleSettingsSnapshot(
     val bubbleTimeoutAction: Int = ModulePreferences.DEFAULT_BUBBLE_TIMEOUT_ACTION,
     val bubblePreviewEnabled: Boolean = ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
 
-    /** 联系人条认哪些聊天应用；空 = 用内置聊天应用清单。 */
+    /** 联系人条总开关 + 认哪些聊天应用；名单空 = 用内置聊天应用清单。 */
+    val contactBarEnabled: Boolean = ModulePreferences.DEFAULT_CONTACT_BAR_ENABLED,
     val contactBarPackages: List<String> = emptyList(),
 
     /** 联系人条外观与行为：形状 / 圆角 / 打开方式 / 点后保留 / 自动收起。 */
@@ -552,6 +553,7 @@ internal data class ModuleSettingsSnapshot(
             .putInt(ModulePreferences.KEY_BUBBLE_TIMEOUT_SECONDS, ModulePreferences.coerceBubbleTimeoutSeconds(bubbleTimeoutSeconds))
             .putInt(ModulePreferences.KEY_BUBBLE_TIMEOUT_ACTION, BubbleTimeoutAction.coerce(bubbleTimeoutAction))
             .putBoolean(ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED, bubblePreviewEnabled)
+            .putBoolean(ModulePreferences.KEY_CONTACT_BAR_ENABLED, contactBarEnabled)
             .putString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, contactBarPackages.joinToString(SEPARATOR))
             .putString(ModulePreferences.KEY_CONTACT_BAR_SHAPE, contactBarShape)
             .putInt(ModulePreferences.KEY_CONTACT_BAR_CORNER_DP, contactBarCornerDp)
@@ -1228,6 +1230,11 @@ internal data class ModuleSettingsSnapshot(
                     preferences.getBoolean(
                         ModulePreferences.KEY_BUBBLE_PREVIEW_ENABLED,
                         ModulePreferences.DEFAULT_BUBBLE_PREVIEW_ENABLED,
+                    ),
+                contactBarEnabled =
+                    preferences.getBoolean(
+                        ModulePreferences.KEY_CONTACT_BAR_ENABLED,
+                        ModulePreferences.DEFAULT_CONTACT_BAR_ENABLED,
                     ),
                 contactBarPackages = (preferences.getString(ModulePreferences.KEY_CONTACT_BAR_PACKAGES, "") ?: "").split(SEPARATOR).map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
                 contactBarShape = preferences.getString(ModulePreferences.KEY_CONTACT_BAR_SHAPE, ModulePreferences.DEFAULT_CONTACT_BAR_SHAPE)?.takeIf { it in ModulePreferences.CONTACT_BAR_SHAPES } ?: ModulePreferences.DEFAULT_CONTACT_BAR_SHAPE,

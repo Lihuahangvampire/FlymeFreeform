@@ -317,6 +317,8 @@
     <string name="bubble_apps_title">选择应用</string>
     <string name="contact_bar_title">小窗联系人条</string>
     <string name="contact_bar_summary">聊天应用开成小窗时，在屏幕下方浮出一排最近的会话气泡，点一个直接进那个会话</string>
+    <string name="contact_bar_enabled_row">启用小窗联系人条</string>
+    <string name="contact_bar_enabled_row_summary">关闭后立即收起全部会话气泡，保留现有配置</string>
     <string name="contact_bar_apps_row">消息直达应用选择</string>
     <string name="contact_bar_apps_row_summary">只从勾选的应用里收集会话；未选择时使用默认推荐清单</string>
     <string name="contact_bar_apps_title">联系人条：选择应用</string>

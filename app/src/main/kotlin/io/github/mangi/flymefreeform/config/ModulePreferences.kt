@@ -457,6 +457,10 @@ internal object ModulePreferences {
     /** 气泡的应用白名单（包名，分隔符拼接）。 */
     const val KEY_BUBBLE_PACKAGES = "bubble_packages_v1"
 
+    /** 联系人条总开关：默认开，保持已有用户升级后的行为；关闭即收掉整条会话栏。 */
+    const val KEY_CONTACT_BAR_ENABLED = "contact_bar_enabled_v1"
+    const val DEFAULT_CONTACT_BAR_ENABLED = true
+
     /** 联系人条认哪些聊天应用（空 = 用内置聊天应用清单）。 */
     const val KEY_CONTACT_BAR_PACKAGES = "contact_bar_packages_v1"
 

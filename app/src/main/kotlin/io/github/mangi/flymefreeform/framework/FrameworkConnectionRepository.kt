@@ -357,6 +357,9 @@ internal class FrameworkConnectionRepository(
     /** @author bomo 通知域：气泡的应用白名单。 */
     fun setBubblePackages(packages: List<String>) = updateSettings { it.copy(bubblePackages = packages.distinct()) }
 
+    /** @author bomo 通知域（p4.17）：小窗联系人条总开关。 */
+    fun setContactBarEnabled(enabled: Boolean) = updateSettings { it.copy(contactBarEnabled = enabled) }
+
     /** @author bomo 通知域（p4.17）：联系人条认哪些聊天应用；空 = 内置清单。 */
     fun setContactBarPackages(packages: List<String>) = updateSettings { it.copy(contactBarPackages = packages.distinct()) }
 
