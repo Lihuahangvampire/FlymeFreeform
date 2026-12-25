@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>侧边栏手势 · 最远距离松手呼出（交互原型）</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #121722;
+      --panel-2: #171d2b;
+      --line: rgba(255, 255, 255, 0.09);
+      --text: #f2f5fa;
+      --muted: #8f9bb0;
+      --accent: #5aa7ff;
+      --accent-2: #7be0c3;
+      --warn: #ffb86b;
+      --phone-w: 340px;
+      --phone-h: 700px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; min-height: 100%; background: radial-gradient(1200px 700px at 15% -10%, #1b2740 0%, transparent 55%), var(--bg); color: var(--text); font-family: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif; }
+    body { padding: 28px 22px 46px; }
+    .page { max-width: 1180px; margin: 0 auto; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 22px; flex-wrap: wrap; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: 0.12em; color: var(--accent-2); text-transform: uppercase; margin-bottom: 10px; }
+    .eyebrow::before { content: ""; width: 18px; height: 1px; background: var(--accent-2); opacity: 0.8; }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
+    .sub { margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.7; max-width: 720px; }
+    .tag { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 255, 255, 0.03); font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); }
+    .layout { display: grid; grid-template-columns: minmax(320px, 1.05fr) minmax(300px, 0.95fr); gap: 26px; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } body { padding: 20px 14px 34px; } }
+
+    /* ===== 演示台 ===== */
+    .stage-card { background: linear-gradient(180deg, rgba(25, 33, 50, 0.72), rgba(15, 19, 29, 0.78)); border: 1px solid var(--line); border-radius: 24px; padding: 18px; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32); }
+    .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .stage-title { font-size: 13px; color: var(--muted); }
+    .segmented { display: inline-flex; background: rgba(255, 255, 255, 0.055); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
+    .segmented button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; padding: 7px 14px; border-radius: 9px; cursor: pointer; transition: background 0.2s, color 0.2s; }
+    .segmented button.on { background: rgba(90, 167, 255, 0.22); color: #dcecff; box-shadow: inset 0 0 0 1px rgba(90, 167, 255, 0.28); }
+    .phone-wrap { display: flex; justify-content: center; padding: 6px 0 12px; }
+    .phone { position: relative; width: var(--phone-w); height: var(--phone-h); border-radius: 46px; padding: 9px; background: linear-gradient(145deg, #2c3446, #0b0e14 48%, #1e2637); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 30px 60px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.2); }
+    @media (max-width: 420px) { :root { --phone-w: min(340px, calc(100vw - 62px)); --phone-h: min(700px, calc((100vw - 62px) * 2.06)); } }
+    .screen { position: relative; width: 100%; height: 100%; border-radius: 38px; overflow: hidden; background: radial-gradient(120% 80% at 75% 8%, #496b9d 0%, transparent 48%), radial-gradient(95% 70% at 10% 76%, #23475f 0%, transparent 55%), linear-gradient(160deg, #192236 0%, #0e1420 58%, #131a2b 100%); touch-action: none; user-select: none; cursor: crosshair; }
+    .screen::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px); background-size: 14px 14px; opacity: 0.35; pointer-events: none; }
+    .status { position: absolute; top: 12px; left: 18px; right: 18px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: rgba(255, 255, 255, 0.82); z-index: 3; pointer-events: none; font-weight: 600; letter-spacing: 0.02em; }
+    .status .battery { display: inline-flex; align-items: center; gap: 4px; }
+    .status .battery::before { content: ""; width: 17px; height: 9px; border: 1px solid rgba(255, 255, 255, 0.65); border-radius: 3px; background: linear-gradient(90deg, #fff 72%, transparent 72%); }
+    .clock { position: absolute; top: 66px; left: 0; right: 0; text-align: center; z-index: 2; pointer-events: none; }
+    .clock .time { font-size: 56px; font-weight: 300; letter-spacing: -0.03em; line-height: 1; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.25); }
+    .clock .date { margin-top: 8px; font-size: 12px; color: rgba(255, 255, 255, 0.68); }
+    .app-grid { position: absolute; left: 26px; right: 26px; top: 196px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px 14px; z-index: 1; pointer-events: none; }
+    .app { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 9px; color: rgba(255, 255, 255, 0.72); }
+    .app .ic { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; font-size: 18px; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.22); }
+    .app:nth-child(1) .ic { background: linear-gradient(145deg, #59a7ff, #2b63d9); }
+    .app:nth-child(2) .ic { background: linear-gradient(145deg, #57d7a8, #1b8a70); }
+    .app:nth-child(3) .ic { background: linear-gradient(145deg, #ffb35c, #e16c37); }
+    .app:nth-child(4) .ic { background: linear-gradient(145deg, #e37eb4, #a64aa7); }
+    .app:nth-child(5) .ic { background: linear-gradient(145deg, #8c9dff, #4b5bd6); }
+    .app:nth-child(6) .ic { background: linear-gradient(145deg, #ff7c7c, #cc3c52); }
+    .app:nth-child(7) .ic { background: linear-gradient(145deg, #6ed9e8, #2488a4); }
+    .app:nth-child(8) .ic { background: linear-gradient(145deg, #d7dbe8, #8d97ad); color: #222; }
+    .dock { position: absolute; left: 22px; right: 22px; bottom: 28px; height: 62px; border-radius: 26px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: space-around; padding: 0 14px; z-index: 1; pointer-events: none; }
+    .dock span { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 17px; }
+    .dock span:nth-child(1) { background: #2b6ee8; }
+    .dock span:nth-child(2) { background: #3aa17d; }
+    .dock span:nth-child(3) { background: #e37a3e; }
+    .dock span:nth-child(4) { background: #6c64c9; }
+
+    /* 手势视觉层 */
+    .gesture-layer { position: absolute; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+    .gesture-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0; transition: opacity 0.12s linear; }
+    .gesture-svg.show { opacity: 1; }
+    .gesture-svg path { fill: rgba(255, 255, 255, 0.22); stroke: rgba(255, 255, 255, 0.34); stroke-width: 1; }
+    .gesture-icon { position: absolute; width: 34px; height: 34px; margin-left: -17px; margin-top: -17px; display: grid; place-items: center; opacity: 0; transform: scale(0.86); transition: opacity 0.1s linear, transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.2); filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35)); }
+    .gesture-icon.show { opacity: 1; transform: scale(1); }
+    .gesture-icon svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.14s ease, transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.25); }
+    .gesture-icon .icon-arrow { opacity: 1; transform: scale(1); }
+    .gesture-icon .icon-more { opacity: 0; transform: scale(0.55) rotate(-18deg); }
+    .gesture-icon.armed .icon-arrow { opacity: 0; transform: scale(0.55); }
+    .gesture-icon.armed .icon-more { opacity: 1; transform: scale(1.06) rotate(0); }
+    .gesture-icon.armed { width: 40px; height: 40px; margin-left: -20px; margin-top: -20px; }
+    .haptic-ring { position: absolute; width: 46px; height: 46px; margin-left: -23px; margin-top: -23px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.7); opacity: 0; pointer-events: none; }
+    .haptic-ring.pulse { animation: ring 0.46s ease-out; }
+    @keyframes ring { 0% { opacity: 0.9; transform: scale(0.55); } 100% { opacity: 0; transform: scale(1.9); } }
+    .gesture-hint { position: absolute; z-index: 13; padding: 7px 11px; border-radius: 999px; background: rgba(8, 12, 20, 0.74); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(8px); font-size: 11px; color: #eef3ff; white-space: nowrap; opacity: 0; transform: translateY(4px); transition: opacity 0.16s ease, transform 0.16s ease; pointer-events: none; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+    .gesture-hint.show { opacity: 1; transform: translateY(0); }
+    .gesture-hint.armed { color: #d9fff4; border-color: rgba(123, 224, 195, 0.36); }
+    .edge-glow { position: absolute; top: 0; bottom: 0; width: 22px; z-index: 11; pointer-events: none; opacity: 0; transition: opacity 0.18s ease; }
+    .edge-glow.left { left: 0; background: linear-gradient(90deg, rgba(90, 167, 255, 0.33), transparent); }
+    .edge-glow.right { right: 0; background: linear-gradient(270deg, rgba(90, 167, 255, 0.33), transparent); }
+    .edge-glow.show { opacity: 1; }
+
+    .scrim { position: absolute; inset: 0; z-index: 20; background: rgba(4, 7, 12, 0.46); opacity: 0; pointer-events: none; transition: opacity 0.28s ease; }
+    .scrim.show { opacity: 1; pointer-events: auto; }
+    .side-panel { position: absolute; top: 0; bottom: 0; width: 79%; z-index: 21; padding: 64px 16px 24px; background: linear-gradient(180deg, rgba(28, 36, 53, 0.96), rgba(13, 18, 29, 0.97)); border-color: rgba(255, 255, 255, 0.12); box-shadow: 0 0 50px rgba(0, 0, 0, 0.45); backdrop-filter: blur(18px); transition: transform 0.34s cubic-bezier(0.2, 0.86, 0.24, 1); }
+    .side-panel.left { left: 0; border-right: 1px solid rgba(255, 255, 255, 0.12); border-radius: 0 28px 28px 0; transform: translateX(-104%); }
+    .side-panel.right { right: 0; border-left: 1px solid rgba(255, 255, 255, 0.12); border-radius: 28px 0 0 28px; transform: translateX(104%); }
+    .side-panel.open { transform: translateX(0); }
+    .panel-title { font-size: 12px; color: var(--muted); margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .panel-title b { color: var(--text); font-size: 14px; font-weight: 600; }
+    .panel-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 11px; }
+    .panel-app { display: flex; align-items: center; gap: 10px; padding: 10px 11px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.06); font-size: 12px; color: #e7edf8; }
+    .panel-app .pi { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font-size: 13px; flex: none; }
+    .panel-app:nth-child(1) .pi { background: #4d8fe8; }
+    .panel-app:nth-child(2) .pi { background: #45b68d; }
+    .panel-app:nth-child(3) .pi { background: #d99047; }
+    .panel-app:nth-child(4) .pi { background: #9b6dd8; }
+    .panel-foot { margin-top: 18px; padding: 11px 12px; border-radius: 13px; background: rgba(123, 224, 195, 0.08); border: 1px solid rgba(123, 224, 195, 0.18); font-size: 11px; line-height: 1.65; color: #bfd9d3; }
+
+    .stage-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+    .stage-foot p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .ghost-btn { border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; font-size: 12px; padding: 8px 13px; border-radius: 10px; cursor: pointer; transition: background 0.2s, border-color 0.2s; }
+    .ghost-btn:hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.2); }
+
+    /* 右侧面板 */
+    .side-col { display: grid; gap: 14px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 17px 17px 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; display: flex; align-items: center; gap: 8px; }
+    .card h2 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px rgba(90, 167, 255, 0.8); }
+    .status-board { display: grid; gap: 10px; }
+    .meter-row { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+    .meter { flex: 1; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+    .meter > i { display: block; height: 100%; width: 0%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width 0.06s linear; }
+    .state-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
+    .state-label { font-size: 11px; color: var(--muted); }
+    .state-value { font-size: 12px; font-weight: 600; color: #dfeaff; text-align: right; }
+    .state-value.good { color: var(--accent-2); }
+    .hint-line { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 11px; color: var(--muted); line-height: 1.6; }
+    .hint-line b { color: var(--warn); font-weight: 600; }
+
+    .steps { display: grid; gap: 0; }
+    .step { display: grid; grid-template-columns: 24px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.07); opacity: 0.54; transition: opacity 0.2s; }
+    .step:last-child { border-bottom: 0; padding-bottom: 0; }
+    .step:first-child { padding-top: 0; }
+    .step.active { opacity: 1; }
+    .step .num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: var(--muted); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); margin-top: 1px; }
+    .step.active .num { color: #07131d; background: var(--accent-2); border-color: var(--accent-2); font-weight: 700; }
+    .step h3 { margin: 0; font-size: 12px; font-weight: 600; color: #e8eefb; }
+    .step p { margin: 3px 0 0; font-size: 11px; line-height: 1.6; color: var(--muted); }
+
+    .settings-preview { border-radius: 15px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.025); overflow: hidden; }
+    .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 13px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); font-size: 12px; }
+    .set-row:last-child { border-bottom: 0; }
+    .set-row .sub { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+    .switch { width: 34px; height: 20px; border-radius: 999px; background: var(--accent); position: relative; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+    .switch::after { content: ""; position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28); }
+    .removed-row { text-decoration: line-through; color: #7f899c; text-decoration-color: rgba(255, 184, 107, 0.65); }
+    .removed-tag { display: inline-flex; align-items: center; padding: 2px 6px; margin-left: 6px; border-radius: 6px; font-size: 10px; color: #ffd8ae; background: rgba(255, 184, 107, 0.12); border: 1px solid rgba(255, 184, 107, 0.22); text-decoration: none; }
+    .new-note { margin-top: 10px; padding: 11px 12px; border-radius: 12px; background: rgba(90, 167, 255, 0.08); border: 1px solid rgba(90, 167, 255, 0.17); font-size: 11px; line-height: 1.65; color: #bfd5f3; }
+    .new-note b { color: #e4f0ff; }
+    .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 11px; }
+    .compare div { padding: 10px 11px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.07); }
+    .compare .k { font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+    .compare .v { font-size: 11px; line-height: 1.55; color: #dce6f7; }
+    .compare .old .v { color: #a9b3c4; }
+    .compare .new .v { color: #c9f4e9; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div>
+        <div class="eyebrow">FlymeFreeform · SidebarPause 方案演示</div>
+        <h1>内滑到最远距离，图标变成四宫格后再松手呼出侧边栏</h1>
+        <p class="sub">这是方案阶段的可交互原型：直接在下方手机屏幕的<strong>左边缘或右边缘</strong>按住向内拖动。箭头跟手；到最远距离（原生返回手势的“已就绪”状态，约 55dp）时箭头变成 2×2 四宫格的「更多」图标，此时松手才展开侧边栏；提前松手或拖回边缘会取消。</p>
+      </div>
+      <div class="tag"><i></i> 可交互原型 · 未修改源码</div>
+    </header>
+
+    <main class="layout">
+      <section class="stage-card">
+        <div class="stage-head">
+          <span class="stage-title">手势预览</span>
+          <div class="segmented" id="edgeToggle" role="group" aria-label="手势边缘">
+            <button type="button" data-edge="left" class="on">左边缘</button>
+            <button type="button" data-edge="right">右边缘</button>
+          </div>
+        </div>
+
+        <div class="phone-wrap">
+          <div class="phone">
+            <div class="screen" id="screen" aria-label="手势演示屏">
+              <div class="status"><span>09:41</span><span class="battery">86%</span></div>
+              <div class="clock"><div class="time">09:41</div><div class="date">12月25日 星期五</div></div>
+              <div class="app-grid">
+                <div class="app"><div class="ic">✉</div><span>信息</span></div>
+                <div class="app"><div class="ic">◎</div><span>相机</span></div>
+                <div class="app"><div class="ic">♪</div><span>音乐</span></div>
+                <div class="app"><div class="ic">◈</div><span>相册</span></div>
+                <div class="app"><div class="ic">⌘</div><span>设置</span></div>
+                <div class="app"><div class="ic">▤</div><span>便签</span></div>
+                <div class="app"><div class="ic">◷</div><span>时钟</span></div>
+                <div class="app"><div class="ic">✦</div><span>天气</span></div>
+              </div>
+              <div class="dock"><span>✆</span><span>✉</span><span>◎</span><span>♪</span></div>
+
+              <div class="edge-glow left" id="edgeGlowLeft"></div>
+              <div class="edge-glow right" id="edgeGlowRight"></div>
+
+              <div class="gesture-layer" id="gestureLayer">
+                <svg class="gesture-svg" id="gestureSvg" preserveAspectRatio="none">
+                  <path id="gesturePath" d=""></path>
+                </svg>
+                <div class="gesture-icon" id="gestureIcon">
+                  <svg class="icon-arrow" id="iconArrow" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8.5 5.2 15.8 12l-7.3 6.8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  <svg class="icon-more" id="iconMore" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4.2" y="4.2" width="6.6" height="6.6" rx="2" fill="#fff"/>
+                    <rect x="13.2" y="4.2" width="6.6" height="6.6" rx="2" fill="#fff"/>
+                    <rect x="4.2" y="13.2" width="6.6" height="6.6" rx="2" fill="#fff"/>
+                    <rect x="13.2" y="13.2" width="6.6" height="6.6" rx="2" fill="#fff"/>
+                  </svg>
+                </div>
+                <div class="haptic-ring" id="hapticRing"></div>
+              </div>
+
+              <div class="gesture-hint" id="gestureHint">继续内滑…</div>
+
+              <div class="scrim" id="scrim"></div>
+              <div class="side-panel left" id="sidePanel">
+                <div class="panel-title"><b>智能侧边栏</b><span id="panelSideLabel">左侧</span></div>
+                <div class="panel-grid">
+                  <div class="panel-app"><span class="pi">✉</span>信息</div>
+                  <div class="panel-app"><span class="pi">▤</span>便签</div>
+                  <div class="panel-app"><span class="pi">♪</span>音乐</div>
+                  <div class="panel-app"><span class="pi">◈</span>相册</div>
+                  <div class="panel-app"><span class="pi">⌘</span>设置</div>
+                  <div class="panel-app"><span class="pi">◷</span>时钟</div>
+                </div>
+                <div class="panel-foot">由系统内部通道 <code>OplusSideBarHelper.startSideBarUI(rect)</code> 呼出；点击屏幕空白处可关闭面板。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-foot">
+          <p>提示：拖动时观察右侧「内滑进度」；到达最远距离会触发一次轻震并切换图标。</p>
+          <button class="ghost-btn" id="resetBtn" type="button">重置演示</button>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <div class="card">
+          <h2><span class="dot"></span>实时状态</h2>
+          <div class="status-board">
+            <div class="meter-row">
+              <span>内滑进度</span>
+              <div class="meter"><i id="progressBar"></i></div>
+              <span id="progressText" style="min-width: 40px; text-align: right;">0%</span>
+            </div>
+            <div class="state-row">
+              <span class="state-label">当前阶段</span>
+              <span class="state-value" id="stateText">等待手势</span>
+            </div>
+          </div>
+          <div class="hint-line"><b>说明</b><span>原型阈值按约 55dp 折算（不同屏幕宽度/密度会不同）；真实实现直接读取原生手势状态 <code>state == 2</code>，不写死像素。</span></div>
+        </div>
+
+        <div class="card">
+          <h2><span class="dot"></span>交互流程</h2>
+          <div class="steps" id="steps">
+            <div class="step" data-step="1">
+              <div class="num">1</div>
+              <div><h3>边缘起手，箭头跟手</h3><p>不改写原厂路径：贝塞尔轨迹和返回箭头全部由系统原生 <code>SideGestureNavView</code> 绘制。</p></div>
+            </div>
+            <div class="step" data-step="2">
+              <div class="num">2</div>
+              <div><h3>滑到最远距离：变四宫格</h3><p>原生手势进入 <code>state == 2</code>（返回已就绪 / 最大行程）时，图标切换成 2×2 四宫格「更多」，同时轻微震动。</p></div>
+            </div>
+            <div class="step" data-step="3">
+              <div class="num">3</div>
+              <div><h3>此时松手：走系统内部通道</h3><p>拦截原生 <code>triggerBack()</code>，改用 <code>OplusSideBarHelper.startSideBarUI(rect)</code> 呼出同侧侧边栏。</p></div>
+            </div>
+            <div class="step" data-step="4">
+              <div class="num">4</div>
+              <div><h3>侧边栏展开，可点空白处关闭</h3><p>面板关闭回调 <code>onDismissGestureIcon</code> 返回后清理状态并还原返回箭头。</p></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span class="dot"></span>设置卡片文案调整预览</h2>
+          <div class="settings-preview">
+            <div class="set-row"><div><div>边缘内滑呼出侧边栏</div><div class="sub">内滑到最远距离后松手呼出</div></div><div class="switch"></div></div>
+            <div class="set-row"><div>左边缘</div><div class="switch"></div></div>
+            <div class="set-row"><div>右边缘</div><div class="switch"></div></div>
+            <div class="set-row"><div>隐藏侧边栏全局浮标</div><div class="switch"></div></div>
+            <div class="set-row removed-row"><div>停顿时长 <span class="removed-tag">移除</span></div><span>200 ms</span></div>
+          </div>
+          <div class="new-note"><b>为什么去掉「停顿时长」：</b>新交互由「滑到最远距离 + 松手」决定，不再依赖停留时间；保留它只会造成“停多久才触发”的误解。</div>
+
+          <div class="compare">
+            <div class="old"><div class="k">旧版</div><div class="v">内滑约 14dp 后停住 200ms 直接触发；调用自建 Binder 事务</div></div>
+            <div class="new"><div class="k">新版</div><div class="v">走完原生返回手势行程（约 55dp / state 2）→ 变四宫格 → 松手触发；走 OplusSideBarHelper</div></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const screen = document.getElementById('screen');
+      const gestureSvg = document.getElementById('gestureSvg');
+      const gesturePath = document.getElementById('gesturePath');
+      const gestureIcon = document.getElementById('gestureIcon');
+      const iconArrow = document.getElementById('iconArrow');
+      const gestureHint = document.getElementById('gestureHint');
+      const hapticRing = document.getElementById('hapticRing');
+      const edgeGlowLeft = document.getElementById('edgeGlowLeft');
+      const edgeGlowRight = document.getElementById('edgeGlowRight');
+      const scrim = document.getElementById('scrim');
+      const sidePanel = document.getElementById('sidePanel');
+      const panelSideLabel = document.getElementById('panelSideLabel');
+      const progressBar = document.getElementById('progressBar');
+      const progressText = document.getElementById('progressText');
+      const stateText = document.getElementById('stateText');
+      const steps = Array.from(document.querySelectorAll('.step'));
+      const edgeToggle = document.getElementById('edgeToggle');
+      const resetBtn = document.getElementById('resetBtn');
+
+      const state = {
+        edge: 'left',
+        dragging: false,
+        startX: 0,
+        startY: 0,
+        raw: 0,
+        armed: false,
+        morphed: false,
+        panelOpen: false,
+        lastX: 0,
+        lastY: 0,
+      };
+
+      function metrics() {
+        const rect = screen.getBoundingClientRect();
+        return {
+          rect,
+          w: rect.width,
+          h: rect.height,
+          // 约 55dp / 360dp 宽屏占比；视觉行程封顶约 38.6dp
+          threshold: rect.width * 0.153,
+          maxVisual: rect.width * 0.107,
+        };
+      }
+
+      function setSteps(active) {
+        steps.forEach((el) => el.classList.toggle('active', Number(el.dataset.step) === active));
+      }
+
+      function setEdge(edge) {
+        state.edge = edge;
+        edgeToggle.querySelectorAll('button').forEach((btn) => btn.classList.toggle('on', btn.dataset.edge === edge));
+        sidePanel.classList.remove('left', 'right');
+        sidePanel.classList.add(edge);
+        panelSideLabel.textContent = edge === 'left' ? '左侧' : '右侧';
+        iconArrow.style.transform = edge === 'left' ? 'scaleX(1)' : 'scaleX(-1)';
+        resetGesture(false);
+        setSteps(0);
+        stateText.textContent = '等待手势 · ' + (edge === 'left' ? '从左边缘向内滑' : '从右边缘向内滑');
+        stateText.classList.remove('good');
+      }
+
+      function setProgress(ratio) {
+        const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+        progressBar.style.width = pct + '%';
+        progressText.textContent = pct + '%';
+      }
+
+      function drawGesture() {
+        const m = metrics();
+        const rawRatio = Math.min(1, state.raw / m.threshold);
+        setProgress(state.armed ? rawRatio : rawRatio * 0.96);
+        if (!state.dragging) return;
+
+        const isLeft = state.edge === 'left';
+        const visual = Math.min(state.raw, m.maxVisual);
+        const iconX = isLeft ? visual : m.w - visual;
+        const y = state.startY;
+        gestureIcon.style.left = iconX + 'px';
+        gestureIcon.style.top = y + 'px';
+
+        // 让图标在视觉上始终位于手指前方；超过最大行程后停留在最大位置
+        const tipX = isLeft ? Math.max(iconX, 0) : Math.min(iconX, m.w);
+        const baseX = isLeft ? 0 : m.w;
+        const dir = isLeft ? 1 : -1;
+        const spread = Math.min(m.w * 0.34, 90);
+        const c1x = baseX + dir * spread * 0.55;
+        const c2x = baseX + dir * spread;
+        const py = y;
+        gesturePath.setAttribute('d',
+          `M ${baseX} ${py - 13} C ${c1x} ${py - 13} ${c2x} ${py - 9} ${tipX} ${py} ` +
+          `C ${c2x} ${py + 9} ${c1x} ${py + 13} ${baseX} ${py + 13} Z`
+        );
+      }
+
+      function hintLayout() {
+        const m = metrics();
+        const isLeft = state.edge === 'left';
+        const visual = Math.min(state.raw, m.maxVisual);
+        const iconX = isLeft ? visual : m.w - visual;
+        const hintW = 128;
+        let left = isLeft ? iconX + 18 : iconX - hintW - 18;
+        left = Math.max(8, Math.min(m.w - hintW - 8, left));
+        gestureHint.style.left = left + 'px';
+        gestureHint.style.top = Math.max(54, Math.min(m.h - 80, state.startY - 44)) + 'px';
+      }
+
+      function morph(toArmed) {
+        if (state.armed === toArmed) return;
+        state.armed = toArmed;
+        gestureIcon.classList.toggle('armed', toArmed);
+        gestureHint.classList.toggle('armed', toArmed);
+        gestureHint.textContent = toArmed ? '已到最远距离 · 松手呼出侧边栏' : '继续内滑…';
+        hintLayout();
+        if (toArmed) {
+          pulse();
+          stateText.textContent = '已完成：图标变为四宫格「更多」';
+          stateText.classList.add('good');
+          setSteps(3);
+        } else {
+          setSteps(2);
+        }
+      }
+
+      function pulse() {
+        hapticRing.style.left = gestureIcon.style.left;
+        hapticRing.style.top = gestureIcon.style.top;
+        hapticRing.classList.remove('pulse');
+        void hapticRing.offsetWidth;
+        hapticRing.classList.add('pulse');
+      }
+
+      function startGesture(e) {
+        if (state.panelOpen) { closePanel(); return; }
+        const m = metrics();
+        const x = e.clientX - m.rect.left;
+        const y = e.clientY - m.rect.top;
+        const edgeZone = Math.max(30, m.w * 0.105);
+        const isLeftStart = x <= edgeZone;
+        const isRightStart = x >= m.w - edgeZone;
+        if (state.edge === 'left' && !isLeftStart) { nudge('请从屏幕左边缘开始向内拖动'); return; }
+        if (state.edge === 'right' && !isRightStart) { nudge('请从屏幕右边缘开始向内拖动'); return; }
+        if (state.edge === 'left' && isRightStart && !isLeftStart) { nudge('请从屏幕左边缘开始向内拖动'); return; }
+        if (state.edge === 'right' && isLeftStart && !isRightStart) { nudge('请从屏幕右边缘开始向内拖动'); return; }
+
+        state.dragging = true;
+        state.startX = x;
+        state.startY = y;
+        state.raw = 0;
+        state.armed = false;
+        state.morphed = false;
+        state.lastX = x;
+        state.lastY = y;
+        gestureIcon.classList.remove('armed');
+        gestureIcon.classList.add('show');
+        gestureSvg.classList.add('show');
+        gestureHint.classList.add('show');
+        gestureHint.classList.remove('armed');
+        gestureHint.textContent = '继续内滑…';
+        edgeGlowLeft.classList.toggle('show', state.edge === 'left');
+        edgeGlowRight.classList.toggle('show', state.edge === 'right');
+        stateText.textContent = '内滑中：返回箭头跟随手指';
+        stateText.classList.remove('good');
+        setSteps(1);
+        drawGesture();
+        hintLayout();
+        try { screen.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+
+      function moveGesture(e) {
+        if (!state.dragging) return;
+        const m = metrics();
+        const x = e.clientX - m.rect.left;
+        const y = e.clientY - m.rect.top;
+        state.lastX = x;
+        state.lastY = y;
+        const raw = state.edge === 'left' ? x - state.startX : state.startX - x;
+        state.raw = Math.max(0, raw);
+        drawGesture();
+        const shouldArm = state.raw >= m.threshold;
+        if (shouldArm !== state.armed) {
+          morph(shouldArm);
+        } else {
+          hintLayout();
+        }
+        if (!shouldArm && state.raw > 0) {
+          stateText.textContent = '内滑中：返回箭头跟随手指';
+          stateText.classList.remove('good');
+        }
+      }
+
+      function endGesture(e) {
+        if (!state.dragging) return;
+        const wasArmed = state.armed;
+        state.dragging = false;
+        gestureSvg.classList.remove('show');
+        gestureIcon.classList.remove('show', 'armed');
+        gestureHint.classList.remove('show', 'armed');
+        edgeGlowLeft.classList.remove('show');
+        edgeGlowRight.classList.remove('show');
+        setProgress(0);
+        if (wasArmed) {
+          openPanel();
+        } else {
+          stateText.textContent = '未到最远距离，已取消';
+          stateText.classList.remove('good');
+          setSteps(0);
+        }
+        state.armed = false;
+        state.raw = 0;
+      }
+
+      function cancelGesture() {
+        state.dragging = false;
+        state.armed = false;
+        state.raw = 0;
+        gestureSvg.classList.remove('show');
+        gestureIcon.classList.remove('show', 'armed');
+        gestureHint.classList.remove('show', 'armed');
+        edgeGlowLeft.classList.remove('show');
+        edgeGlowRight.classList.remove('show');
+        setProgress(0);
+      }
+
+      function openPanel() {
+        state.panelOpen = true;
+        sidePanel.classList.add('open');
+        scrim.classList.add('show');
+        stateText.textContent = '已松手：侧边栏展开';
+        stateText.classList.add('good');
+        setSteps(4);
+      }
+
+      function closePanel() {
+        if (!state.panelOpen) return;
+        state.panelOpen = false;
+        sidePanel.classList.remove('open');
+        scrim.classList.remove('show');
+        stateText.textContent = '侧边栏已关闭 · 等待手势';
+        stateText.classList.remove('good');
+        setSteps(0);
+      }
+
+      function resetGesture(resetText) {
+        cancelGesture();
+        gestureIcon.classList.remove('armed');
+        gestureHint.classList.remove('armed');
+        stateText.classList.remove('good');
+        if (resetText !== false) {
+          stateText.textContent = '等待手势 · ' + (state.edge === 'left' ? '从左边缘向内滑' : '从右边缘向内滑');
+          setSteps(0);
+        }
+      }
+
+      let nudgeTimer = null;
+      function nudge(text) {
+        gestureHint.textContent = text;
+        gestureHint.classList.add('show');
+        hintLayout();
+        clearTimeout(nudgeTimer);
+        nudgeTimer = setTimeout(() => {
+          if (!state.dragging) gestureHint.classList.remove('show');
+        }, 1300);
+      }
+
+      screen.addEventListener('pointerdown', (e) => {
+        if (state.panelOpen) { closePanel(); e.preventDefault(); return; }
+        e.preventDefault();
+        startGesture(e);
+      });
+      screen.addEventListener('pointermove', (e) => {
+        if (!state.dragging) return;
+        e.preventDefault();
+        moveGesture(e);
+      });
+      screen.addEventListener('pointerup', (e) => {
+        if (!state.dragging) return;
+        e.preventDefault();
+        endGesture(e);
+      });
+      screen.addEventListener('pointercancel', () => cancelGesture());
+      screen.addEventListener('lostpointercapture', () => {
+        if (state.dragging) endGesture();
+      });
+      scrim.addEventListener('click', closePanel);
+
+      edgeToggle.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-edge]');
+        if (!btn) return;
+        closePanel();
+        setEdge(btn.dataset.edge);
+      });
+      resetBtn.addEventListener('click', () => {
+        closePanel();
+        resetGesture(true);
+      });
+
+      window.addEventListener('resize', () => { if (state.dragging) drawGesture(); });
+
+      setEdge('left');
+      setSteps(0);
+    })();
+  </script>
+</body>
+</html>
