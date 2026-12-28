@@ -52,6 +52,18 @@ internal class BubbleReplyWindow(
     private var params: WindowManager.LayoutParams? = null
     private var showing = false
     private var lastImeInset = -1
+    private val imePollRunnable =
+        object : Runnable {
+            override fun run() {
+                if (!showing) return
+                val ime = globalImeInset()
+                if (ime != lastImeInset) {
+                    lastImeInset = ime
+                    host.onImeInsetChanged(ime)
+                }
+                mainHandler.postDelayed(this, 90L)
+            }
+        }
     private val focusRunnable = Runnable {
         val edit = input ?: return@Runnable
         if (!showing) return@Runnable
@@ -66,6 +78,14 @@ internal class BubbleReplyWindow(
     private fun dp(v: Float): Float = v * density
 
     private fun dpInt(v: Float): Int = (v * density + 0.5f).toInt()
+
+    /** 回复窗自身尺寸较小，窗口内 IME inset 会被裁剪到窗高；改读全局 WindowMetrics 的真实 IME 高度。 */
+    private fun globalImeInset(): Int {
+        val wm = windowManager ?: return 0
+        return runCatching { wm.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.ime()).bottom }
+            .getOrDefault(0)
+            .coerceAtLeast(0)
+    }
 
     fun isShowing(): Boolean = showing
 
@@ -147,14 +167,7 @@ internal class BubbleReplyWindow(
                         WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 }
-            row.setOnApplyWindowInsetsListener { _, insets ->
-                val ime = if (android.os.Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
-                if (ime != lastImeInset) {
-                    lastImeInset = ime
-                    host.onImeInsetChanged(ime)
-                }
-                insets
-            }
+            row.setOnApplyWindowInsetsListener { _, insets -> insets }
             wm.addView(row, lp)
             root = row
             input = edit
@@ -162,6 +175,8 @@ internal class BubbleReplyWindow(
             showing = true
             row.requestApplyInsets()
             mainHandler.postDelayed(focusRunnable, 80L)
+            lastImeInset = -1
+            mainHandler.postDelayed(imePollRunnable, 60L)
             true
         }.getOrElse {
             safeRemove()
@@ -197,6 +212,7 @@ internal class BubbleReplyWindow(
 
     fun hide(notify: Boolean = false) {
         mainHandler.removeCallbacks(focusRunnable)
+        mainHandler.removeCallbacks(imePollRunnable)
         val wasShowing = showing
         safeRemove()
         lastImeInset = -1
@@ -207,6 +223,7 @@ internal class BubbleReplyWindow(
 
     fun release() {
         mainHandler.removeCallbacks(focusRunnable)
+        mainHandler.removeCallbacks(imePollRunnable)
         safeRemove()
         lastImeInset = -1
     }

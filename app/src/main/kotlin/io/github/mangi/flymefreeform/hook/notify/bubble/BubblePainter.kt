@@ -435,9 +435,11 @@ internal class BubblePainter(context: Context) {
         if (showInsideName) {
             textPaint.textSize = sp(9.5f)
             textPaint.color = COLOR_TEXT_PRIMARY
+            textPaint.textAlign = Paint.Align.CENTER
             val name = ellipsize(source.appName, textPaint, tile.width() - dp(8f))
             val baseline = top + iconSize + gap - textPaint.ascent()
             canvas.drawText(name, tile.centerX(), baseline, textPaint)
+            textPaint.textAlign = Paint.Align.LEFT
         }
     }
 
@@ -456,9 +458,11 @@ internal class BubblePainter(context: Context) {
         strokePaint.color = 0xE6FFFFFF.toInt()
         strokePaint.strokeWidth = dp(1f)
         canvas.drawRoundRect(chip, chip.height() / 2f, chip.height() / 2f, strokePaint)
+        textPaint.textAlign = Paint.Align.CENTER
         val name = ellipsize(appName, textPaint, chip.width() - dp(10f))
         val baseline = chip.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
         canvas.drawText(name, cx, baseline, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
     }
 
     private fun drawBubbleBadge(
