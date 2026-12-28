@@ -153,7 +153,7 @@ internal class BubbleStackView(
                     invalidate()
                 }
                 if (dragging) {
-                    host.onGroupDragBy(event.rawY - lastRawY)
+                    host.onGroupDragBy(dy)
                 }
                 lastRawY = event.rawY
                 return true

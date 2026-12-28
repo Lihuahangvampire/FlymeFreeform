@@ -143,7 +143,7 @@ internal class BubbleDockView(
                     }
                 }
                 if (draggingAnchor) {
-                    host.onDockDragBy(event.rawY - lastRawY)
+                    host.onDockDragBy(dy)
                     lastRawY = event.rawY
                 }
                 return true
