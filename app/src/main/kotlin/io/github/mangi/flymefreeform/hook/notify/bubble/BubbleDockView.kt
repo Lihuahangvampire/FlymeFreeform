@@ -90,6 +90,13 @@ internal class BubbleDockView(
         setMeasuredDimension(windowWidthPx(), windowHeightPx())
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (android.os.Build.VERSION.SDK_INT >= 29 && width > 0 && height > 0) {
+            setSystemGestureExclusionRects(listOf(android.graphics.Rect(0, 0, width, height)))
+        }
+    }
+
     private fun breatheT(): Float {
         if (breatheStart < 0L || !cfg.motion || !cfg.dockBreathe) return -1f
         val t = (SystemClock.uptimeMillis() - breatheStart) / BREATHE_TOTAL_MS

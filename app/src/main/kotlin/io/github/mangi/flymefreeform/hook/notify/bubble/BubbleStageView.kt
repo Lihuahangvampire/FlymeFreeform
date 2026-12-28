@@ -191,6 +191,7 @@ internal class BubbleStageView(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
+    private var downAt = 0L
     private var lastY = 0f
     private var target = Target.NONE
     private var downKey: String? = null
@@ -320,6 +321,7 @@ internal class BubbleStageView(
             rebuildDockGeometry(st)
             return
         }
+        if (android.os.Build.VERSION.SDK_INT >= 29) setSystemGestureExclusionRects(emptyList())
         val source = st.panelSource ?: return
         rebuildDialogueLayout(st, source)
         rebuildFullLayout(st, source)
@@ -338,6 +340,11 @@ internal class BubbleStageView(
         dockGroupRect.set(left, top, left + w, top + h)
         dockCellRects = painter.dockGroupCellRects(st.cfg, dockGroupRect, sources.size)
         dockSlice = sliceDockGroup(sources)
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val ex = android.graphics.Rect()
+            dockGroupRect.roundOut(ex)
+            setSystemGestureExclusionRects(listOf(ex))
+        }
     }
 
     private fun rebuildDialogueLayout(st: BubbleStageState, source: BubbleSource) {
@@ -1189,6 +1196,7 @@ internal class BubbleStageView(
             MotionEvent.ACTION_DOWN -> {
                 downX = x
                 downY = y
+                downAt = now
                 lastY = y
                 lastTouchX = x
                 moved = false
@@ -1351,7 +1359,7 @@ internal class BubbleStageView(
                 } else if (scrolling) {
                     scrolling = false
                     invalidate()
-                } else if (!moved && !longPressFired) {
+                } else if (!moved && !longPressFired && now - downAt <= ViewConfiguration.getLongPressTimeout()) {
                     when (st.mode) {
                         BubbleStageMode.DOCK -> dispatchDockTap(st)
                         BubbleStageMode.DIALOGUE -> dispatchDialogueTap(st)

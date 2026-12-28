@@ -1001,8 +1001,9 @@ internal class BubbleController(
             openDialogue(key)
             return
         }
-        val hasDocked = sourcesNow().any { it.key != key && phaseOf(it.key) == BubbleSourcePhase.DOCK }
-        if (!hasDocked) globalDockExpanded = false
+        globalDockExpanded = false
+        dockMorphStyle = null
+        dockMorphStartMs = -1L
         renderAll()
         scheduleAutoDock()
     }
@@ -1066,7 +1067,7 @@ internal class BubbleController(
         if (intent != null) {
             val ok =
                 runCatching {
-                    intent.send()
+                    intent.send(context, 0, null, null, null, null, bubbleSendOptions())
                     true
                 }.getOrElse {
                     Log.w(tag, "BUBBLE_SEND_FAIL_${item.packageName}", it)
@@ -1107,7 +1108,7 @@ internal class BubbleController(
     private fun onNotificationAction(item: BubbleItem, actionIndex: Int) {
         val action = item.actions.getOrNull(actionIndex) ?: return
         val pending = action.pendingIntent ?: return
-        val ok = runCatching { pending.send() }.isSuccess
+        val ok = runCatching { pending.send(context, 0, null, null, null, null, bubbleSendOptions()) }.isSuccess
         Log.i(tag, "BUBBLE_V4_ACTION_${item.packageName}_idx${actionIndex}_ok$ok")
     }
 
@@ -1152,7 +1153,7 @@ internal class BubbleController(
                 val result = Bundle().apply { putCharSequence(remote.resultKey, text) }
                 val inputs = arrayOf(android.app.RemoteInput.Builder(remote.resultKey).build())
                 android.app.RemoteInput.addResultsToIntent(inputs, fillIn, result)
-                pending.send(context, 0, fillIn)
+                pending.send(context, 0, fillIn, null, null, null, bubbleSendOptions())
                 true
             }.getOrElse {
                 Log.w(tag, "BUBBLE_V4_REPLY_SEND_FAIL_${item.packageName}", it)
