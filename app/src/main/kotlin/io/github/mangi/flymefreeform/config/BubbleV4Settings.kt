@@ -1,10 +1,10 @@
 /*
- * FlymeFreeform — 通知域：气泡通知 v4（四态：消息气泡 / 贴边把手与重叠图标组 / 对话消息态 / 全量消息态）。
+ * FlymeFreeform — 通知域：气泡通知 v4.1（四态：消息气泡 / 贴边把手与图标组 / 轻量对话态 / 展开详情态）。
  *
  * 独立成一个设置块挂在 ModuleSettingsSnapshot.bubbleV4 下，读写规则全部收在这里：
  *  - 枚举字符串只接受白名单值，数字统一钳制；
- *  - writeTo/readFrom 与 ConfigSnapshotCodec 的整份快照广播天然兼容（跨进程立即生效）；
- *  - 默认值与 `bubble-v4-proposal.html` 原型一致。
+ *  - 三种贴边把手各自保留专属参数（胶囊 / 图标把手 / 极简细条），互不串值；
+ *  - writeTo/readFrom 与 ConfigSnapshotCodec 的整份快照广播天然兼容（跨进程立即生效）。
  */
 
 package io.github.mangi.flymefreeform.config
@@ -21,15 +21,30 @@ internal data class BubbleV4Settings(
     val bubbleSurface: String = DEFAULT_BUBBLE_SURFACE,
     val showBubbleBadge: Boolean = DEFAULT_SHOW_BUBBLE_BADGE,
     val dockHandleStyle: String = DEFAULT_DOCK_HANDLE_STYLE,
+    // 原生胶囊专属
     val dockHandleHeightDp: Int = DEFAULT_DOCK_HANDLE_HEIGHT_DP,
     val dockHandleWidthDp: Int = DEFAULT_DOCK_HANDLE_WIDTH_DP,
-    val dockIconSizeDp: Int = DEFAULT_DOCK_ICON_SIZE_DP,
-    val dockOverlapDp: Int = DEFAULT_DOCK_OVERLAP_DP,
-    val dockOpacity: Int = DEFAULT_DOCK_OPACITY,
+    val capsuleOpacity: Int = DEFAULT_CAPSULE_OPACITY,
     val dockColor: String = DEFAULT_DOCK_COLOR,
+    // 图标把手专属
+    val iconHandleSizeDp: Int = DEFAULT_ICON_HANDLE_SIZE_DP,
+    val iconHandlePeekPercent: Int = DEFAULT_ICON_HANDLE_PEEK_PERCENT,
+    val iconHandleOpacity: Int = DEFAULT_ICON_HANDLE_OPACITY,
+    // 极简细条专属
+    val barWidthDp: Int = DEFAULT_BAR_WIDTH_DP,
+    val barHeightDp: Int = DEFAULT_BAR_HEIGHT_DP,
+    val barOpacity: Int = DEFAULT_BAR_OPACITY,
+    val barColor: String = DEFAULT_BAR_COLOR,
+    // 展开图标组共用
+    val dockIconSizeDp: Int = DEFAULT_DOCK_ICON_SIZE_DP,
+    val dockIconSpacingDp: Int = DEFAULT_DOCK_ICON_SPACING_DP,
     val dockBadge: Boolean = DEFAULT_DOCK_BADGE,
     val dockBreathe: Boolean = DEFAULT_DOCK_BREATHE,
+    // 轻量对话 / 展开详情
     val dialogueWidthDp: Int = DEFAULT_DIALOGUE_WIDTH_DP,
+    val dialogueVisibleRows: Int = DEFAULT_DIALOGUE_VISIBLE_ROWS,
+    val dialogueAutoScroll: Boolean = DEFAULT_DIALOGUE_AUTO_SCROLL,
+    val dialogueScrollIntervalMs: Int = DEFAULT_DIALOGUE_SCROLL_MS,
     val fullHeightPercent: Int = DEFAULT_FULL_HEIGHT_PERCENT,
     val fullLines: String = DEFAULT_FULL_LINES,
     val scrimClose: Boolean = DEFAULT_SCRIM_CLOSE,
@@ -38,15 +53,13 @@ internal data class BubbleV4Settings(
     val panelAutoCollapseSeconds: Int = DEFAULT_PANEL_AUTO_COLLAPSE_SECONDS,
     val motion: Boolean = DEFAULT_MOTION,
     val haptic: Boolean = DEFAULT_HAPTIC,
+    // 位置记忆
     val dockSide: String = DEFAULT_DOCK_SIDE,
     val stackYPercent: Int = DEFAULT_STACK_Y_PERCENT,
     val dockAnchorPercent: Int = DEFAULT_DOCK_ANCHOR_PERCENT,
 ) {
     val dockOnLeft: Boolean get() = dockSide == SIDE_LEFT
 
-    val dockSideLeft: Boolean get() = dockSide == SIDE_LEFT
-
-    /** 角标是否画在右上角（false = 右下角）。 */
     val badgeOnTop: Boolean get() = bubbleBadgePos == BADGE_TOP_RIGHT
 
     /** 正文行数上限：0 表示不截断（full）。 */
@@ -57,6 +70,14 @@ internal data class BubbleV4Settings(
                 LINES_2 -> 2
                 else -> 3
             }
+
+    /** 当前把手样式的不透明度（展开图标组沿用同一数值）。 */
+    fun handleOpacity(): Int =
+        when (dockHandleStyle) {
+            DOCK_STYLE_ICON -> iconHandleOpacity
+            DOCK_STYLE_BAR -> barOpacity
+            else -> capsuleOpacity
+        }
 
     /** 写入端归一：即使内存对象被直接改过，落盘前仍收口到合法范围。 */
     fun normalized(): BubbleV4Settings =
@@ -71,11 +92,20 @@ internal data class BubbleV4Settings(
             dockHandleStyle = pick(dockHandleStyle, DOCK_HANDLE_STYLES, DEFAULT_DOCK_HANDLE_STYLE),
             dockHandleHeightDp = dockHandleHeightDp.coerceIn(MIN_DOCK_HANDLE_HEIGHT_DP, MAX_DOCK_HANDLE_HEIGHT_DP),
             dockHandleWidthDp = dockHandleWidthDp.coerceIn(MIN_DOCK_HANDLE_WIDTH_DP, MAX_DOCK_HANDLE_WIDTH_DP),
-            dockIconSizeDp = dockIconSizeDp.coerceIn(MIN_DOCK_ICON_SIZE_DP, MAX_DOCK_ICON_SIZE_DP),
-            dockOverlapDp = dockOverlapDp.coerceIn(MIN_DOCK_OVERLAP_DP, MAX_DOCK_OVERLAP_DP),
-            dockOpacity = dockOpacity.coerceIn(MIN_DOCK_OPACITY, 100),
+            capsuleOpacity = capsuleOpacity.coerceIn(MIN_DOCK_HANDLE_OPACITY, 100),
             dockColor = pick(dockColor, DOCK_COLORS, DEFAULT_DOCK_COLOR),
+            iconHandleSizeDp = iconHandleSizeDp.coerceIn(MIN_ICON_HANDLE_SIZE_DP, MAX_ICON_HANDLE_SIZE_DP),
+            iconHandlePeekPercent = pickPercent(iconHandlePeekPercent),
+            iconHandleOpacity = iconHandleOpacity.coerceIn(MIN_DOCK_HANDLE_OPACITY, 100),
+            barWidthDp = barWidthDp.coerceIn(MIN_BAR_WIDTH_DP, MAX_BAR_WIDTH_DP),
+            barHeightDp = barHeightDp.coerceIn(MIN_BAR_HEIGHT_DP, MAX_BAR_HEIGHT_DP),
+            barOpacity = barOpacity.coerceIn(MIN_DOCK_HANDLE_OPACITY, 100),
+            barColor = pick(barColor, BAR_COLORS, DEFAULT_BAR_COLOR),
+            dockIconSizeDp = dockIconSizeDp.coerceIn(MIN_DOCK_ICON_SIZE_DP, MAX_DOCK_ICON_SIZE_DP),
+            dockIconSpacingDp = dockIconSpacingDp.coerceIn(MIN_DOCK_ICON_SPACING_DP, MAX_DOCK_ICON_SPACING_DP),
             dialogueWidthDp = dialogueWidthDp.coerceIn(MIN_DIALOGUE_WIDTH_DP, MAX_DIALOGUE_WIDTH_DP),
+            dialogueVisibleRows = dialogueVisibleRows.coerceIn(MIN_DIALOGUE_VISIBLE_ROWS, MAX_DIALOGUE_VISIBLE_ROWS),
+            dialogueScrollIntervalMs = coerceScrollInterval(dialogueScrollIntervalMs),
             fullHeightPercent = fullHeightPercent.coerceIn(MIN_FULL_HEIGHT_PERCENT, MAX_FULL_HEIGHT_PERCENT),
             fullLines = pick(fullLines, FULL_LINE_OPTIONS, DEFAULT_FULL_LINES),
             autoDockSeconds = coerceAutoDock(autoDockSeconds),
@@ -100,13 +130,23 @@ internal data class BubbleV4Settings(
             .putString(KEY_DOCK_HANDLE_STYLE, v.dockHandleStyle)
             .putInt(KEY_DOCK_HANDLE_HEIGHT, v.dockHandleHeightDp)
             .putInt(KEY_DOCK_HANDLE_WIDTH, v.dockHandleWidthDp)
-            .putInt(KEY_DOCK_ICON_SIZE, v.dockIconSizeDp)
-            .putInt(KEY_DOCK_OVERLAP, v.dockOverlapDp)
-            .putInt(KEY_DOCK_OPACITY, v.dockOpacity)
+            .putInt(KEY_CAPSULE_OPACITY, v.capsuleOpacity)
             .putString(KEY_DOCK_COLOR, v.dockColor)
+            .putInt(KEY_ICON_HANDLE_SIZE, v.iconHandleSizeDp)
+            .putInt(KEY_ICON_HANDLE_PEEK, v.iconHandlePeekPercent)
+            .putInt(KEY_ICON_HANDLE_OPACITY, v.iconHandleOpacity)
+            .putInt(KEY_BAR_WIDTH, v.barWidthDp)
+            .putInt(KEY_BAR_HEIGHT, v.barHeightDp)
+            .putInt(KEY_BAR_OPACITY, v.barOpacity)
+            .putString(KEY_BAR_COLOR, v.barColor)
+            .putInt(KEY_DOCK_ICON_SIZE, v.dockIconSizeDp)
+            .putInt(KEY_DOCK_SPACING, v.dockIconSpacingDp)
             .putBoolean(KEY_DOCK_BADGE, v.dockBadge)
             .putBoolean(KEY_DOCK_BREATHE, v.dockBreathe)
             .putInt(KEY_DIALOGUE_WIDTH, v.dialogueWidthDp)
+            .putInt(KEY_DIALOGUE_VISIBLE_ROWS, v.dialogueVisibleRows)
+            .putBoolean(KEY_DIALOGUE_AUTO_SCROLL, v.dialogueAutoScroll)
+            .putInt(KEY_DIALOGUE_SCROLL_MS, v.dialogueScrollIntervalMs)
             .putInt(KEY_FULL_HEIGHT, v.fullHeightPercent)
             .putString(KEY_FULL_LINES, v.fullLines)
             .putBoolean(KEY_SCRIM_CLOSE, v.scrimClose)
@@ -133,13 +173,23 @@ internal data class BubbleV4Settings(
         const val KEY_DOCK_HANDLE_STYLE = KEY_PREFIX + "dock_handle_style_v1"
         const val KEY_DOCK_HANDLE_HEIGHT = KEY_PREFIX + "dock_handle_height_dp_v1"
         const val KEY_DOCK_HANDLE_WIDTH = KEY_PREFIX + "dock_handle_width_dp_v1"
-        const val KEY_DOCK_ICON_SIZE = KEY_PREFIX + "dock_icon_size_dp_v1"
-        const val KEY_DOCK_OVERLAP = KEY_PREFIX + "dock_overlap_dp_v1"
-        const val KEY_DOCK_OPACITY = KEY_PREFIX + "dock_opacity_v1"
+        const val KEY_CAPSULE_OPACITY = KEY_PREFIX + "capsule_opacity_v1"
         const val KEY_DOCK_COLOR = KEY_PREFIX + "dock_color_v1"
+        const val KEY_ICON_HANDLE_SIZE = KEY_PREFIX + "icon_handle_size_dp_v1"
+        const val KEY_ICON_HANDLE_PEEK = KEY_PREFIX + "icon_handle_peek_percent_v1"
+        const val KEY_ICON_HANDLE_OPACITY = KEY_PREFIX + "icon_handle_opacity_v1"
+        const val KEY_BAR_WIDTH = KEY_PREFIX + "bar_width_dp_v1"
+        const val KEY_BAR_HEIGHT = KEY_PREFIX + "bar_height_dp_v1"
+        const val KEY_BAR_OPACITY = KEY_PREFIX + "bar_opacity_v1"
+        const val KEY_BAR_COLOR = KEY_PREFIX + "bar_color_v1"
+        const val KEY_DOCK_ICON_SIZE = KEY_PREFIX + "dock_icon_size_dp_v1"
+        const val KEY_DOCK_SPACING = KEY_PREFIX + "dock_icon_spacing_dp_v1"
         const val KEY_DOCK_BADGE = KEY_PREFIX + "dock_badge_v1"
         const val KEY_DOCK_BREATHE = KEY_PREFIX + "dock_breathe_v1"
         const val KEY_DIALOGUE_WIDTH = KEY_PREFIX + "dialogue_width_dp_v1"
+        const val KEY_DIALOGUE_VISIBLE_ROWS = KEY_PREFIX + "dialogue_visible_rows_v1"
+        const val KEY_DIALOGUE_AUTO_SCROLL = KEY_PREFIX + "dialogue_auto_scroll_v1"
+        const val KEY_DIALOGUE_SCROLL_MS = KEY_PREFIX + "dialogue_scroll_ms_v1"
         const val KEY_FULL_HEIGHT = KEY_PREFIX + "full_height_percent_v1"
         const val KEY_FULL_LINES = KEY_PREFIX + "full_lines_v1"
         const val KEY_SCRIM_CLOSE = KEY_PREFIX + "scrim_close_v1"
@@ -180,6 +230,16 @@ internal data class BubbleV4Settings(
         const val DOCK_COLOR_DARK = "dark"
         val DOCK_COLORS = listOf(DOCK_COLOR_GRAY, DOCK_COLOR_APP, DOCK_COLOR_DARK)
 
+        const val BAR_COLOR_GRAY = "gray"
+        const val BAR_COLOR_WHITE = "white"
+        const val BAR_COLOR_APP = "app"
+        val BAR_COLORS = listOf(BAR_COLOR_GRAY, BAR_COLOR_WHITE, BAR_COLOR_APP)
+
+        const val PEEK_QUARTER = 25
+        const val PEEK_THIRD = 33
+        const val PEEK_HALF = 50
+        val ICON_HANDLE_PEEK_OPTIONS = listOf(PEEK_QUARTER, PEEK_THIRD, PEEK_HALF)
+
         const val LINES_2 = "2"
         const val LINES_3 = "3"
         const val LINES_FULL = "full"
@@ -193,13 +253,15 @@ internal data class BubbleV4Settings(
         const val SIDE_LEFT = "left"
         val SIDES = listOf(SIDE_RIGHT, SIDE_LEFT)
 
+        val DIALOGUE_SCROLL_INTERVALS = listOf(2000, 3000, 4000)
+
         const val DEFAULT_BUBBLE_SHAPE = SHAPE_SQUIRCLE
         const val DEFAULT_BUBBLE_SIZE_DP = 62
         const val MIN_BUBBLE_SIZE_DP = 54
         const val MAX_BUBBLE_SIZE_DP = 72
         const val DEFAULT_BUBBLE_NAME_LAYOUT = NAME_INSIDE
         const val DEFAULT_BUBBLE_BADGE_POS = BADGE_TOP_RIGHT
-        const val DEFAULT_BUBBLE_GAP_DP = 12
+        const val DEFAULT_BUBBLE_GAP_DP = 10
         const val MIN_BUBBLE_GAP_DP = 8
         const val MAX_BUBBLE_GAP_DP = 18
         const val DEFAULT_BUBBLE_OPACITY = 92
@@ -207,29 +269,50 @@ internal data class BubbleV4Settings(
         const val DEFAULT_BUBBLE_SURFACE = SURFACE_GLASS
         const val DEFAULT_SHOW_BUBBLE_BADGE = true
 
-        const val DEFAULT_DOCK_HANDLE_STYLE = DOCK_STYLE_CAPSULE
+        const val DEFAULT_DOCK_HANDLE_STYLE = DOCK_STYLE_ICON
         const val DEFAULT_DOCK_HANDLE_HEIGHT_DP = 54
         const val MIN_DOCK_HANDLE_HEIGHT_DP = 40
         const val MAX_DOCK_HANDLE_HEIGHT_DP = 70
         const val DEFAULT_DOCK_HANDLE_WIDTH_DP = 22
         const val MIN_DOCK_HANDLE_WIDTH_DP = 16
         const val MAX_DOCK_HANDLE_WIDTH_DP = 32
-        const val DEFAULT_DOCK_ICON_SIZE_DP = 42
-        const val MIN_DOCK_ICON_SIZE_DP = 36
-        const val MAX_DOCK_ICON_SIZE_DP = 54
-        const val DEFAULT_DOCK_OVERLAP_DP = 10
-        const val MIN_DOCK_OVERLAP_DP = 4
-        const val MAX_DOCK_OVERLAP_DP = 18
-        const val DEFAULT_DOCK_OPACITY = 90
-        const val MIN_DOCK_OPACITY = 70
+        const val DEFAULT_CAPSULE_OPACITY = 90
+        const val MIN_DOCK_HANDLE_OPACITY = 40
         const val DEFAULT_DOCK_COLOR = DOCK_COLOR_GRAY
+
+        const val DEFAULT_ICON_HANDLE_SIZE_DP = 56
+        const val MIN_ICON_HANDLE_SIZE_DP = 44
+        const val MAX_ICON_HANDLE_SIZE_DP = 68
+        const val DEFAULT_ICON_HANDLE_PEEK_PERCENT = PEEK_THIRD
+        const val DEFAULT_ICON_HANDLE_OPACITY = 90
+
+        const val DEFAULT_BAR_WIDTH_DP = 4
+        const val MIN_BAR_WIDTH_DP = 2
+        const val MAX_BAR_WIDTH_DP = 8
+        const val DEFAULT_BAR_HEIGHT_DP = 48
+        const val MIN_BAR_HEIGHT_DP = 32
+        const val MAX_BAR_HEIGHT_DP = 72
+        const val DEFAULT_BAR_OPACITY = 90
+        const val DEFAULT_BAR_COLOR = BAR_COLOR_GRAY
+
+        const val DEFAULT_DOCK_ICON_SIZE_DP = 48
+        const val MIN_DOCK_ICON_SIZE_DP = 40
+        const val MAX_DOCK_ICON_SIZE_DP = 56
+        const val DEFAULT_DOCK_ICON_SPACING_DP = 8
+        const val MIN_DOCK_ICON_SPACING_DP = 0
+        const val MAX_DOCK_ICON_SPACING_DP = 16
         const val DEFAULT_DOCK_BADGE = true
         const val DEFAULT_DOCK_BREATHE = true
 
-        const val DEFAULT_DIALOGUE_WIDTH_DP = 246
-        const val MIN_DIALOGUE_WIDTH_DP = 200
+        const val DEFAULT_DIALOGUE_WIDTH_DP = 236
+        const val MIN_DIALOGUE_WIDTH_DP = 220
         const val MAX_DIALOGUE_WIDTH_DP = 280
-        const val DEFAULT_FULL_HEIGHT_PERCENT = 68
+        const val DEFAULT_DIALOGUE_VISIBLE_ROWS = 2
+        const val MIN_DIALOGUE_VISIBLE_ROWS = 1
+        const val MAX_DIALOGUE_VISIBLE_ROWS = 2
+        const val DEFAULT_DIALOGUE_AUTO_SCROLL = true
+        const val DEFAULT_DIALOGUE_SCROLL_MS = 3000
+        const val DEFAULT_FULL_HEIGHT_PERCENT = 62
         const val MIN_FULL_HEIGHT_PERCENT = 45
         const val MAX_FULL_HEIGHT_PERCENT = 80
         const val DEFAULT_FULL_LINES = LINES_3
@@ -261,6 +344,14 @@ internal data class BubbleV4Settings(
             return value.coerceIn(MIN_PANEL_AUTO_COLLAPSE_SECONDS, MAX_PANEL_AUTO_COLLAPSE_SECONDS)
         }
 
+        fun coerceScrollInterval(value: Int): Int =
+            DIALOGUE_SCROLL_INTERVALS.minByOrNull { kotlin.math.abs(it - value) }
+                ?: DEFAULT_DIALOGUE_SCROLL_MS
+
+        private fun pickPercent(value: Int): Int =
+            ICON_HANDLE_PEEK_OPTIONS.minByOrNull { kotlin.math.abs(it - value) }
+                ?: DEFAULT_ICON_HANDLE_PEEK_PERCENT
+
         private fun pick(value: String, allowed: List<String>, fallback: String): String =
             if (value in allowed) value else fallback
 
@@ -277,13 +368,23 @@ internal data class BubbleV4Settings(
                 dockHandleStyle = preferences.getString(KEY_DOCK_HANDLE_STYLE, DEFAULT_DOCK_HANDLE_STYLE) ?: DEFAULT_DOCK_HANDLE_STYLE,
                 dockHandleHeightDp = preferences.getInt(KEY_DOCK_HANDLE_HEIGHT, DEFAULT_DOCK_HANDLE_HEIGHT_DP),
                 dockHandleWidthDp = preferences.getInt(KEY_DOCK_HANDLE_WIDTH, DEFAULT_DOCK_HANDLE_WIDTH_DP),
-                dockIconSizeDp = preferences.getInt(KEY_DOCK_ICON_SIZE, DEFAULT_DOCK_ICON_SIZE_DP),
-                dockOverlapDp = preferences.getInt(KEY_DOCK_OVERLAP, DEFAULT_DOCK_OVERLAP_DP),
-                dockOpacity = preferences.getInt(KEY_DOCK_OPACITY, DEFAULT_DOCK_OPACITY),
+                capsuleOpacity = preferences.getInt(KEY_CAPSULE_OPACITY, DEFAULT_CAPSULE_OPACITY),
                 dockColor = preferences.getString(KEY_DOCK_COLOR, DEFAULT_DOCK_COLOR) ?: DEFAULT_DOCK_COLOR,
+                iconHandleSizeDp = preferences.getInt(KEY_ICON_HANDLE_SIZE, DEFAULT_ICON_HANDLE_SIZE_DP),
+                iconHandlePeekPercent = preferences.getInt(KEY_ICON_HANDLE_PEEK, DEFAULT_ICON_HANDLE_PEEK_PERCENT),
+                iconHandleOpacity = preferences.getInt(KEY_ICON_HANDLE_OPACITY, DEFAULT_ICON_HANDLE_OPACITY),
+                barWidthDp = preferences.getInt(KEY_BAR_WIDTH, DEFAULT_BAR_WIDTH_DP),
+                barHeightDp = preferences.getInt(KEY_BAR_HEIGHT, DEFAULT_BAR_HEIGHT_DP),
+                barOpacity = preferences.getInt(KEY_BAR_OPACITY, DEFAULT_BAR_OPACITY),
+                barColor = preferences.getString(KEY_BAR_COLOR, DEFAULT_BAR_COLOR) ?: DEFAULT_BAR_COLOR,
+                dockIconSizeDp = preferences.getInt(KEY_DOCK_ICON_SIZE, DEFAULT_DOCK_ICON_SIZE_DP),
+                dockIconSpacingDp = preferences.getInt(KEY_DOCK_SPACING, DEFAULT_DOCK_ICON_SPACING_DP),
                 dockBadge = preferences.getBoolean(KEY_DOCK_BADGE, DEFAULT_DOCK_BADGE),
                 dockBreathe = preferences.getBoolean(KEY_DOCK_BREATHE, DEFAULT_DOCK_BREATHE),
                 dialogueWidthDp = preferences.getInt(KEY_DIALOGUE_WIDTH, DEFAULT_DIALOGUE_WIDTH_DP),
+                dialogueVisibleRows = preferences.getInt(KEY_DIALOGUE_VISIBLE_ROWS, DEFAULT_DIALOGUE_VISIBLE_ROWS),
+                dialogueAutoScroll = preferences.getBoolean(KEY_DIALOGUE_AUTO_SCROLL, DEFAULT_DIALOGUE_AUTO_SCROLL),
+                dialogueScrollIntervalMs = preferences.getInt(KEY_DIALOGUE_SCROLL_MS, DEFAULT_DIALOGUE_SCROLL_MS),
                 fullHeightPercent = preferences.getInt(KEY_FULL_HEIGHT, DEFAULT_FULL_HEIGHT_PERCENT),
                 fullLines = preferences.getString(KEY_FULL_LINES, DEFAULT_FULL_LINES) ?: DEFAULT_FULL_LINES,
                 scrimClose = preferences.getBoolean(KEY_SCRIM_CLOSE, DEFAULT_SCRIM_CLOSE),
@@ -313,13 +414,23 @@ internal enum class BubbleSettingKey {
     DOCK_STYLE,
     DOCK_HEIGHT,
     DOCK_WIDTH,
-    DOCK_ICON_SIZE,
-    DOCK_OVERLAP,
-    DOCK_OPACITY,
+    CAPSULE_OPACITY,
     DOCK_COLOR,
+    ICON_HANDLE_SIZE,
+    ICON_HANDLE_PEEK,
+    ICON_OPACITY,
+    BAR_WIDTH,
+    BAR_HEIGHT,
+    BAR_OPACITY,
+    BAR_COLOR,
+    DOCK_ICON_SIZE,
+    DOCK_SPACING,
     DOCK_BADGE,
     DOCK_BREATHE,
     DIALOGUE_WIDTH,
+    DIALOGUE_VISIBLE,
+    DIALOGUE_AUTO_SCROLL,
+    DIALOGUE_SCROLL_MS,
     FULL_HEIGHT,
     FULL_LINES,
     SCRIM_CLOSE,
@@ -329,6 +440,7 @@ internal enum class BubbleSettingKey {
     MOTION,
     HAPTIC,
     DOCK_SIDE,
+    RESET_POSITION,
 }
 
 internal data class BubbleSettingChange(
@@ -337,6 +449,26 @@ internal data class BubbleSettingChange(
     val number: Int = 0,
     val flag: Boolean = false,
 )
+
+/** 气泡/贴边拖动后要记住的位置（Hook 进程通过 SharedState 广播交给 App 落盘）。 */
+internal data class BubblePosition(
+    val dockSide: String,
+    val stackYPercent: Int,
+    val dockAnchorPercent: Int,
+) {
+    fun normalized(): BubblePosition {
+        val side = if (dockSide == BubbleV4Settings.SIDE_LEFT) BubbleV4Settings.SIDE_LEFT else BubbleV4Settings.SIDE_RIGHT
+        return BubblePosition(
+            dockSide = side,
+            stackYPercent = stackYPercent.coerceIn(BubbleV4Settings.MIN_STACK_Y_PERCENT, BubbleV4Settings.MAX_STACK_Y_PERCENT),
+            dockAnchorPercent =
+                dockAnchorPercent.coerceIn(
+                    BubbleV4Settings.MIN_DOCK_ANCHOR_PERCENT,
+                    BubbleV4Settings.MAX_DOCK_ANCHOR_PERCENT,
+                ),
+        )
+    }
+}
 
 /** 返回应用了单条设置变更的新快照；只改对应字段，其余保持原样。 */
 internal fun applyBubbleSetting(
@@ -360,13 +492,23 @@ internal fun applyBubbleSetting(
             BubbleSettingKey.DOCK_STYLE -> current.copy(dockHandleStyle = change.text)
             BubbleSettingKey.DOCK_HEIGHT -> current.copy(dockHandleHeightDp = change.number)
             BubbleSettingKey.DOCK_WIDTH -> current.copy(dockHandleWidthDp = change.number)
-            BubbleSettingKey.DOCK_ICON_SIZE -> current.copy(dockIconSizeDp = change.number)
-            BubbleSettingKey.DOCK_OVERLAP -> current.copy(dockOverlapDp = change.number)
-            BubbleSettingKey.DOCK_OPACITY -> current.copy(dockOpacity = change.number)
+            BubbleSettingKey.CAPSULE_OPACITY -> current.copy(capsuleOpacity = change.number)
             BubbleSettingKey.DOCK_COLOR -> current.copy(dockColor = change.text)
+            BubbleSettingKey.ICON_HANDLE_SIZE -> current.copy(iconHandleSizeDp = change.number)
+            BubbleSettingKey.ICON_HANDLE_PEEK -> current.copy(iconHandlePeekPercent = change.number)
+            BubbleSettingKey.ICON_OPACITY -> current.copy(iconHandleOpacity = change.number)
+            BubbleSettingKey.BAR_WIDTH -> current.copy(barWidthDp = change.number)
+            BubbleSettingKey.BAR_HEIGHT -> current.copy(barHeightDp = change.number)
+            BubbleSettingKey.BAR_OPACITY -> current.copy(barOpacity = change.number)
+            BubbleSettingKey.BAR_COLOR -> current.copy(barColor = change.text)
+            BubbleSettingKey.DOCK_ICON_SIZE -> current.copy(dockIconSizeDp = change.number)
+            BubbleSettingKey.DOCK_SPACING -> current.copy(dockIconSpacingDp = change.number)
             BubbleSettingKey.DOCK_BADGE -> current.copy(dockBadge = change.flag)
             BubbleSettingKey.DOCK_BREATHE -> current.copy(dockBreathe = change.flag)
             BubbleSettingKey.DIALOGUE_WIDTH -> current.copy(dialogueWidthDp = change.number)
+            BubbleSettingKey.DIALOGUE_VISIBLE -> current.copy(dialogueVisibleRows = change.number)
+            BubbleSettingKey.DIALOGUE_AUTO_SCROLL -> current.copy(dialogueAutoScroll = change.flag)
+            BubbleSettingKey.DIALOGUE_SCROLL_MS -> current.copy(dialogueScrollIntervalMs = change.number)
             BubbleSettingKey.FULL_HEIGHT -> current.copy(fullHeightPercent = change.number)
             BubbleSettingKey.FULL_LINES -> current.copy(fullLines = change.text)
             BubbleSettingKey.SCRIM_CLOSE -> current.copy(scrimClose = change.flag)
@@ -376,6 +518,12 @@ internal fun applyBubbleSetting(
             BubbleSettingKey.MOTION -> current.copy(motion = change.flag)
             BubbleSettingKey.HAPTIC -> current.copy(haptic = change.flag)
             BubbleSettingKey.DOCK_SIDE -> current.copy(dockSide = change.text)
+            BubbleSettingKey.RESET_POSITION ->
+                current.copy(
+                    dockSide = BubbleV4Settings.DEFAULT_DOCK_SIDE,
+                    stackYPercent = BubbleV4Settings.DEFAULT_STACK_Y_PERCENT,
+                    dockAnchorPercent = BubbleV4Settings.DEFAULT_DOCK_ANCHOR_PERCENT,
+                )
             BubbleSettingKey.ENABLED -> current
         }
     return snapshot.copy(bubbleV4 = next.normalized())

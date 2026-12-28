@@ -1,13 +1,12 @@
 /*
- * FlymeFreeform — 气泡 v4 全屏舞台：承载三种需要拦截整屏触摸的状态。
+ * FlymeFreeform — 气泡 v4.1 全屏舞台。
  *
- *  - DOCK（贴边态·重叠图标组）：轻遮罩 + 白色磨砂容器内重叠图标；点/向内拖出单个图标 → 该来源回到气泡；
- *    长按图标 → 该来源弹出并直接进入对话；向内滑整组 → 全部展开为气泡；点空白/遮罩 → 收起回把手。
- *  - DIALOGUE（对话消息态）：来源气泡原位高亮，其余气泡压暗；旁侧贴出该来源的详情气泡列
- *    （头部「应用 · N 条 / 全部消息」、可滚动消息卡、底部「收为贴边 / 收起」）。
- *  - FULL（全量消息态）：单来源完整列表面板（可调最大高度与正文行数）。
- *
- * 消息卡通用语义：点按直达来源；× 仅移出气泡（系统通知保留）；左滑清除系统通知。
+ *  - DOCK：贴边把手展开后的统一图标组（不重叠、图标尺寸/间距可调）。图标把手从贴边大图标向外/向下依次落位；
+ *    胶囊/细条从贴边中点生长。点图标→回气泡，长按→直接进对话，点＋N/向内滑→全部展开，点空白→反向收起。
+ *  - DIALOGUE（轻量对话态）：统一 44dp 通知行，可见 1/2 行；消息多于可见行时自动轮播（上下滚动过渡），
+ *    按住暂停，松开 1.5s 后继续。头部「展开」进入同一面板的详情态，× 关闭。
+ *  - FULL（展开详情态）：同一面板实例在对话矩形与全量矩形间 300ms 生长/收缩，展示当前来源消息展开详情、
+ *    通知 Action 与浮窗回复/打开应用回复；底部输入条位置留给真实可聚焦输入浮窗。
  */
 
 package io.github.mangi.flymefreeform.hook.notify.bubble
@@ -15,21 +14,25 @@ package io.github.mangi.flymefreeform.hook.notify.bubble
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
+import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.PathInterpolator
 import io.github.mangi.flymefreeform.config.BubbleV4Settings
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 internal enum class BubbleStageMode { DOCK, DIALOGUE, FULL }
 
@@ -49,6 +52,12 @@ internal data class BubbleStageState(
     val newItemKey: String? = null,
     val breatheKey: String? = null,
     val breatheStartMs: Long = -1L,
+    val dockMorphStyle: String? = null,
+    val dockMorphCenterY: Float = 0f,
+    val dockMorphStartMs: Long = -1L,
+    val dialogueScrollIndex: Int = 0,
+    val replyItemKey: String? = null,
+    val imeInsetPx: Int = 0,
 )
 
 @SuppressLint("ViewConstructor")
@@ -59,62 +68,42 @@ internal class BubbleStageView(
 
     interface Host {
         fun onUserInteraction()
-
-        fun onScrimTap()
-
         fun onBubbleTap(key: String)
-
         fun onDockIconTap(key: String)
-
         fun onDockIconLongPress(key: String)
-
         fun onDockExpandAll()
-
         fun onDockCollapse()
-
         fun onDockDragStart()
-
         fun onDockDragBy(dy: Float)
-
         fun onDockDragEnd()
-
         fun onDockDragCancel()
-
         fun onDialogueAll()
-
-        fun onDialogueDock()
-
         fun onDialogueClose()
-
+        fun onDialogueHoldChanged(hold: Boolean)
         fun onFullCollapse()
-
         fun onFullDock()
-
-        fun onSourceRemove()
-
+        fun onFullClose()
         fun onMessageTap(item: BubbleItem)
-
         fun onMessageDismiss(item: BubbleItem)
-
         fun onMessageClear(item: BubbleItem)
+        fun onReplyTap(item: BubbleItem)
+        fun onNotificationAction(item: BubbleItem, actionIndex: Int)
     }
 
     private enum class Target {
-        NONE,
-        SCRIM,
-        BUBBLE,
-        DOCK_ICON,
-        DOCK_MORE,
-        DOCK_BLANK,
-        DIALOGUE_ALL,
-        DIALOGUE_DOCK,
-        DIALOGUE_CLOSE,
-        FULL_COLLAPSE,
-        FULL_DOCK,
-        FULL_REMOVE,
-        CARD,
-        CARD_X,
+        NONE, SCRIM, BUBBLE, DOCK_ICON, DOCK_MORE, DOCK_GROUP,
+        DIALOGUE_EXPAND, DIALOGUE_CLOSE, FULL_SHRINK, FULL_DOCK, FULL_CLOSE,
+        ROW, ROW_X, CARD, CARD_X, CHIP,
     }
+
+    private enum class ChipKind { REPLY, OPEN, ACTION }
+
+    private class ChipLayout(
+        val kind: ChipKind,
+        val label: String,
+        val actionIndex: Int,
+        val rect: RectF,
+    )
 
     private class CardLayout(
         val item: BubbleItem,
@@ -122,10 +111,23 @@ internal class BubbleStageView(
         val height: Float,
         val titleLayout: StaticLayout?,
         val bodyLayout: StaticLayout?,
-        val titleHeight: Float,
-        val bodyHeight: Float,
+        val titleTop: Float,
+        val bodyTop: Float,
         val xRect: RectF,
+        val chips: List<ChipLayout>,
     )
+
+    private class PanelLayout(val mode: BubbleStageMode) {
+        val rect = RectF()
+        val listRect = RectF()
+        val replyBarRect = RectF()
+        val growRect = RectF()
+        val closeRect = RectF()
+        val shrinkRect = RectF()
+        val dockRect = RectF()
+        val cards = ArrayList<CardLayout>()
+        var contentHeight = 0f
+    }
 
     private val painter = BubblePainter(context)
     private val density = painter.density
@@ -138,54 +140,51 @@ internal class BubbleStageView(
     private var state: BubbleStageState? = null
     private var cfg: BubbleV4Settings = BubbleV4Settings()
 
+    private val panelEase = PathInterpolator(0.2f, 0f, 0f, 1f)
+
     // ---------------------------------------------------------------- 几何缓存
 
     private var bubbleBoxes: List<BubbleBox> = emptyList()
-    private var bubbleSourceList: List<BubbleSource> = emptyList()
     private var dockGroupRect = RectF()
     private var dockCellRects: List<RectF> = emptyList()
     private var dockSlice: DockGroupSlice = DockGroupSlice(emptyList(), 0)
+    private val dialogueLayout = PanelLayout(BubbleStageMode.DIALOGUE)
+    private val fullLayout = PanelLayout(BubbleStageMode.FULL)
+    private var panelKey: String? = null
 
-    private var threadRect = RectF()
-    private var allBtnRect = RectF()
-    private var footDockRect = RectF()
-    private var footCloseRect = RectF()
-    private var dialogueListRect = RectF()
-    private var firstDetailCardTop = 0f
+    // ---------------------------------------------------------------- 动效状态
 
-    private var panelRect = RectF()
-    private var panelListRect = RectF()
-    private var fullCollapseRect = RectF()
-    private var fullDockRect = RectF()
-    private var fullRemoveRect = RectF()
+    private var lastDrawRect = RectF()
+    private var hasLastDrawRect = false
+    private var lastMode: BubbleStageMode? = null
+    private var morphFromMode: BubbleStageMode? = null
+    private var morphFromRect = RectF()
+    private var morphStart = -1L
+    private var morphToMode: BubbleStageMode? = null
 
-    private var cards: List<CardLayout> = emptyList()
-    private var listContentHeight = 0f
-    private var scrollY = 0f
-    private var maxScroll = 0f
-    private var cardWidth = 0f
-    private var listLeft = 0f
-    private var listTop = 0f
-    private var listViewportHeight = 0f
-    private var isDialogue: Boolean = false
-    private var lastPanelKey: String? = null
-    private var lastNewKey: String? = null
+    private var scrollFromIndex = 0f
+    private var scrollToIndex = 0f
+    private var scrollAnimStart = -1L
+
+    private var dockCloseStart = -1L
+    private var dockCloseNotified = false
+
     private var flashKey: String? = null
     private var flashStart = -1L
+
+    private var scrollY = 0f
+    private var downScrollY = 0f
 
     // ---------------------------------------------------------------- 画笔
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
-    private val senderPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; color = 0xFF565662.toInt() }
-    private val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF858590.toInt() }
-    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; color = 0xFF1C1C22.toInt() }
-    private val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF545460.toInt() }
-    private val buttonTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; textAlign = Paint.Align.CENTER }
+    private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; color = COLOR_TEXT }
+        private val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = COLOR_BODY }
+    private val chipPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { isFakeBoldText = true; textAlign = Paint.Align.CENTER }
     private val path = Path()
     private val tmpRect = RectF()
-    private val tmpRect2 = RectF()
 
     // ---------------------------------------------------------------- 触摸状态
 
@@ -195,19 +194,22 @@ internal class BubbleStageView(
     private var lastY = 0f
     private var target = Target.NONE
     private var downKey: String? = null
-    private var downIndex = -1
+    private var downItem: BubbleItem? = null
+    private var downRowIndex = -1
+    private var downChip: ChipLayout? = null
     private var moved = false
-    private var decided = false
-    private var scrolling = false
+        private var scrolling = false
     private var swiping = false
     private var swipeDx = 0f
     private var swipeIndex = -1
     private var draggingDock = false
+    private var inwardDock = false
     private var longPressFired = false
+    private var dialogueHeld = false
 
     private val longPressRunnable =
         Runnable {
-            if (!moved && !longPressFired && target == Target.DOCK_ICON && downKey != null) {
+            if (!moved && !longPressFired && state?.mode == BubbleStageMode.DOCK && target == Target.DOCK_ICON && downKey != null) {
                 longPressFired = true
                 val key = downKey!!
                 invalidate()
@@ -218,247 +220,283 @@ internal class BubbleStageView(
     // ---------------------------------------------------------------- 数据入口
 
     fun render(newState: BubbleStageState) {
-        state = newState
-        cfg = newState.cfg
-        val panelKey = newState.panelSource?.key
-        if (panelKey != lastPanelKey || newState.mode == BubbleStageMode.DOCK) {
+        val old = state
+        val oldLayout = if (old != null) currentLayoutFor(old) else null
+        val oldDisplayRect = if (hasLastDrawRect) RectF(lastDrawRect) else oldLayout?.rect?.let { RectF(it) }
+        val key = newState.panelSource?.key
+        if (key != panelKey || newState.mode == BubbleStageMode.DOCK) {
             scrollY = 0f
             swipeDx = 0f
             swipeIndex = -1
+            scrollAnimStart = -1L
+            scrollToIndex =
+                if (newState.mode == BubbleStageMode.DIALOGUE) newState.dialogueScrollIndex.toFloat() else 0f
+            scrollFromIndex = scrollToIndex
         }
-        lastPanelKey = panelKey
-        if (newState.newItemKey != null) {
-            scrollY = 0f
+        val samePanel = key != null && key == panelKey
+        val modeFlipped =
+            old != null &&
+                samePanel &&
+                old.mode != newState.mode &&
+                old.mode != BubbleStageMode.DOCK &&
+                newState.mode != BubbleStageMode.DOCK
+        if (modeFlipped && oldDisplayRect != null) {
+            morphFromMode = old.mode
+            morphFromRect.set(oldDisplayRect)
+            morphToMode = newState.mode
+            morphStart = if (newState.cfg.motion) SystemClock.uptimeMillis() else -1L
+            if (!newState.cfg.motion) {
+                morphFromMode = null
+                morphToMode = null
+            }
+        } else if (old == null || old.mode != newState.mode) {
+            morphFromMode = null
+            morphToMode = null
+            morphStart = -1L
+        }
+        if (newState.mode != BubbleStageMode.DOCK) {
+            dockCloseStart = -1L
+            dockCloseNotified = false
+        }
+        if (newState.newItemKey != null && newState.newItemKey != flashKey) {
             flashKey = newState.newItemKey
             flashStart = SystemClock.uptimeMillis()
         }
-        rebuildGeometry(newState)
+        val newScroll = newState.mode.takeIf { it == BubbleStageMode.DIALOGUE }?.let {
+            newState.dialogueScrollIndex.toFloat()
+        }
+        if (newScroll != null && key == panelKey && newState.mode == BubbleStageMode.DIALOGUE) {
+            val total = newState.panelSource?.items?.size ?: 0
+            val visible = newState.cfg.dialogueVisibleRows
+            val maxStart = BubbleV41Math.maxDialogueScrollStart(total, visible).toFloat()
+            val to = newScroll.coerceIn(0f, maxStart)
+            val currentShown =
+                if (scrollAnimStart >= 0L) {
+                    val raw = ((SystemClock.uptimeMillis() - scrollAnimStart) / BubbleV41Math.DIALOGUE_SCROLL_ANIM_MS.toFloat()).coerceIn(0f, 1f)
+                    BubbleV41Math.lerp(scrollFromIndex, scrollToIndex, panelEase.getInterpolation(raw))
+                } else {
+                    scrollToIndex
+                }
+            if (to != scrollToIndex) {
+                scrollFromIndex = currentShown
+                scrollToIndex = to
+                scrollAnimStart = if (newState.cfg.motion) SystemClock.uptimeMillis() else -1L
+                if (!newState.cfg.motion) scrollFromIndex = to
+            }
+        }
+        panelKey = key
+        lastMode = newState.mode
+        state = newState
+        cfg = newState.cfg
+        rebuildGeometry()
         invalidate()
     }
 
-    private fun rebuildGeometry(st: BubbleStageState) {
-        cfg = st.cfg
-        bubbleSourceList = st.bubbleSources
-        val geom = painter.stackGeometry(cfg, st.bubbleSources.size)
-        bubbleBoxes =
-            geom.boxes.map { item ->
-                BubbleBox(
-                    tile = BubblePainter.offset(item.tile, st.bubbleOriginX, st.bubbleOriginY),
-                    tag = item.tag?.let { BubblePainter.offset(it, st.bubbleOriginX, st.bubbleOriginY) },
-                )
-            }
-        dockCellRects = emptyList()
-        cards = emptyList()
-        maxScroll = 0f
+    private fun currentLayoutFor(st: BubbleStageState): PanelLayout? =
         when (st.mode) {
-            BubbleStageMode.DOCK -> rebuildDockGroup(st)
-            BubbleStageMode.DIALOGUE -> rebuildDialogue(st)
-            BubbleStageMode.FULL -> rebuildFull(st)
+            BubbleStageMode.DIALOGUE -> if (st.panelSource != null) dialogueLayout else null
+            BubbleStageMode.FULL -> if (st.panelSource != null) fullLayout else null
+            else -> null
         }
+
+    private fun currentLayout(): PanelLayout? {
+        val st = state ?: return null
+        return currentLayoutFor(st)
     }
 
-    private fun rebuildDockGroup(st: BubbleStageState) {
-        dockSlice = sliceDockGroup(st.dockedSources)
-        val (w, h) = painter.dockGroupSize(cfg, st.dockedSources.size)
-        val left = if (cfg.dockOnLeft) 0f else st.screenWidth - w
-        dockGroupRect.set(left, st.dockTopPx, left + w, st.dockTopPx + h)
-        dockCellRects = painter.dockGroupCellRects(cfg, dockGroupRect, st.dockedSources.size)
+    fun replyBarRect(): RectF? {
+        val st = state ?: return null
+        if (st.mode != BubbleStageMode.FULL || st.panelSource == null || st.replyItemKey == null) return null
+        return if (fullLayout.replyBarRect.isEmpty) null else RectF(fullLayout.replyBarRect)
     }
 
-    private fun rebuildDialogue(st: BubbleStageState) {
-        isDialogue = true
-        val panel = st.panelSource ?: return
-        val sourceIndex = st.bubbleSources.indexOfFirst { it.key == panel.key }
-        val tile = bubbleBoxes.getOrNull(sourceIndex)?.tile ?: RectF()
-        val sideLeft = cfg.dockOnLeft
-        val screenW = st.screenWidth.toFloat()
-        val available = if (!sideLeft) tile.left - dp(18f) else screenW - tile.right - dp(18f)
-        val width = dp(cfg.dialogueWidthDp.toFloat()).coerceIn(dp(196f), max(dp(196f), available))
-        cardWidth = width - dp(11f)
-        val built = buildCards(panel.items, cardWidth)
-        cards = built
-        listContentHeight = contentHeight(cards)
-        val listPadL = if (sideLeft) dp(9f) else dp(2f)
-        val listPadR = if (sideLeft) dp(2f) else dp(9f)
-        listLeft = if (sideLeft) (tile.right + dp(8f)) + listPadL else (tile.left - dp(8f) - width) + listPadL
-        val threadLeft = listLeft - listPadL
-        val headH = dp(28f)
-        val footH = dp(28f)
-        val gap = dp(6f)
-        val maxThreadH = min(st.screenHeight * 0.72f, (st.screenHeight - st.safeTop - st.safeBottom).toFloat()).coerceAtLeast(dp(160f))
-        val desiredThreadH = headH + footH + gap * 2f + max(listContentHeight, dp(56f)) + dp(4f)
-        val threadH = min(desiredThreadH, maxThreadH)
-        val listH = (threadH - headH - footH - gap * 2f).coerceAtLeast(dp(40f))
-        val top = (tile.top - dp(2f)).coerceIn(st.safeTop.toFloat(), max(st.safeTop.toFloat(), st.screenHeight - st.safeBottom - threadH))
-        threadRect.set(threadLeft, top, threadLeft + width, top + threadH)
-        val listTopY = top + headH + gap
-        dialogueListRect.set(listLeft, listTopY, listLeft + cardWidth, listTopY + listH)
-        listTop = dialogueListRect.top
-        listViewportHeight = dialogueListRect.height()
-        maxScroll = max(0f, listContentHeight - listViewportHeight)
-        firstDetailCardTop = listTop
-        layoutDialogueButtons(st, panel, top, headH, footH, threadLeft, threadLeft + width)
-    }
+    private fun easePanel(t: Float): Float = panelEase.getInterpolation(t.coerceIn(0f, 1f))
 
-    private fun layoutDialogueButtons(
-        st: BubbleStageState,
-        panel: BubbleSource,
-        top: Float,
-        headH: Float,
-        footH: Float,
-        left: Float,
-        right: Float,
-    ) {
-        val sideLeft = cfg.dockOnLeft
-        val titleText = "${panel.appName} · ${panel.count} 条"
-        textPaint.textSize = sp(10.5f)
-        textPaint.isFakeBoldText = true
-        val dotW = dp(6f)
-        val titleTextW = textPaint.measureText(titleText)
-        val titleW = titleTextW + dotW + dp(5f) + dp(18f)
-        val titleH = dp(24f)
-        buttonTextPaint.textSize = sp(10f)
-        val allW = buttonTextPaint.measureText("全部消息") + dp(18f)
-        val btnH = dp(24f)
-        val centerY = top + headH / 2f
-        if (!sideLeft) {
-            allBtnRect.set(right - allW, centerY - btnH / 2f, right, centerY + btnH / 2f)
-            tmpRect.set(left, centerY - titleH / 2f, left + titleW, centerY + titleH / 2f)
-        } else {
-            allBtnRect.set(left, centerY - btnH / 2f, left + allW, centerY + btnH / 2f)
-            tmpRect.set(right - titleW, centerY - titleH / 2f, right, centerY + titleH / 2f)
+    // ---------------------------------------------------------------- 几何重建
+
+    private fun rebuildGeometry() {
+        val st = state ?: return
+        if (st.mode == BubbleStageMode.DOCK) {
+            rebuildDockGeometry(st)
+            return
         }
-        dialogueTitleRect.set(tmpRect)
-        dialogueTitleText = titleText
-        dialogueTitleDot = dotW
-
-        val dockW = measurePill("收为贴边", sp(10.5f), dp(10f))
-        val closeW = measurePill("收起", sp(10.5f), dp(10f))
-        val pillH = dp(26f)
-        val footCenterY = threadRect.bottom - footH / 2f
-        if (!sideLeft) {
-            footCloseRect.set(right - closeW, footCenterY - pillH / 2f, right, footCenterY + pillH / 2f)
-            footDockRect.set(footCloseRect.left - dp(6f) - dockW, footCenterY - pillH / 2f, footCloseRect.left - dp(6f), footCenterY + pillH / 2f)
-        } else {
-            footDockRect.set(left, footCenterY - pillH / 2f, left + dockW, footCenterY + pillH / 2f)
-            footCloseRect.set(footDockRect.right + dp(6f), footCenterY - pillH / 2f, footDockRect.right + dp(6f) + closeW, footCenterY + pillH / 2f)
-        }
+        val source = st.panelSource ?: return
+        rebuildDialogueLayout(st, source)
+        rebuildFullLayout(st, source)
     }
 
-    private var dialogueTitleRect = RectF()
-    private var dialogueTitleText: String = ""
-    private var dialogueTitleDot: Float = 0f
-
-    private fun rebuildFull(st: BubbleStageState) {
-        isDialogue = false
-        val panel = st.panelSource ?: return
-        val screenW = st.screenWidth.toFloat()
-        val panelW = min(dp(338f), screenW - dp(24f))
-        cardWidth = panelW - dp(20f)
-        cards = buildCards(panel.items, cardWidth)
-        listContentHeight = contentHeight(cards)
-        val headH = dp(52f)
-        val subH = dp(30f)
-        val padTop = dp(9f)
-        val padBottom = dp(11f)
-        val naturalH = headH + subH + padTop + listContentHeight + padBottom
-        val maxH = st.screenHeight * (cfg.fullHeightPercent / 100f)
-        val panelH = min(naturalH, maxH).coerceAtLeast(dp(132f))
-        val left = if (cfg.dockOnLeft) dp(12f) else screenW - dp(12f) - panelW
-        val top =
-            if (cfg.stackYPercent < 48) {
-                (st.safeTop + dp(8f)).toFloat()
+    private fun rebuildDockGeometry(st: BubbleStageState) {
+        val sources = st.dockedSources
+        val (w, h) = painter.dockGroupSize(st.cfg, sources.size)
+        val top = st.dockTopPx
+        val left =
+            if (st.cfg.dockOnLeft) {
+                dp(0f)
             } else {
-                (st.screenHeight - st.safeBottom - dp(12f) - panelH).coerceAtLeast(st.safeTop + dp(4f))
+                st.screenWidth - w
             }
-        panelRect.set(left, top, left + panelW, top + panelH)
-        val listTopY = top + headH + subH
-        val listH = (panelH - headH - subH - padTop - padBottom).coerceAtLeast(dp(20f))
-        panelListRect.set(left + dp(10f), listTopY + padTop, left + panelW - dp(10f), listTopY + padTop + listH)
-        listLeft = panelListRect.left
-        listTop = panelListRect.top
-        listViewportHeight = panelListRect.height()
-        maxScroll = max(0f, listContentHeight - listViewportHeight)
+        dockGroupRect.set(left, top, left + w, top + h)
+        dockCellRects = painter.dockGroupCellRects(st.cfg, dockGroupRect, sources.size)
+        dockSlice = sliceDockGroup(sources)
+    }
 
-        // 顶部按钮：「收起」「贴边」从右往左排。
-        val pillH = dp(26f)
-        val centerY = top + dp(13f) + dp(27f) / 2f + dp(2f)
-        val dockW = measurePill("贴边", sp(11f), dp(9f))
-        val collapseW = measurePill("收起", sp(11f), dp(9f))
-        fullDockRect.set(left + panelW - dp(13f) - dockW, centerY - pillH / 2f, left + panelW - dp(13f), centerY + pillH / 2f)
-        fullCollapseRect.set(fullDockRect.left - dp(5f) - collapseW, centerY - pillH / 2f, fullDockRect.left - dp(5f), centerY + pillH / 2f)
-        textPaint.textSize = sp(10.5f)
-        textPaint.isFakeBoldText = true
-        val removeW = textPaint.measureText("此来源移出")
-        val subCenterY = top + headH + subH / 2f
-        fullRemoveRect.set(
-            left + panelW - dp(13f) - removeW - dp(8f),
-            subCenterY - dp(14f),
-            left + panelW - dp(13f) + dp(4f),
-            subCenterY + dp(14f),
+    private fun rebuildDialogueLayout(st: BubbleStageState, source: BubbleSource) {
+        val l = dialogueLayout
+        val rows = st.cfg.dialogueVisibleRows.coerceIn(1, 2)
+        val h = dp(BubbleV41Math.dialoguePanelHeightDp(rows))
+        var w = dp(st.cfg.dialogueWidthDp.toFloat()).coerceAtMost(st.screenWidth - dp(24f))
+        val gap = dp(st.cfg.bubbleGapDp.toFloat())
+        val tileW = painter.bubbleTileWidth(st.cfg)
+        val tileH = painter.bubbleTileHeight(st.cfg)
+        val maxPanelW = (st.screenWidth - dp(20f) - tileW - gap).coerceAtLeast(dp(180f))
+        w = w.coerceAtMost(maxPanelW)
+        val bubbleLeft =
+            if (st.cfg.dockOnLeft) dp(8f) else st.screenWidth - dp(8f) - tileW
+        val bubbleTop =
+            (st.screenHeight * st.cfg.stackYPercent / 100f).coerceIn(st.safeTop.toFloat(), max(st.safeTop.toFloat(), st.screenHeight - st.safeBottom - tileH))
+        val leftRaw =
+            if (st.cfg.dockOnLeft) bubbleLeft + tileW + gap else bubbleLeft - gap - w
+        val left = leftRaw.coerceIn(dp(8f), (st.screenWidth - w - dp(8f)).coerceAtLeast(dp(8f)))
+        val top = (bubbleTop - dp(2f)).coerceIn(
+            st.safeTop + dp(2f),
+            max(st.safeTop + dp(2f), st.screenHeight - st.safeBottom - h - dp(4f)),
         )
+        l.rect.set(left, top, left + w, top + h)
+        layoutHeaderButtons(l, st.cfg, BubbleStageMode.DIALOGUE)
+        l.listRect.set(
+            l.rect.left + dp(8f),
+            l.rect.top + dp(BubbleV41Math.DIALOGUE_HEAD_DP),
+            l.rect.right - dp(8f),
+            l.rect.top + dp(BubbleV41Math.DIALOGUE_HEAD_DP) + dp(rows * 44f + (rows - 1) * 4f),
+        )
+        l.cards.clear()
     }
 
-    private fun measurePill(text: String, textSize: Float, padH: Float): Float {
-        buttonTextPaint.textSize = textSize
-        return buttonTextPaint.measureText(text) + padH * 2f
-    }
-
-    private fun contentHeight(layouts: List<CardLayout>): Float {
-        if (layouts.isEmpty()) return 0f
-        val gap = dp(8f)
-        var total = 0f
-        layouts.forEachIndexed { index, card ->
-            total += card.height + if (index < layouts.lastIndex) gap else 0f
+    private fun layoutHeaderButtons(l: PanelLayout, cfg: BubbleV4Settings, mode: BubbleStageMode) {
+        val top = l.rect.top + dp(7f)
+        val bottom = top + dp(24f)
+        val closeSize = dp(24f)
+        l.closeRect.set(l.rect.right - dp(10f) - closeSize, top, l.rect.right - dp(10f), bottom)
+        textPaint.textSize = sp(11f)
+        if (mode == BubbleStageMode.DIALOGUE) {
+            val w = textPaint.measureText("展开") + dp(20f)
+            l.growRect.set(l.closeRect.left - dp(4f) - w, top, l.closeRect.left - dp(4f), bottom)
+        } else {
+            val wDock = textPaint.measureText("贴边") + dp(20f)
+            l.dockRect.set(l.closeRect.left - dp(4f) - wDock, top, l.closeRect.left - dp(4f), bottom)
+            val wShrink = textPaint.measureText("收起") + dp(20f)
+            l.shrinkRect.set(l.dockRect.left - dp(4f) - wShrink, top, l.dockRect.left - dp(4f), bottom)
         }
-        return total
     }
 
-    private fun buildCards(items: List<BubbleItem>, width: Float): List<CardLayout> {
-        if (items.isEmpty() || width <= 0f) return emptyList()
-        val padL = dp(12f)
-        val padR = dp(31f)
-        val padV = dp(10f)
-        val textW = (width - padL - padR).toInt().coerceAtLeast(1)
-        val headH = sp(10.5f) * 1.30f
-        val gap = dp(8f)
+    private fun rebuildFullLayout(st: BubbleStageState, source: BubbleSource) {
+        val l = fullLayout
+        val w = min(dp(360f), st.screenWidth - dp(20f))
+        val left = (st.screenWidth - w) / 2f
+        val topMin = st.safeTop + dp(4f)
+        val ime = st.imeInsetPx.coerceAtLeast(0).toFloat()
+        val bottomLimit = st.screenHeight - max(st.safeBottom.toFloat(), ime) - dp(6f)
+        val maxH = st.screenHeight * st.cfg.fullHeightPercent / 100f
+        val availableH = (bottomLimit - topMin).coerceAtLeast(dp(180f))
+        var h = min(maxH, availableH)
+        var top =
+            (st.screenHeight * st.cfg.stackYPercent / 100f - dp(26f)).coerceIn(
+                topMin,
+                max(topMin, bottomLimit - h),
+            )
+        if (ime > 0f) {
+            h = min(maxH, availableH)
+            top = topMin.coerceAtLeast(bottomLimit - h)
+        }
+        l.rect.set(left, top, left + w, top + h)
+        layoutHeaderButtons(l, st.cfg, BubbleStageMode.FULL)
+        val replyActive = st.replyItemKey != null
+        var listBottom = l.rect.bottom - dp(8f)
+        if (replyActive) {
+            val bh = dp(42f)
+            l.replyBarRect.set(l.rect.left + dp(12f), l.rect.bottom - dp(10f) - bh, l.rect.right - dp(12f), l.rect.bottom - dp(10f))
+            listBottom = l.replyBarRect.top - dp(6f)
+        } else {
+            l.replyBarRect.setEmpty()
+        }
+        l.listRect.set(l.rect.left, l.rect.top + dp(BubbleV41Math.DIALOGUE_HEAD_DP), l.rect.right, max(l.rect.top + dp(50f), listBottom))
+        l.cards.clear()
+        val cardW = w - dp(24f)
+        val cardX = l.rect.left + dp(12f)
         var y = 0f
-        val result = ArrayList<CardLayout>(items.size)
-        items.forEach { item ->
-            val payload = item.payload
-            val titleText = payload.title.ifBlank { payload.appName }
-            titlePaint.textSize = sp(13.5f)
-            titlePaint.isFakeBoldText = true
+        val maxLines = st.cfg.fullBodyMaxLines
+        source.items.forEach { item ->
+            val cardTop = y
+            val xSize = dp(20f)
+            // 卡片内的坐标统一相对卡片左上角，绘制/命中时再平移。
+            val xRect = RectF(cardW - dp(8f) - xSize, dp(8f), cardW - dp(8f), dp(8f) + xSize)
+            val titleWidth = max(dp(80f), cardW - dp(20f) - dp(30f)).toInt()
+            titlePaint.textSize = sp(13f)
+            val titleText = item.payload.title.ifBlank { item.payload.appName.ifBlank { item.packageName } }
             val titleLayout =
-                StaticLayout.Builder
-                    .obtain(titleText, 0, titleText.length, titlePaint, textW)
+                StaticLayout.Builder.obtain(titleText, 0, titleText.length, titlePaint, titleWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setIncludePad(false)
+                    .setLineSpacing(0f, 1.15f)
                     .setMaxLines(2)
                     .setEllipsize(TextUtils.TruncateAt.END)
-                    .setIncludePad(false)
                     .build()
-            bodyPaint.textSize = sp(12.3f)
-            val bodyText = payload.body
-            val bodyLayout =
-                if (bodyText.isNotEmpty()) {
-                    val maxLines = cfg.fullBodyMaxLines
-                    val builder =
-                        StaticLayout.Builder
-                            .obtain(bodyText, 0, bodyText.length, bodyPaint, textW)
-                            .setIncludePad(false)
-                            .setLineSpacing(0f, 1.18f)
-                    if (maxLines > 0) {
-                        builder.setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END)
-                    }
-                    builder.build()
-                } else {
-                    null
-                }
+            val titleTop = dp(40f)
             val titleH = titleLayout.height.toFloat()
-            val bodyH = (bodyLayout?.height ?: 0).toFloat()
-            val height = padV + headH + dp(2f) + titleH + if (bodyH > 0f) dp(3f) + bodyH else 0f + padV
-            val xRect = RectF(width - dp(7f) - dp(22f), dp(7f), width - dp(7f), dp(7f) + dp(22f))
-            result += CardLayout(item, y, height, titleLayout, bodyLayout, titleH, bodyH, xRect)
-            y += height + gap
+            val bodyTop = titleTop + titleH + dp(4f)
+            val bodyText = item.payload.body
+            val bodyLayout =
+                if (bodyText.isBlank()) {
+                    null
+                } else {
+                    bodyPaint.textSize = sp(11.5f)
+                    val builder =
+                        StaticLayout.Builder.obtain(bodyText, 0, bodyText.length, bodyPaint, cardW.toInt() - dp(20f).toInt())
+                            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                            .setIncludePad(false)
+                            .setLineSpacing(0f, 1.2f)
+                            .setEllipsize(TextUtils.TruncateAt.END)
+                    if (maxLines > 0) builder.setMaxLines(maxLines)
+                    builder.build()
+                }
+            val bodyH = bodyLayout?.height?.toFloat() ?: 0f
+            val chipsTop = bodyTop + bodyH + dp(8f)
+            val chips = buildChips(item, cardW, chipsTop)
+            val chipsBottom =
+                if (chips.isEmpty()) chipsTop - dp(8f) else chips.maxOf { it.rect.bottom }
+            val cardH = (chipsBottom + dp(10f)).coerceAtLeast(dp(58f))
+            l.cards += CardLayout(item, cardTop, cardH, titleLayout, bodyLayout, titleTop, bodyTop, xRect, chips)
+            y = cardTop + cardH + dp(8f)
+        }
+        l.contentHeight = max(0f, (if (l.cards.isEmpty()) 0f else l.cards.last().top + l.cards.last().height) + dp(8f))
+    }
+
+    private fun buildChips(item: BubbleItem, cardW: Float, top: Float): List<ChipLayout> {
+        val specs = ArrayList<Triple<ChipKind, String, Int>>()
+        val reply = item.replyAction
+        if (reply != null) specs += Triple(ChipKind.REPLY, "浮窗回复", -1) else specs += Triple(ChipKind.OPEN, "打开应用回复", -1)
+        item.customActions.forEach { action -> specs += Triple(ChipKind.ACTION, action.label, item.actions.indexOf(action)) }
+        val result = ArrayList<ChipLayout>(specs.size)
+        val gapX = dp(6f)
+        val gapY = dp(6f)
+        val chipH = dp(28f)
+        chipPaint.textSize = sp(11f)
+        val left = dp(10f)
+        val maxRight = cardW - dp(10f)
+        // 第一行紧跟正文，多出来的 chip 换行到第二行（最多两行）。
+        var x = left
+        var y = top
+        var rows = 0
+        specs.forEach { (kind, label, index) ->
+            val w = min(maxRight - left, chipPaint.measureText(label) + dp(22f))
+            if (x > left && x + w > maxRight) {
+                rows++
+                if (rows >= 2) return@forEach
+                x = left
+                y += chipH + gapY
+            }
+            result += ChipLayout(kind, label, index, RectF(x, y, x + w, y + chipH))
+            x += w + gapX
         }
         return result
     }
@@ -468,642 +506,990 @@ internal class BubbleStageView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val st = state ?: return
-        when (st.mode) {
-            BubbleStageMode.DOCK -> drawDockStage(canvas, st)
-            BubbleStageMode.DIALOGUE -> drawDialogueStage(canvas, st)
-            BubbleStageMode.FULL -> drawFullStage(canvas, st)
-        }
         val now = SystemClock.uptimeMillis()
-        val flashing = flashKey != null && flashStart > 0L && now - flashStart < 900L
-        val breathing =
-            st.mode == BubbleStageMode.DOCK &&
-                cfg.motion &&
-                st.breatheKey != null &&
-                st.breatheStartMs >= 0L &&
-                now - st.breatheStartMs < 900L
-        if ((flashing || breathing) && cfg.motion) postInvalidateOnAnimation()
+        var keepAnimating = false
+        when (st.mode) {
+            BubbleStageMode.DOCK -> {
+                keepAnimating = drawDockStage(canvas, st, now)
+            }
+            else -> {
+                keepAnimating = drawPanelStage(canvas, st, now)
+            }
+        }
+        if (flashStart > 0L && now - flashStart < FLASH_MS) keepAnimating = true else if (now - flashStart >= FLASH_MS) flashStart = -1L
+        if (keepAnimating) postInvalidateOnAnimation()
     }
 
-    private fun drawScrim(canvas: Canvas, color: Int) {
+    private fun drawScrim(canvas: Canvas, st: BubbleStageState, alpha: Float) {
         fillPaint.shader = null
-        fillPaint.color = color
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillPaint)
+        fillPaint.color = Color.argb((255 * alpha).toInt().coerceIn(0, 255), 10, 12, 20)
+        canvas.drawRect(0f, 0f, st.screenWidth.toFloat(), st.screenHeight.toFloat(), fillPaint)
     }
 
-    private fun drawDockStage(canvas: Canvas, st: BubbleStageState) {
-        drawScrim(canvas, COLOR_SCRIM_DOCK)
-        drawBubbles(canvas, sourceKey = null)
-        val breatheT = stageBreatheT(st)
-        painter.drawDockGroup(
-            canvas = canvas,
-            rect = dockGroupRect,
-            docked = st.dockedSources,
-            cfg = cfg,
-            onLeft = cfg.dockOnLeft,
-            breatheKey = st.breatheKey,
-            breatheT = breatheT,
-        )
+    private fun drawDockStage(canvas: Canvas, st: BubbleStageState, now: Long): Boolean {
+        drawScrim(canvas, st, 0.14f)
+        val handleAlpha = (255 * st.cfg.handleOpacity() / 100f).toInt().coerceIn(0, 255)
+        val opacitySave =
+            if (handleAlpha < 255) canvas.saveLayerAlpha(0f, 0f, st.screenWidth.toFloat(), st.screenHeight.toFloat(), handleAlpha) else -1
+        val rawClose = dockCloseStart
+        var rawMs: Float
+        var style: String? = st.dockMorphStyle
+        var animating = false
+        if (rawClose >= 0L) {
+            val total = DOCK_CLOSE_MS
+            rawMs = (now - rawClose).toFloat()
+            animating = rawMs < total
+            if (!animating && !dockCloseNotified) {
+                dockCloseNotified = true
+                post { host.onDockCollapse() }
+            }
+            rawMs = (total - rawMs.coerceIn(0f, total.toFloat()))
+            if (style == null) style = st.cfg.dockHandleStyle
+        } else if (st.cfg.motion && style != null && st.dockMorphStartMs > 0L) {
+            val total = BubbleV41Math.DOCK_OPEN_MS
+            rawMs = (now - st.dockMorphStartMs).coerceAtLeast(0).toFloat()
+            animating = rawMs < total
+            rawMs = rawMs.coerceIn(0f, total.toFloat())
+        } else {
+            rawMs = 99999f
+            style = null
+        }
+        val raw01 = (rawMs / BubbleV41Math.DOCK_OPEN_MS.toFloat()).coerceIn(0f, 1f)
+        val sources = st.dockedSources
+        val slice = dockSlice
+        val group = dockGroupRect
+        val onLeft = st.cfg.dockOnLeft
+        val dir = if (onLeft) -1f else 1f
+        val inward = -dir
+        val iconSize = dp(st.cfg.dockIconSizeDp.toFloat())
+        val gap = dp(st.cfg.dockIconSpacingDp.toFloat())
+        val step = iconSize + gap
+        // 1) 底板：胶囊/细条从贴边中点生长；图标把手淡入。
+        val bgAlpha =
+            when (style) {
+                BubbleV4Settings.DOCK_STYLE_CAPSULE, BubbleV4Settings.DOCK_STYLE_BAR -> easePanel((rawMs / 270f).coerceIn(0f, 1f))
+                BubbleV4Settings.DOCK_STYLE_ICON -> easePanel(raw01)
+                else -> 1f
+            }
+        drawDockGroupBackground(canvas, st, style, rawMs, bgAlpha)
+        // 2) 各个单元格。
+        val cells = dockCellRects
+        val pulse = if (st.cfg.motion) painter.breathePulse(if (st.breatheStartMs > 0L) (SystemClock.uptimeMillis() - st.breatheStartMs) / BREATHE_TOTAL_MS else -1f) else 0f
+        for (index in cells.indices) {
+            val cell = cells[index]
+            val isMore = index >= slice.visible.size
+            val src = if (isMore) null else slice.visible.getOrNull(index)
+            var dx = 0f
+            var dy = 0f
+            var scale = 1f
+            var alpha = 1f
+            if (style == BubbleV4Settings.DOCK_STYLE_ICON) {
+                val delay = index * 0.12f
+                val local = if (raw01 >= 1f) 1f else ((raw01 - delay) / (1f - delay)).coerceIn(0f, 1f)
+                val eased = dockCellEase(local)
+                dx += dir * iconSize * 0.68f * (1f - eased)
+                dy += (-index * step * 0.86f - dp(8f)) * (1f - eased)
+                scale *= 0.82f + 0.18f * eased
+                alpha *= 0.25f + 0.75f * eased
+            } else if (style == BubbleV4Settings.DOCK_STYLE_CAPSULE || style == BubbleV4Settings.DOCK_STYLE_BAR) {
+                val startMs = 95f + index * 45f
+                val local = ((rawMs - startMs) / 220f).coerceIn(0f, 1f)
+                val eased = easePanel(local)
+                dx += dir * iconSize * 0.55f * (1f - eased)
+                scale *= 0.55f + 0.45f * eased
+                alpha *= 0.2f + 0.8f * eased
+            }
+            if (alpha <= 0.005f) continue
+            val isBreathe = src != null && st.breatheKey == src.key && pulse > 0f
+            if (isBreathe) dx += inward * dp(10f) * pulse
+            canvas.save()
+            if (alpha < 0.999f) {
+                canvas.saveLayerAlpha(cell.left - dp(24f), cell.top - dp(24f), cell.right + dp(24f), cell.bottom + dp(24f), (alpha * 255).toInt().coerceIn(0, 255))
+            }
+            if (scale != 1f) {
+                canvas.translate(cell.centerX() + dx, cell.centerY() + dy)
+                canvas.scale(scale, scale)
+                canvas.translate(-cell.centerX(), -cell.centerY())
+            } else if (dx != 0f || dy != 0f) {
+                canvas.translate(dx, dy)
+            }
+            if (src == null) {
+                painter.drawDockMoreCell(canvas, cell, slice.overflow, st.cfg, onLeft)
+            } else {
+                painter.drawDockCell(canvas, cell, src, st.cfg, onLeft, index == 0, isBreathe, false)
+            }
+            canvas.restore()
+            if (alpha < 0.999f) canvas.restore()
+        }
+        if (opacitySave >= 0) canvas.restoreToCount(opacitySave)
+        return animating || (st.cfg.motion && st.breatheStartMs > 0L && (now - st.breatheStartMs) < BREATHE_TOTAL_MS && st.breatheKey != null)
     }
 
-    private fun drawDialogueStage(canvas: Canvas, st: BubbleStageState) {
-        drawScrim(canvas, COLOR_SCRIM_DIALOGUE)
-        val panel = st.panelSource ?: return
-        drawBubbles(canvas, sourceKey = panel.key)
-        drawDialogue(canvas, st, panel)
+    private fun dockCellEase(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        // cubic-bezier(.2,.9,.25,1.05) 的轻量近似：easeOutBack。
+        val s = 1.05f
+        val u = c - 1f
+        return 1f + (s + 1f) * u * u * u + s * u * u
     }
 
-    private fun drawFullStage(canvas: Canvas, st: BubbleStageState) {
-        drawScrim(canvas, COLOR_SCRIM_FULL)
-        val panel = st.panelSource ?: return
-        drawFullPanel(canvas, st, panel)
+    private fun drawDockGroupBackground(canvas: Canvas, st: BubbleStageState, style: String?, rawMs: Float, alpha: Float) {
+        if (alpha <= 0.001f) return
+        val rect = dockGroupRect
+        val onLeft = st.cfg.dockOnLeft
+        val inward = if (onLeft) 1f else -1f
+        canvas.save()
+        if (alpha < 0.999f) {
+            canvas.saveLayerAlpha(rect.left - dp(10f), rect.top - dp(10f), rect.right + dp(10f), rect.bottom + dp(10f), (alpha * 255).toInt().coerceIn(0, 255))
+        }
+        if (style == BubbleV4Settings.DOCK_STYLE_CAPSULE || style == BubbleV4Settings.DOCK_STYLE_BAR) {
+            val e = easePanel((rawMs / 270f).coerceIn(0f, 1f))
+            val sx = BubbleV41Math.lerp(0.4f, 1f, e)
+            val sy = BubbleV41Math.lerp(0.12f, 1f, e)
+            val edgeX = if (onLeft) 0f else st.screenWidth.toFloat()
+            val startY = if (st.dockMorphCenterY > 0f) st.dockMorphCenterY else st.dockTopPx + rect.height() / 2f
+            val cx = BubbleV41Math.lerp(edgeX, rect.centerX(), e)
+            val cy = BubbleV41Math.lerp(startY, rect.centerY(), e)
+            canvas.translate(cx, cy)
+            canvas.scale(sx, sy)
+            canvas.translate(-rect.width() / 2f, -rect.height() / 2f)
+            drawDockGroupBox(canvas, RectF(0f, 0f, rect.width(), rect.height()), onLeft)
+        } else {
+            val e = easePanel((rawMs / 270f).coerceIn(0f, 1f))
+            val scale = if (style == BubbleV4Settings.DOCK_STYLE_ICON) BubbleV41Math.lerp(0.86f, 1f, e) else 1f
+            val edgeX = if (onLeft) rect.left else rect.right
+            val cx = BubbleV41Math.lerp(edgeX, rect.centerX(), e)
+            val cy = rect.centerY()
+            canvas.translate(cx, cy)
+            canvas.scale(scale, scale)
+            canvas.translate(-rect.width() / 2f, -rect.height() / 2f)
+            drawDockGroupBox(canvas, RectF(0f, 0f, rect.width(), rect.height()), onLeft)
+        }
+        canvas.restore()
+        if (alpha < 0.999f) canvas.restore()
     }
 
-    private fun drawBubbles(canvas: Canvas, sourceKey: String?) {
-        if (bubbleSourceList.isEmpty()) return
-        val geom = painter.stackGeometry(cfg, bubbleSourceList.size)
-        for (index in bubbleSourceList.indices) {
-            val item = bubbleBoxes.getOrNull(index) ?: continue
-            val source = bubbleSourceList[index]
-            val dimmed = sourceKey != null && source.key != sourceKey
+    private fun drawDockGroupBox(canvas: Canvas, rect: RectF, onLeft: Boolean) {
+        val radii =
+            if (onLeft) {
+                floatArrayOf(0f, 0f, dp(24f), dp(24f), dp(24f), dp(24f), 0f, 0f)
+            } else {
+                floatArrayOf(dp(24f), dp(24f), 0f, 0f, 0f, 0f, dp(24f), dp(24f))
+            }
+        fillPaint.shader = null
+        fillPaint.color = 0x2A0F121C
+        tmpRect.set(rect.left, rect.top + dp(8f), rect.right, rect.bottom + dp(8f))
+        canvas.drawRoundRect(tmpRect, dp(24f), dp(24f), fillPaint)
+        fillPaint.color = 0xF7FBFBFE.toInt()
+        path.reset()
+        path.addRoundRect(rect, radii, Path.Direction.CW)
+        canvas.drawPath(path, fillPaint)
+        strokePaint.color = 0xEBFFFFFF.toInt()
+        strokePaint.strokeWidth = dp(1f)
+        canvas.drawPath(path, strokePaint)
+    }
+
+    // ---------------------------------------------------------------- 面板绘制
+
+    private fun drawPanelStage(canvas: Canvas, st: BubbleStageState, now: Long): Boolean {
+        val targetLayout = currentLayout() ?: return false
+        var keep = false
+        val morphing = morphStart > 0L && morphToMode != null && (now - morphStart) < BubbleV41Math.FULL_MORPH_MS
+        val displayRect = RectF()
+        val radius: Float
+        var contentAlphaFrom = 0f
+        var focusMode = st.mode
+        if (morphing) {
+            keep = true
+            val raw = ((now - morphStart) / BubbleV41Math.FULL_MORPH_MS.toFloat()).coerceIn(0f, 1f)
+            val p = easePanel(raw)
+            BubbleV41Math.lerpRect(
+                morphFromRect.left, morphFromRect.top, morphFromRect.right, morphFromRect.bottom,
+                targetLayout.rect.left, targetLayout.rect.top, targetLayout.rect.right, targetLayout.rect.bottom,
+                p,
+                LERP_OUT,
+            )
+            displayRect.set(LERP_OUT[0], LERP_OUT[1], LERP_OUT[2], LERP_OUT[3])
+            radius = BubbleV41Math.lerp(dp(BubbleV41Math.DIALOGUE_RADIUS_DP), dp(BubbleV41Math.FULL_RADIUS_DP), p)
+            contentAlphaFrom = 1f - p
+            drawFocusBubbles(canvas, st, st.mode, p >= 0.5f)
+            drawScrim(canvas, st, 0.15f)
+            drawPanelBackground(canvas, displayRect, radius)
+            val oldMode = morphFromMode
+            val oldLayout =
+                when (oldMode) {
+                    BubbleStageMode.DIALOGUE -> dialogueLayout
+                    BubbleStageMode.FULL -> fullLayout
+                    else -> null
+                }
+            if (oldMode != null && oldLayout != null && contentAlphaFrom > 0.01f) {
+                drawPanelContentScaled(canvas, oldMode, oldLayout, displayRect, contentAlphaFrom, now)
+            }
+            drawPanelContentScaled(canvas, st.mode, targetLayout, displayRect, p, now)
+        } else {
+            if (morphStart > 0L) {
+                morphStart = -1L
+                morphFromMode = null
+                morphToMode = null
+            }
+            displayRect.set(targetLayout.rect)
+            radius = dp(if (st.mode == BubbleStageMode.DIALOGUE) BubbleV41Math.DIALOGUE_RADIUS_DP else BubbleV41Math.FULL_RADIUS_DP)
+            drawFocusBubbles(canvas, st, st.mode, true)
+            drawScrim(canvas, st, 0.15f)
+            drawPanelBackground(canvas, displayRect, radius)
+            drawPanelContentScaled(canvas, st.mode, targetLayout, displayRect, 1f, now)
+        }
+        lastDrawRect.set(displayRect)
+        hasLastDrawRect = true
+        if (scrollAnimStart > 0L) {
+            if (now - scrollAnimStart < BubbleV41Math.DIALOGUE_SCROLL_ANIM_MS) keep = true else scrollAnimStart = -1L
+        }
+        if (flashStart > 0L && now - flashStart < FLASH_MS) keep = true
+        return keep
+    }
+
+    private val lerpBuffer = FloatArray(4)
+    private val LERP_OUT: FloatArray get() = lerpBuffer
+
+    private fun drawFocusBubbles(canvas: Canvas, st: BubbleStageState, mode: BubbleStageMode, sourceActive: Boolean) {
+        if (st.bubbleSources.isEmpty()) return
+        val geom = painter.stackGeometry(st.cfg, st.bubbleSources.size)
+        bubbleBoxes = geom.boxes
+        st.bubbleSources.forEachIndexed { index, src ->
+            val box = geom.boxes.getOrNull(index) ?: return@forEachIndexed
+            val tile = RectF(box.tile)
+            tile.offset(st.bubbleOriginX, st.bubbleOriginY)
+            val tag = box.tag?.let { RectF(it).apply { offset(st.bubbleOriginX, st.bubbleOriginY) } }
+            val isSource = st.panelSource?.key == src.key
             painter.drawBubbleItem(
-                canvas = canvas,
-                tile = item.tile,
-                tag = item.tag,
-                contentWidth = geom.contentWidth,
-                source = source,
-                cfg = cfg,
-                opts =
-                    BubbleDrawOptions(
-                        onLeft = cfg.dockOnLeft,
-                        isSource = sourceKey != null && source.key == sourceKey,
-                        dimmed = dimmed,
-                    ),
+                canvas,
+                tile,
+                tag,
+                geom.contentWidth,
+                src,
+                st.cfg,
+                BubbleDrawOptions(
+                    onLeft = st.cfg.dockOnLeft,
+                    isSource = isSource && sourceActive,
+                    dimmed = !isSource,
+                ),
             )
         }
     }
 
-    private fun stageBreatheT(st: BubbleStageState): Float {
-        if (!cfg.motion || st.breatheKey == null || st.breatheStartMs < 0L) return -1f
-        val t = (SystemClock.uptimeMillis() - st.breatheStartMs) / BREATHE_TOTAL_MS
-        return if (t in 0f..0.999f) t else -1f
+    private fun drawPanelBackground(canvas: Canvas, rect: RectF, radius: Float) {
+        fillPaint.shader = null
+        // 柔和投影（分层叠加，避免依赖 elevation）。
+        fillPaint.color = 0x1F0F121C
+        tmpRect.set(rect.left - dp(6f), rect.top + dp(10f), rect.right + dp(6f), rect.bottom + dp(18f))
+        canvas.drawRoundRect(tmpRect, radius + dp(6f), radius + dp(6f), fillPaint)
+        fillPaint.color = 0x140F121C
+        tmpRect.set(rect.left - dp(2f), rect.top + dp(5f), rect.right + dp(2f), rect.bottom + dp(10f))
+        canvas.drawRoundRect(tmpRect, radius + dp(2f), radius + dp(2f), fillPaint)
+        fillPaint.color = 0xFAFBFCFE.toInt()
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        strokePaint.color = 0xEBFFFFFF.toInt()
+        strokePaint.strokeWidth = dp(1f)
+        canvas.drawRoundRect(rect, radius, radius, strokePaint)
     }
 
-    private fun drawDialogue(canvas: Canvas, st: BubbleStageState, panel: BubbleSource) {
-        val sideLeft = cfg.dockOnLeft
-        // 头部：标题胶囊 + 全部消息按钮
-        val titleRect = dialogueTitleRect
-        drawFrostedPill(canvas, titleRect, 0xD9FAFAFC.toInt(), dp(0.5f))
-        textPaint.textSize = sp(10.5f)
-        textPaint.isFakeBoldText = true
-        textPaint.color = 0xFF3C3C47.toInt()
-        val dotR = dialogueTitleDot / 2f
-        fillPaint.shader = null
-        fillPaint.color = painter.appColor(panel)
-        canvas.drawCircle(titleRect.left + dp(9f) + dotR, titleRect.centerY(), dotR, fillPaint)
-        val titleBaseline = titleRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
-        canvas.drawText(dialogueTitleText, titleRect.left + dp(9f) + dialogueTitleDot + dp(5f), titleBaseline, textPaint)
-
-        drawDarkPill(canvas, allBtnRect, "全部消息", sp(10f), dp(9f), primary = true)
-
-        // 消息详情气泡列
+    private fun drawPanelContentScaled(
+        canvas: Canvas,
+        mode: BubbleStageMode,
+        layout: PanelLayout,
+        displayRect: RectF,
+        alpha: Float,
+        now: Long,
+    ) {
+        if (alpha <= 0.01f || layout.rect.width() <= 0f || layout.rect.height() <= 0f) return
         val save = canvas.save()
-        canvas.clipRect(dialogueListRect)
-        drawCards(canvas, sideLeft, firstDetail = true)
+        canvas.clipRect(displayRect)
+        if (alpha < 0.999f) {
+            canvas.saveLayerAlpha(
+                displayRect.left,
+                displayRect.top,
+                displayRect.right,
+                displayRect.bottom,
+                (alpha * 255).toInt().coerceIn(0, 255),
+            )
+        }
+        canvas.translate(displayRect.left, displayRect.top)
+        canvas.scale(displayRect.width() / layout.rect.width(), displayRect.height() / layout.rect.height())
+        canvas.translate(-layout.rect.left, -layout.rect.top)
+        drawHeader(canvas, layout)
+        if (mode == BubbleStageMode.DIALOGUE) drawDialogueRows(canvas, layout, now) else drawFullCards(canvas, layout, now)
+        if (alpha < 0.999f) canvas.restore()
         canvas.restoreToCount(save)
+    }
 
-        // 首条详情气泡的小尾巴，指向来源气泡。
-        if (cards.isNotEmpty() && cards[0].top + dp(10f) >= scrollY - dp(20f)) {
-            val cardRight = threadRect.right - dp(9f)
-            val cardLeft = threadRect.left + dp(2f)
-            val tailY = firstDetailCardTop + dp(15f) - scrollY
-            if (tailY > threadRect.top + dp(28f) && tailY < threadRect.bottom - dp(28f)) {
-                fillPaint.shader = null
-                fillPaint.color = 0xF5FCFCFF.toInt()
-                path.reset()
-                if (!sideLeft) {
-                    path.moveTo(cardRight - dp(2f), tailY - dp(6f))
-                    path.lineTo(cardRight - dp(2f), tailY + dp(6f))
-                    path.lineTo(cardRight + dp(7f), tailY)
-                } else {
-                    path.moveTo(cardLeft + dp(2f), tailY - dp(6f))
-                    path.lineTo(cardLeft + dp(2f), tailY + dp(6f))
-                    path.lineTo(cardLeft - dp(7f), tailY)
-                }
-                path.close()
-                canvas.drawPath(path, fillPaint)
+    private fun drawHeader(canvas: Canvas, l: PanelLayout) {
+        val st = state ?: return
+        val src = st.panelSource ?: return
+        val cy = l.rect.top + dp(BubbleV41Math.DIALOGUE_HEAD_DP) / 2f
+        val iconSize = dp(22f)
+        val iconLeft = l.rect.left + dp(12f)
+        tmpRect.set(iconLeft, cy - iconSize / 2f, iconLeft + iconSize, cy + iconSize / 2f)
+        painter.drawAppIcon(canvas, tmpRect, src.latest.payload, src.appName, dp(7f), iconSize * 0.5f)
+        val actionsLeft =
+            when (l.mode) {
+                BubbleStageMode.DIALOGUE -> l.growRect.left
+                else -> l.shrinkRect.left
+            }
+        val textLeft = iconLeft + iconSize + dp(7f)
+        val textMax = (actionsLeft - dp(4f) - textLeft).coerceAtLeast(dp(30f))
+        val name = src.appName.ifBlank { src.packageName }
+        textPaint.textSize = sp(12.5f)
+        textPaint.isFakeBoldText = true
+        textPaint.color = COLOR_TEXT
+        val nameW = min(textPaint.measureText(name), textMax * 0.56f)
+        val nameText = ellipsize(name, textPaint, nameW)
+        val baseline = cy - (textPaint.ascent() + textPaint.descent()) / 2f
+        canvas.drawText(nameText, textLeft, baseline, textPaint)
+        val sub =
+            if (l.mode == BubbleStageMode.DIALOGUE) {
+                BubbleV41Math.dialogueSubtitle(
+                    st.dialogueScrollIndex,
+                    src.items.size,
+                    st.cfg.dialogueVisibleRows,
+                )
+            } else {
+                "展开详情 · ${src.items.size} 条"
+            }
+        textPaint.textSize = sp(9.5f)
+        textPaint.isFakeBoldText = false
+        textPaint.color = COLOR_SUB
+        val subLeft = textLeft + nameW + dp(6f)
+        val subMax = (actionsLeft - dp(4f) - subLeft).coerceAtLeast(0f)
+        if (subMax > dp(18f)) {
+            val subText = ellipsize(sub, textPaint, subMax)
+            val subBaseline = cy - (textPaint.ascent() + textPaint.descent()) / 2f
+            canvas.drawText(subText, subLeft, subBaseline, textPaint)
+        }
+        // 右侧操作按钮。
+        textPaint.textSize = sp(11f)
+        textPaint.isFakeBoldText = true
+        when (l.mode) {
+            BubbleStageMode.DIALOGUE -> drawPillButton(canvas, l.growRect, "展开", true)
+            else -> {
+                drawPillButton(canvas, l.shrinkRect, "收起", false)
+                drawPillButton(canvas, l.dockRect, "贴边", true)
             }
         }
-
-        // 底部按钮
-        drawLightPill(canvas, footDockRect, "收为贴边", sp(10.5f), dp(10f))
-        drawDarkPill(canvas, footCloseRect, "收起", sp(10.5f), dp(10f), primary = true)
+        drawCloseButton(canvas, l.closeRect)
     }
 
-    private fun drawFullPanel(canvas: Canvas, st: BubbleStageState, panel: BubbleSource) {
-        val sideLeft = cfg.dockOnLeft
-        // 面板阴影 + 背景
+    private fun drawPillButton(canvas: Canvas, rect: RectF, label: String, primary: Boolean) {
         fillPaint.shader = null
-        fillPaint.color = 0x330F121C
-        tmpRect.set(panelRect.left, panelRect.top + dp(10f), panelRect.right, panelRect.bottom + dp(10f))
-        canvas.drawRoundRect(tmpRect, dp(28f), dp(28f), fillPaint)
-        fillPaint.color = 0xF5F7F7FA.toInt()
-        canvas.drawRoundRect(panelRect, dp(28f), dp(28f), fillPaint)
-        strokePaint.color = 0xD1FFFFFF.toInt()
-        strokePaint.strokeWidth = dp(1f)
-        canvas.drawRoundRect(panelRect, dp(28f), dp(28f), strokePaint)
-
-        // 头部图标 + 标题 + 计数
-        val iconSize = dp(27f)
-        val iconLeft = panelRect.left + dp(13f)
-        val iconTop = panelRect.top + dp(13f)
-        tmpRect.set(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize)
-        painter.drawAppIcon(canvas, tmpRect, panel.latest.payload, panel.appName, dp(9f), iconSize * 0.46f)
-        val titleX = iconLeft + iconSize + dp(8f)
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = sp(14f)
-        textPaint.color = 0xFF1C1C22.toInt()
-        val titleMax = (fullCollapseRect.left - dp(6f) - titleX).coerceAtLeast(dp(40f))
-        val titleText = ellipsize("${panel.appName} · 全部消息", textPaint, titleMax)
-        canvas.drawText(titleText, titleX, iconTop + dp(12f), textPaint)
-        textPaint.isFakeBoldText = false
-        textPaint.textSize = sp(10.5f)
-        textPaint.color = 0xFF83838E.toInt()
-        canvas.drawText("${panel.count} 条", titleX, iconTop + dp(27f), textPaint)
-
-        drawLightPill(canvas, fullCollapseRect, "收起", sp(11f), dp(9f))
-        drawDarkPill(canvas, fullDockRect, "贴边", sp(11f), dp(9f), primary = true)
-
-        // 副标题行 + 分割线
-        val subCenterY = panelRect.top + dp(52f) + dp(15f)
-        fillPaint.color = 0x0F14141E
-        canvas.drawRect(panelRect.left + dp(1f), panelRect.top + dp(82f), panelRect.right - dp(1f), panelRect.top + dp(82f) + max(1f, dp(0.75f)), fillPaint)
-        textPaint.textSize = sp(10f)
-        textPaint.color = 0xFF8A8A95.toInt()
-        val hint = ellipsize("点消息直达来源 · 左滑清除通知 · × 仅移出气泡", textPaint, (fullRemoveRect.left - dp(8f) - (panelRect.left + dp(13f))).coerceAtLeast(dp(20f)))
-        val hintBaseline = subCenterY - (textPaint.ascent() + textPaint.descent()) / 2f
-        canvas.drawText(hint, panelRect.left + dp(13f), hintBaseline, textPaint)
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = sp(10.5f)
-        textPaint.color = BubblePainter.COLOR_ACCENT_BLUE_SOFT
-        val removeText = "此来源移出"
-        val removeX = fullRemoveRect.right - dp(4f) - textPaint.measureText(removeText)
-        canvas.drawText(removeText, removeX, hintBaseline, textPaint)
-
-        // 列表
-        val save = canvas.save()
-        canvas.clipRect(panelListRect)
-        if (cards.isEmpty()) {
-            textPaint.isFakeBoldText = false
-            textPaint.textSize = sp(12f)
-            textPaint.color = 0xFF8B8B96.toInt()
-            val emptyText = "没有可展示的消息"
-            canvas.drawText(emptyText, panelListRect.centerX() - textPaint.measureText(emptyText) / 2f, panelListRect.top + dp(32f), textPaint)
-        } else {
-            drawCards(canvas, sideLeft, firstDetail = false)
-        }
-        canvas.restoreToCount(save)
-    }
-
-    private fun drawCards(canvas: Canvas, sideLeft: Boolean, firstDetail: Boolean) {
-        if (cards.isEmpty()) return
-        val drawLeft = listLeft
-        val drawTop = listTop - scrollY
-        val gap = dp(8f)
-        for (index in cards.indices) {
-            val card = cards[index]
-            val top = drawTop + card.top
-            if (top + card.height < listTop - dp(2f) || top > listTop + listViewportHeight + dp(2f)) continue
-            val swipe = if (index == swipeIndex) swipeDx else 0f
-            drawCard(canvas, card, drawLeft + swipe, top, sideLeft, firstDetail && index == 0, swipe)
-        }
-    }
-
-    private fun drawCard(
-        canvas: Canvas,
-        card: CardLayout,
-        left: Float,
-        top: Float,
-        sideLeft: Boolean,
-        firstDetail: Boolean,
-        swipeDx: Float,
-    ) {
-        val w = cardWidth
-        val h = card.height
-        val save = canvas.save()
-        canvas.translate(left, top)
-
-        val flashT = if (card.item.notificationKey == flashKey && cfg.motion) {
-            val elapsed = SystemClock.uptimeMillis() - flashStart
-            if (elapsed in 0L..900L) 1f - elapsed / 900f else 0f
-        } else {
-            0f
-        }
-        val swipeProgress = (-swipeDx / dp(96f)).coerceIn(0f, 1f)
-        // 阴影
-        fillPaint.shader = null
-        fillPaint.color = 0x1A0F121C
-        canvas.drawRoundRect(RectF(dp(1f), dp(4f), w - dp(1f), h + dp(4f)), dp(15f), dp(15f), fillPaint)
-
-        // 背景：左滑时泛红，新消息时泛蓝。
-        var bg = 0xF5FCFCFF.toInt()
-        if (swipeProgress > 0f) bg = blendColor(bg, 0xFFFFE4E1.toInt(), swipeProgress * 0.9f)
-        if (flashT > 0f) bg = blendColor(bg, 0xFFDCEBFF.toInt(), flashT * 0.75f)
-        fillPaint.color = bg
-        if (firstDetail) {
-            val r = dp(18f)
-            val small = dp(6f)
-            val radii =
-                if (sideLeft) floatArrayOf(small, small, r, r, r, r, r, r) else floatArrayOf(r, r, small, small, r, r, r, r)
-            path.reset()
-            path.addRoundRect(0f, 0f, w, h, radii, Path.Direction.CW)
-            canvas.drawPath(path, fillPaint)
-            strokePaint.color = 0xF0FFFFFF.toInt()
-            strokePaint.strokeWidth = dp(1f)
-            canvas.drawPath(path, strokePaint)
-        } else {
-            val r = if (isDialogue) dp(18f) else dp(15f)
-            canvas.drawRoundRect(0f, 0f, w, h, r, r, fillPaint)
-            strokePaint.color = 0xE6FFFFFF.toInt()
-            strokePaint.strokeWidth = dp(1f)
-            canvas.drawRoundRect(0f, 0f, w, h, r, r, strokePaint)
-        }
-
-        // 头部：发送者 + 时间
-        val padL = dp(12f)
-        val padR = dp(31f)
-        val padV = dp(10f)
-        senderPaint.textSize = sp(10.5f)
-        timePaint.textSize = sp(10.5f)
-        val headBaseline = padV - senderPaint.ascent()
-        val senderText = ellipsize(card.item.payload.sender.ifBlank { card.item.payload.appName }, senderPaint, w - padL - padR - dp(46f))
-        canvas.drawText(senderText, padL, headBaseline, senderPaint)
-        val timeText = card.item.payload.time
-        if (timeText.isNotEmpty()) {
-            canvas.drawText(timeText, w - padR - timePaint.measureText(timeText), headBaseline, timePaint)
-        }
-
-        // 标题 / 正文
-        var y = padV + (sp(10.5f) * 1.30f) + dp(2f)
-        card.titleLayout?.let { layout ->
-            val s = canvas.save()
-            canvas.translate(padL, y)
-            layout.draw(canvas)
-            canvas.restoreToCount(s)
-        }
-        y += card.titleHeight
-        card.bodyLayout?.let { layout ->
-            y += dp(3f)
-            val s = canvas.save()
-            canvas.translate(padL, y)
-            layout.draw(canvas)
-            canvas.restoreToCount(s)
-        }
-
-        // × 仅移出气泡
-        val xc = card.xRect.centerX()
-        val yc = card.xRect.centerY()
-        fillPaint.color = 0x0F14141E
-        canvas.drawCircle(xc, yc, dp(11f), fillPaint)
-        strokePaint.color = 0xFF6F6F7A.toInt()
-        strokePaint.strokeWidth = dp(1.4f)
-        strokePaint.strokeCap = Paint.Cap.ROUND
-        val cross = dp(3.4f)
-        canvas.drawLine(xc - cross, yc - cross, xc + cross, yc + cross, strokePaint)
-        canvas.drawLine(xc - cross, yc + cross, xc + cross, yc - cross, strokePaint)
-        canvas.restoreToCount(save)
-    }
-
-    private fun drawFrostedPill(canvas: Canvas, rect: RectF, color: Int, radius: Float) {
-        fillPaint.shader = null
-        fillPaint.color = 0x1A0F121C
-        tmpRect.set(rect.left, rect.top + dp(2f), rect.right, rect.bottom + dp(2f))
-        canvas.drawRoundRect(tmpRect, rect.height() / 2f, rect.height() / 2f, fillPaint)
-        fillPaint.color = color
-        canvas.drawRoundRect(rect, radius.coerceAtLeast(rect.height() / 2f), radius.coerceAtLeast(rect.height() / 2f), fillPaint)
-    }
-
-    private fun drawLightPill(canvas: Canvas, rect: RectF, text: String, textSize: Float, padH: Float) {
-        drawFrostedPill(canvas, rect, 0xDFFAFAFC.toInt(), rect.height() / 2f)
-        buttonTextPaint.textSize = textSize
-        buttonTextPaint.color = 0xFF43434E.toInt()
-        val baseline = rect.centerY() - (buttonTextPaint.ascent() + buttonTextPaint.descent()) / 2f
-        canvas.drawText(text, rect.centerX(), baseline, buttonTextPaint)
-    }
-
-    private fun drawDarkPill(canvas: Canvas, rect: RectF, text: String, textSize: Float, padH: Float, primary: Boolean) {
-        fillPaint.shader = null
-        fillPaint.color = 0x33000000
-        tmpRect.set(rect.left, rect.top + dp(2f), rect.right, rect.bottom + dp(2f))
-        canvas.drawRoundRect(tmpRect, rect.height() / 2f, rect.height() / 2f, fillPaint)
-        fillPaint.color = if (primary) 0xFF1B1B20.toInt() else 0xF0FAFAFC.toInt()
+        fillPaint.color = if (primary) COLOR_BLUE else 0x140F121C
         canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fillPaint)
-        buttonTextPaint.textSize = textSize
-        buttonTextPaint.color = if (primary) 0xFFFFFFFF.toInt() else 0xFF43434E.toInt()
-        val baseline = rect.centerY() - (buttonTextPaint.ascent() + buttonTextPaint.descent()) / 2f
-        canvas.drawText(text, rect.centerX(), baseline, buttonTextPaint)
+        chipPaint.textSize = sp(11f)
+        chipPaint.color = if (primary) Color.WHITE else 0xFF3C3C46.toInt()
+        val baseline = rect.centerY() - (chipPaint.ascent() + chipPaint.descent()) / 2f
+        canvas.drawText(label, rect.centerX(), baseline, chipPaint)
+    }
+
+    private fun drawCloseButton(canvas: Canvas, rect: RectF) {
+        fillPaint.shader = null
+        fillPaint.color = 0x120F121C
+        canvas.drawCircle(rect.centerX(), rect.centerY(), rect.width() / 2f, fillPaint)
+        strokePaint.color = 0xFF6E6E7A.toInt()
+        strokePaint.strokeWidth = dp(1.5f)
+        val r = rect.width() * 0.2f
+        canvas.drawLine(rect.centerX() - r, rect.centerY() - r, rect.centerX() + r, rect.centerY() + r, strokePaint)
+        canvas.drawLine(rect.centerX() + r, rect.centerY() - r, rect.centerX() - r, rect.centerY() + r, strokePaint)
+    }
+
+    private fun drawDialogueRows(canvas: Canvas, l: PanelLayout, now: Long) {
+        val st = state ?: return
+        val src = st.panelSource ?: return
+        val items = src.items
+        val rows = st.cfg.dialogueVisibleRows.coerceIn(1, 2)
+        val stride = dp(BubbleV41Math.DIALOGUE_ROW_STRIDE_DP)
+        val rowH = dp(BubbleV41Math.DIALOGUE_ROW_DP)
+        var scrollPos =
+            if (scrollAnimStart > 0L) {
+                val raw = ((now - scrollAnimStart) / BubbleV41Math.DIALOGUE_SCROLL_ANIM_MS.toFloat()).coerceIn(0f, 1f)
+                BubbleV41Math.lerp(scrollFromIndex, scrollToIndex, panelEase.getInterpolation(raw))
+            } else {
+                scrollToIndex
+            }
+        scrollPos = scrollPos.coerceIn(0f, BubbleV41Math.maxDialogueScrollStart(items.size, rows).toFloat())
+        val viewport = l.listRect
+        val save = canvas.save()
+        canvas.clipRect(viewport)
+        val rowLeft = viewport.left
+        val rowW = viewport.width()
+        val flashNow = if (flashKey != null && flashStart > 0L) ((now - flashStart) / FLASH_MS.toFloat()).coerceIn(0f, 1f) else 1f
+        items.forEachIndexed { index, item ->
+            val top = viewport.top + index * stride - scrollPos * stride
+            val bottom = top + rowH
+            if (bottom < viewport.top - dp(2f) || top > viewport.bottom + dp(2f)) return@forEachIndexed
+            val offset = if (index == swipeIndex) swipeDx.coerceIn(-rowW, 0f) else 0f
+            val card = tmpRect
+            card.set(rowLeft + offset, top, rowLeft + rowW + offset, bottom)
+            if (offset < -dp(1f)) {
+                fillPaint.shader = null
+                fillPaint.color = COLOR_RED
+                canvas.drawRoundRect(RectF(rowLeft, top, rowLeft + rowW, bottom), dp(14f), dp(14f), fillPaint)
+                textPaint.textSize = sp(10.5f)
+                textPaint.isFakeBoldText = true
+                textPaint.color = Color.WHITE
+                val label = "松手清除"
+                val lx = rowLeft + rowW + offset - dp(12f) - textPaint.measureText(label) / 2f
+                val by = top + rowH / 2f - (textPaint.ascent() + textPaint.descent()) / 2f
+                canvas.drawText(label, lx, by, textPaint)
+            }
+            drawRowCard(canvas, card, item, st.cfg, if (item.notificationKey == flashKey) 1f - flashNow else 0f)
+        }
+        canvas.restoreToCount(save)
+    }
+
+    private fun drawRowCard(canvas: Canvas, card: RectF, item: BubbleItem, cfg: BubbleV4Settings, flash: Float) {
+        fillPaint.shader = null
+        fillPaint.color = 0x220F121C
+        tmpRect.set(card.left, card.top + dp(2f), card.right, card.bottom + dp(2f))
+        canvas.drawRoundRect(tmpRect, dp(14f), dp(14f), fillPaint)
+        fillPaint.color =
+            if (flash > 0f) {
+                painter.blend(0xE6FFFFFF.toInt(), 0xFFDCEBFF.toInt(), flash.coerceIn(0f, 1f))
+            } else {
+                0xD9FFFFFF.toInt()
+            }
+        canvas.drawRoundRect(card, dp(14f), dp(14f), fillPaint)
+        strokePaint.color = if (flash > 0f) 0x80007BFF.toInt() else 0x1F0F121C
+        strokePaint.strokeWidth = dp(1f)
+        canvas.drawRoundRect(card, dp(14f), dp(14f), strokePaint)
+        val cy = card.centerY()
+        val iconSize = dp(24f)
+        val iconLeft = card.left + dp(7f)
+        tmpRect.set(iconLeft, cy - iconSize / 2f, iconLeft + iconSize, cy + iconSize / 2f)
+        painter.drawAppIcon(canvas, tmpRect, item.payload, item.payload.appName.ifBlank { item.packageName }, dp(7.5f), iconSize * 0.48f)
+        val textLeft = iconLeft + iconSize + dp(7f)
+        val xSize = dp(18f)
+        val xLeft = card.right - dp(5f) - xSize
+        val xTop = cy - xSize / 2f
+        val time = item.payload.time
+        textPaint.textSize = sp(8.5f)
+        textPaint.isFakeBoldText = false
+        textPaint.color = COLOR_META
+        val timeW = if (time.isNotBlank()) textPaint.measureText(time) else 0f
+        val timeLeft = xLeft - dp(4f) - timeW
+        if (time.isNotBlank()) {
+            val baseline = card.top + dp(15f)
+            canvas.drawText(time, timeLeft, baseline, textPaint)
+        }
+        val textMax = (xLeft - dp(6f) - textLeft).coerceAtLeast(dp(20f))
+        textPaint.textSize = sp(11.5f)
+        textPaint.isFakeBoldText = true
+        textPaint.color = COLOR_TEXT
+        val title = ellipsize(item.payload.title.ifBlank { item.payload.appName.ifBlank { item.packageName } }, textPaint, textMax)
+        val titleBase = cy - dp(1.5f)
+        canvas.drawText(title, textLeft, titleBase, textPaint)
+        textPaint.textSize = sp(10f)
+        textPaint.isFakeBoldText = false
+        textPaint.color = COLOR_BODY
+        val body = ellipsize(item.payload.body, textPaint, textMax)
+        canvas.drawText(body, textLeft, cy + dp(11.5f), textPaint)
+        // 行内 × 按钮
+        fillPaint.color = 0x0F0F121C
+        canvas.drawCircle(xLeft + xSize / 2f, cy, xSize / 2f, fillPaint)
+        strokePaint.color = 0xFF7A7A86.toInt()
+        strokePaint.strokeWidth = dp(1.3f)
+        val r = xSize * 0.18f
+        canvas.drawLine(xLeft + xSize / 2f - r, cy - r, xLeft + xSize / 2f + r, cy + r, strokePaint)
+        canvas.drawLine(xLeft + xSize / 2f + r, cy - r, xLeft + xSize / 2f - r, cy + r, strokePaint)
+    }
+
+    private fun drawFullCards(canvas: Canvas, l: PanelLayout, now: Long) {
+        val st = state ?: return
+        val viewport = l.listRect
+        val maxScroll = max(0f, l.contentHeight - viewport.height())
+        scrollY = scrollY.coerceIn(0f, maxScroll)
+        val save = canvas.save()
+        canvas.clipRect(viewport)
+        val flashNow = if (flashKey != null && flashStart > 0L) ((now - flashStart) / FLASH_MS.toFloat()).coerceIn(0f, 1f) else 1f
+        l.cards.forEach { card ->
+            val y = viewport.top + card.top - scrollY
+            if (y + card.height < viewport.top - dp(4f) || y > viewport.bottom + dp(4f)) return@forEach
+            drawCard(canvas, card, y, if (card.item.notificationKey == flashKey) 1f - flashNow else 0f)
+        }
+        canvas.restoreToCount(save)
+        if (st.replyItemKey != null && !l.replyBarRect.isEmpty) {
+            // 真实输入浮窗会覆盖这里；先画底槽避免出现空白断裂。
+            fillPaint.shader = null
+            fillPaint.color = 0xE6FFFFFF.toInt()
+            canvas.drawRoundRect(l.replyBarRect, dp(13f), dp(13f), fillPaint)
+            strokePaint.color = 0x66007BFF.toInt()
+            strokePaint.strokeWidth = dp(1f)
+            canvas.drawRoundRect(l.replyBarRect, dp(13f), dp(13f), strokePaint)
+            textPaint.textSize = sp(11f)
+            textPaint.isFakeBoldText = false
+            textPaint.color = COLOR_SUB
+            val by = l.replyBarRect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f
+            canvas.drawText("浮窗回复输入中…", l.replyBarRect.left + dp(12f), by, textPaint)
+        }
+    }
+
+    private fun drawCard(canvas: Canvas, layout: CardLayout, y: Float, flash: Float) {
+        val cardW = fullLayout.rect.width() - dp(24f)
+        val left = fullLayout.rect.left + dp(12f)
+        val rect = RectF(left, y, left + cardW, y + layout.height)
+        fillPaint.shader = null
+        fillPaint.color = 0x1C0F121C
+        tmpRect.set(rect.left, rect.top + dp(3f), rect.right, rect.bottom + dp(3f))
+        canvas.drawRoundRect(tmpRect, dp(16f), dp(16f), fillPaint)
+        fillPaint.color =
+            if (flash > 0f) painter.blend(0xEFFFFFFF.toInt(), 0xFFDCEBFF.toInt(), flash.coerceIn(0f, 1f))
+            else 0xEBFFFFFF.toInt()
+        canvas.drawRoundRect(rect, dp(16f), dp(16f), fillPaint)
+        strokePaint.color = if (flash > 0f) 0x80007BFF.toInt() else 0x1A0F121C
+        strokePaint.strokeWidth = dp(1f)
+        canvas.drawRoundRect(rect, dp(16f), dp(16f), strokePaint)
+        val item = layout.item
+        val metaTop = y + dp(10f)
+        val avatar = dp(20f)
+        val avatarLeft = left + dp(10f)
+        tmpRect.set(avatarLeft, metaTop, avatarLeft + avatar, metaTop + avatar)
+        val appName = item.payload.sender.ifBlank { item.payload.appName.ifBlank { item.packageName } }
+        painter.drawAppIcon(canvas, tmpRect, item.payload, item.payload.appName.ifBlank { item.packageName }, dp(6f), avatar * 0.5f)
+        textPaint.textSize = sp(10f)
+        textPaint.isFakeBoldText = true
+        textPaint.color = COLOR_SUB
+        val metaLeft = avatarLeft + avatar + dp(6f)
+        val metaMax = (rect.right - dp(10f) - dp(26f) - metaLeft).coerceAtLeast(dp(20f))
+        val meta = ellipsize(appName, textPaint, metaMax)
+        val metaBase = metaTop + avatar / 2f - (textPaint.ascent() + textPaint.descent()) / 2f
+        canvas.drawText(meta, metaLeft, metaBase, textPaint)
+        if (item.payload.time.isNotBlank()) {
+            textPaint.isFakeBoldText = false
+            textPaint.color = COLOR_META
+            canvas.drawText(item.payload.time, metaLeft + textPaint.measureText(meta) + dp(6f), metaBase, textPaint)
+        }
+        // 标题 + 正文（StaticLayout）
+        val titleSave = canvas.save()
+        canvas.translate(left + dp(10f), y + layout.titleTop)
+        layout.titleLayout?.draw(canvas)
+        canvas.restoreToCount(titleSave)
+        if (layout.bodyLayout != null) {
+            val bodySave = canvas.save()
+            canvas.translate(left + dp(10f), y + layout.bodyTop)
+            layout.bodyLayout.draw(canvas)
+            canvas.restoreToCount(bodySave)
+        }
+        // 卡片 × 按钮
+        val xRect = RectF(layout.xRect)
+        xRect.offset(left, y)
+        fillPaint.color = 0x0F0F121C
+        canvas.drawCircle(xRect.centerX(), xRect.centerY(), xRect.width() / 2f, fillPaint)
+        strokePaint.color = 0xFF7A7A86.toInt()
+        strokePaint.strokeWidth = dp(1.3f)
+        val r = xRect.width() * 0.18f
+        canvas.drawLine(xRect.centerX() - r, xRect.centerY() - r, xRect.centerX() + r, xRect.centerY() + r, strokePaint)
+        canvas.drawLine(xRect.centerX() + r, xRect.centerY() - r, xRect.centerX() - r, xRect.centerY() + r, strokePaint)
+        // 操作条 chips
+        layout.chips.forEach { chip ->
+            val chipRect = RectF(chip.rect)
+            chipRect.offset(left, y)
+            drawChip(canvas, chipRect, chip)
+        }
+    }
+
+    private fun drawChip(canvas: Canvas, rect: RectF, chip: ChipLayout) {
+        fillPaint.shader = null
+        val (bg, fg) =
+            when (chip.kind) {
+                ChipKind.REPLY -> COLOR_BLUE to Color.WHITE
+                ChipKind.OPEN -> 0xE6EAF4FF.toInt() to COLOR_BLUE
+                ChipKind.ACTION -> 0x140F121C to 0xFF383842.toInt()
+            }
+        fillPaint.color = bg
+        canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fillPaint)
+        if (chip.kind == ChipKind.ACTION) {
+            strokePaint.color = 0x1F0F121C
+            strokePaint.strokeWidth = dp(1f)
+            canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, strokePaint)
+        }
+        chipPaint.textSize = sp(11f)
+        chipPaint.color = fg
+        val text = ellipsize(chip.label, chipPaint, rect.width() - dp(14f))
+        val baseline = rect.centerY() - (chipPaint.ascent() + chipPaint.descent()) / 2f
+        canvas.drawText(text, rect.centerX(), baseline, chipPaint)
     }
 
     private fun ellipsize(text: String, paint: TextPaint, maxWidth: Float): String {
-        if (text.isEmpty() || paint.measureText(text) <= maxWidth) return text
+        if (text.isEmpty() || maxWidth <= 0f) return ""
+        if (paint.measureText(text) <= maxWidth) return text
         return TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
-    }
-
-    private fun blendColor(from: Int, to: Int, ratio: Float): Int {
-        val t = ratio.coerceIn(0f, 1f)
-        val a = (android.graphics.Color.alpha(from) * (1 - t) + android.graphics.Color.alpha(to) * t).toInt()
-        val r = (android.graphics.Color.red(from) * (1 - t) + android.graphics.Color.red(to) * t).toInt()
-        val g = (android.graphics.Color.green(from) * (1 - t) + android.graphics.Color.green(to) * t).toInt()
-        val b = (android.graphics.Color.blue(from) * (1 - t) + android.graphics.Color.blue(to) * t).toInt()
-        return android.graphics.Color.argb(a, r, g, b)
-    }
-
-    // ---------------------------------------------------------------- 命中测试
-
-    private fun hitBubbleIndex(x: Float, y: Float): Int {
-        for (index in bubbleBoxes.indices) {
-            val item = bubbleBoxes[index]
-            if (item.tile.contains(x, y)) return index
-            val tag = item.tag
-            if (tag != null && tag.contains(x, y)) return index
-        }
-        return -1
-    }
-
-    private fun hitCardIndex(x: Float, y: Float, list: RectF): Int {
-        if (!list.contains(x, y)) return -1
-        val localY = y - (listTop - scrollY)
-        for (index in cards.indices) {
-            val card = cards[index]
-            if (localY >= card.top && localY <= card.top + card.height && x >= listLeft && x <= listLeft + cardWidth) return index
-        }
-        return -1
-    }
-
-    private fun hitCardX(index: Int, x: Float, y: Float): Boolean {
-        val card = cards.getOrNull(index) ?: return false
-        val cardTop = listTop - scrollY + card.top
-        val cardLeft = listLeft + (if (index == swipeIndex) swipeDx else 0f)
-        val xRect = RectF(cardLeft + card.xRect.left, cardTop + card.xRect.top, cardLeft + card.xRect.right, cardTop + card.xRect.bottom)
-        xRect.inset(-dp(5f), -dp(5f))
-        return xRect.contains(x, y)
-    }
-
-    private fun resolveTarget(st: BubbleStageState, x: Float, y: Float): Target {
-        when (st.mode) {
-            BubbleStageMode.DOCK -> {
-                for (index in dockCellRects.indices) {
-                    if (dockCellRects[index].contains(x, y)) {
-                        return if (index < dockSlice.visible.size) Target.DOCK_ICON else Target.DOCK_MORE
-                    }
-                }
-                if (dockGroupRect.contains(x, y)) return Target.DOCK_BLANK
-                val bubbleIndex = hitBubbleIndex(x, y)
-                if (bubbleIndex >= 0) return Target.BUBBLE
-                return Target.SCRIM
-            }
-
-            BubbleStageMode.DIALOGUE -> {
-                if (threadRect.contains(x, y)) {
-                    if (allBtnRect.contains(x, y)) return Target.DIALOGUE_ALL
-                    if (footDockRect.contains(x, y)) return Target.DIALOGUE_DOCK
-                    if (footCloseRect.contains(x, y)) return Target.DIALOGUE_CLOSE
-                    val cardIndex = hitCardIndex(x, y, dialogueListRect)
-                    if (cardIndex >= 0) {
-                        return if (hitCardX(cardIndex, x, y)) Target.CARD_X else Target.CARD
-                    }
-                    return Target.NONE
-                }
-                val bubbleIndex = hitBubbleIndex(x, y)
-                if (bubbleIndex >= 0) return Target.BUBBLE
-                return Target.SCRIM
-            }
-
-            BubbleStageMode.FULL -> {
-                if (panelRect.contains(x, y)) {
-                    if (fullCollapseRect.contains(x, y)) return Target.FULL_COLLAPSE
-                    if (fullDockRect.contains(x, y)) return Target.FULL_DOCK
-                    if (fullRemoveRect.contains(x, y)) return Target.FULL_REMOVE
-                    val cardIndex = hitCardIndex(x, y, panelListRect)
-                    if (cardIndex >= 0) {
-                        return if (hitCardX(cardIndex, x, y)) Target.CARD_X else Target.CARD
-                    }
-                    return Target.NONE
-                }
-                return Target.SCRIM
-            }
-        }
     }
 
     // ---------------------------------------------------------------- 触摸
 
+    private fun currentScrollPos(now: Long): Float {
+        if (scrollAnimStart > 0L && now - scrollAnimStart < BubbleV41Math.DIALOGUE_SCROLL_ANIM_MS) {
+            val raw = ((now - scrollAnimStart) / BubbleV41Math.DIALOGUE_SCROLL_ANIM_MS.toFloat()).coerceIn(0f, 1f)
+            return BubbleV41Math.lerp(scrollFromIndex, scrollToIndex, panelEase.getInterpolation(raw))
+        }
+        return scrollToIndex
+    }
+
+    private fun dialogueRowAt(y: Float): Int {
+        val st = state ?: return -1
+        val src = st.panelSource ?: return -1
+        val l = dialogueLayout
+        if (!l.listRect.contains(downXOr(lastTouchX), y)) return -1
+        val stride = dp(BubbleV41Math.DIALOGUE_ROW_STRIDE_DP)
+        val scroll = currentScrollPos(SystemClock.uptimeMillis())
+        val localY = y - l.listRect.top + scroll * stride
+        if (localY < 0f) return -1
+        val index = (localY / stride).toInt()
+        val within = localY - index * stride
+        if (index !in src.items.indices || within > dp(BubbleV41Math.DIALOGUE_ROW_DP)) return -1
+        return index
+    }
+
+    private var lastTouchX = 0f
+
+    private fun downXOr(x: Float): Float = x
+
+    private fun rowXRect(index: Int, scrollSpec: Float): RectF {
+        val l = dialogueLayout
+        val stride = dp(BubbleV41Math.DIALOGUE_ROW_STRIDE_DP)
+        val rowH = dp(BubbleV41Math.DIALOGUE_ROW_DP)
+        val top = l.listRect.top + index * stride - scrollSpec * stride
+        val size = dp(18f)
+        return RectF(l.listRect.right - dp(5f) - size, top + (rowH - size) / 2f, l.listRect.right - dp(5f), top + (rowH + size) / 2f)
+    }
+
+    private fun cardChipHit(l: PanelLayout, x: Float, y: Float): Triple<CardLayout, ChipLayout?, Boolean>? {
+        val localY = y - l.listRect.top + scrollY
+        val cardRelX = x - (l.rect.left + dp(12f))
+        l.cards.forEach { card ->
+            if (localY >= card.top && localY <= card.top + card.height) {
+                val cardRelY = localY - card.top
+                if (card.xRect.contains(cardRelX, cardRelY)) return Triple(card, null, true)
+                card.chips.forEach { chip ->
+                    if (chip.rect.contains(cardRelX, cardRelY)) return Triple(card, chip, false)
+                }
+                return Triple(card, null, false)
+            }
+        }
+        return null
+    }
+
+    private fun bubbleSourceAt(st: BubbleStageState, x: Float, y: Float): BubbleSource? {
+        if (st.bubbleSources.isEmpty()) return null
+        val geom = painter.stackGeometry(st.cfg, st.bubbleSources.size)
+        val lx = x - st.bubbleOriginX
+        val ly = y - st.bubbleOriginY
+        val hit = geom.boxes.indexOfFirst { it.tile.contains(lx, ly) || it.tag?.contains(lx, ly) == true }
+        return st.bubbleSources.getOrNull(hit)
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val st = state ?: return false
+        val x = event.x
+        val y = event.y
+        lastTouchX = x
+        val now = SystemClock.uptimeMillis()
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                host.onUserInteraction()
-                downX = event.x
-                downY = event.y
-                lastY = event.y
+                downX = x
+                downY = y
+                lastY = y
+                lastTouchX = x
                 moved = false
-                decided = false
                 scrolling = false
                 swiping = false
                 swipeDx = 0f
-                swipeIndex = -1
                 draggingDock = false
+                inwardDock = false
                 longPressFired = false
-                target = resolveTarget(st, event.x, event.y)
+                downItem = null
+                downChip = null
+                downRowIndex = -1
                 downKey = null
-                downIndex = -1
-                when (target) {
-                    Target.BUBBLE -> {
-                        val index = hitBubbleIndex(event.x, event.y)
-                        downKey = bubbleSourceList.getOrNull(index)?.key
+                target = Target.NONE
+                host.onUserInteraction()
+                when (st.mode) {
+                    BubbleStageMode.DOCK -> {
+                        downKeyForDock(st, x, y)
+                        if (target == Target.DOCK_ICON) postDelayed(longPressRunnable, LONG_PRESS_MS)
                     }
-                    Target.DOCK_ICON -> {
-                        val index = dockCellRects.indexOfFirst { it.contains(event.x, event.y) }
-                        downKey = dockSlice.visible.getOrNull(index)?.key
+                    BubbleStageMode.DIALOGUE -> {
+                        target = hitHeaderDialogue(st, x, y)
+                        if (target == Target.NONE && dialogueLayout.rect.contains(x, y)) {
+                            if (dialogueLayout.listRect.contains(x, y)) {
+                                val idx = dialogueRowAt(y)
+                                if (idx >= 0) {
+                                    downRowIndex = idx
+                                    downItem = st.panelSource?.items?.getOrNull(idx)
+                                    val xr = rowXRect(idx, currentScrollPos(now))
+                                    target = if (xr.contains(x, y)) Target.ROW_X else Target.ROW
+                                } else {
+                                    target = Target.NONE
+                                }
+                            }
+                            dialogueHeld = true
+                            host.onDialogueHoldChanged(true)
+                        } else if (target == Target.NONE) {
+                            val bubble = bubbleSourceAt(st, x, y)
+                            if (bubble != null) {
+                                target = Target.BUBBLE
+                                downKey = bubble.key
+                            } else {
+                                target = Target.SCRIM
+                            }
+                        }
                     }
-                    Target.CARD, Target.CARD_X -> {
-                        val list = if (st.mode == BubbleStageMode.DIALOGUE) dialogueListRect else panelListRect
-                        downIndex = hitCardIndex(event.x, event.y, list)
+                    BubbleStageMode.FULL -> {
+                        target = hitHeaderFull(st, x, y)
+                        if (target == Target.NONE && fullLayout.rect.contains(x, y)) {
+                            if (!fullLayout.replyBarRect.isEmpty && fullLayout.replyBarRect.contains(x, y)) {
+                                target = Target.NONE
+                            } else if (fullLayout.listRect.contains(x, y)) {
+                                val hit = cardChipHit(fullLayout, x, y)
+                                if (hit != null) {
+                                    downItem = hit.first.item
+                                    downChip = hit.second
+                                    target =
+                                        when {
+                                            hit.third -> Target.CARD_X
+                                            hit.second != null -> Target.CHIP
+                                            else -> Target.CARD
+                                        }
+                                } else {
+                                    target = Target.CARD
+                                    downItem = null
+                                }
+                                downScrollY = scrollY
+                            }
+                        } else if (target == Target.NONE) {
+                            val bubble = bubbleSourceAt(st, x, y)
+                            if (bubble != null) {
+                                target = Target.BUBBLE
+                                downKey = bubble.key
+                            } else {
+                                target = Target.SCRIM
+                            }
+                        }
                     }
-                    else -> Unit
                 }
-                removeCallbacks(longPressRunnable)
-                if (target == Target.DOCK_ICON && downKey != null) postDelayed(longPressRunnable, LONG_PRESS_MS)
                 isPressed = true
                 invalidate()
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - downX
-                val dy = event.y - downY
-                if (hypot(dx, dy) > touchSlop) {
-                    if (!moved) removeCallbacks(longPressRunnable)
+                val dx = x - downX
+                val dy = y - downY
+                if (!moved && hypot(dx, dy) > touchSlop) {
                     moved = true
-                }
-                when (st.mode) {
-                    BubbleStageMode.DOCK -> {
-                        if (target == Target.DOCK_ICON || target == Target.DOCK_MORE || target == Target.DOCK_BLANK) {
-                            if (!decided && moved) {
-                                decided = true
-                                if (abs(dy) > abs(dx) * 1.1f) {
+                    when (st.mode) {
+                        BubbleStageMode.DOCK -> {
+                            if (target == Target.DOCK_ICON || target == Target.DOCK_MORE || target == Target.DOCK_GROUP) {
+                                if (abs(dy) > abs(dx) * 1.1f && !inwardDock) {
                                     draggingDock = true
+                                    lastY = y
                                     host.onDockDragStart()
-                                    lastY = downY
+                                } else {
+                                    val inward = if (st.cfg.dockOnLeft) dx else -dx
+                                    inwardDock = inward > 0f || inwardDock
                                 }
                             }
-                            if (draggingDock) {
-                                host.onDockDragBy(event.y - lastY)
-                                lastY = event.y
-                            }
                         }
-                        if (target == Target.CARD_X && moved) target = Target.NONE
-                    }
-
-                    BubbleStageMode.DIALOGUE, BubbleStageMode.FULL -> {
-                        if (target == Target.CARD && downIndex in cards.indices) {
-                            if (!decided && moved) {
-                                if (abs(dx) > abs(dy) * 1.2f && dx < 0f) {
+                        BubbleStageMode.DIALOGUE -> {
+                            if (target == Target.ROW || target == Target.ROW_X) {
+                                if (dx < 0f && abs(dx) > abs(dy)) {
                                     swiping = true
-                                    swipeIndex = downIndex
-                                    decided = true
-                                } else if (abs(dy) >= abs(dx)) {
-                                    scrolling = true
-                                    decided = true
-                                    lastY = downY
+                                    swipeIndex = downRowIndex
                                 }
                             }
-                            if (scrolling) {
-                                scrollBy(-(event.y - lastY))
-                                lastY = event.y
-                            } else if (swiping) {
-                                swipeDx = dx.coerceIn(-dp(120f), 0f)
-                                invalidate()
+                        }
+                        BubbleStageMode.FULL -> {
+                            if (target == Target.CARD || target == Target.CHIP || target == Target.CARD_X) {
+                                if (abs(dy) > abs(dx) && abs(dy) > touchSlop) {
+                                    scrolling = true
+                                    downChip = null
+                                    scrollY = (downScrollY - dy).coerceIn(0f, max(0f, fullLayout.contentHeight - fullLayout.listRect.height()))
+                                }
                             }
                         }
                     }
+                }
+                if (draggingDock) {
+                    host.onDockDragBy(y - lastY)
+                    lastY = y
+                } else if (swiping) {
+                    swipeDx = min(0f, dx).coerceAtLeast(-dialogueLayout.listRect.width())
+                    invalidate()
+                } else if (scrolling) {
+                    scrollY = (downScrollY - dy).coerceIn(0f, max(0f, fullLayout.contentHeight - fullLayout.listRect.height()))
+                    invalidate()
+                } else if (moved && target == Target.DOCK_ICON) {
+                    removeCallbacks(longPressRunnable)
                 }
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
-                removeCallbacks(longPressRunnable)
                 isPressed = false
-                val dx = event.x - downX
-                val dy = event.y - downY
-                when (st.mode) {
-                    BubbleStageMode.DOCK -> handleDockUp(st, dx, dy)
-                    BubbleStageMode.DIALOGUE -> handlePanelUp(st, dx, dy)
-                    BubbleStageMode.FULL -> handlePanelUp(st, dx, dy)
+                removeCallbacks(longPressRunnable)
+                if (dialogueHeld) {
+                    dialogueHeld = false
+                    host.onDialogueHoldChanged(false)
                 }
-                resetTouchAfterUp()
-                invalidate()
+                val dx = x - downX
+                if (draggingDock) {
+                    draggingDock = false
+                    host.onDockDragEnd()
+                } else if (swiping) {
+                    val threshold = dp(56f)
+                    val idx = swipeIndex
+                    val item = st.panelSource?.items?.getOrNull(idx)
+                    val cleared = swipeDx <= -threshold
+                    swiping = false
+                    swipeIndex = -1
+                    swipeDx = 0f
+                    if (cleared && item != null) host.onMessageClear(item)
+                    invalidate()
+                } else if (scrolling) {
+                    scrolling = false
+                    invalidate()
+                } else if (!moved && !longPressFired) {
+                    when (st.mode) {
+                        BubbleStageMode.DOCK -> dispatchDockTap(st)
+                        BubbleStageMode.DIALOGUE -> dispatchDialogueTap(st)
+                        BubbleStageMode.FULL -> dispatchFullTap(st)
+                    }
+                } else if (inwardDock && st.mode == BubbleStageMode.DOCK) {
+                    val inward = if (st.cfg.dockOnLeft) dx else -dx
+                    if (inward >= dp(32f)) host.onDockExpandAll() else invalidate()
+                }
+                draggingDock = false
+                inwardDock = false
                 return true
             }
 
             MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(longPressRunnable)
                 isPressed = false
+                removeCallbacks(longPressRunnable)
+                if (dialogueHeld) {
+                    dialogueHeld = false
+                    host.onDialogueHoldChanged(false)
+                }
                 if (draggingDock) host.onDockDragCancel()
-                resetTouchAfterUp()
-                invalidate()
+                draggingDock = false
+                inwardDock = false
+                swiping = false
+                swipeIndex = -1
+                swipeDx = 0f
+                scrolling = false
+                moved = false
                 return true
             }
         }
         return super.onTouchEvent(event)
     }
 
-    private fun handleDockUp(st: BubbleStageState, dx: Float, dy: Float) {
-        if (longPressFired) return
-        val sideLeft = cfg.dockOnLeft
-        val inward = if (sideLeft) dx else -dx
-        when {
-            draggingDock -> host.onDockDragEnd()
-            moved -> {
-                if (target == Target.DOCK_ICON && inward >= dp(28f)) {
-                    downKey?.let(host::onDockIconTap)
-                } else if ((target == Target.DOCK_BLANK || target == Target.DOCK_MORE) && inward >= dp(32f)) {
-                    host.onDockExpandAll()
+    private fun downKeyForDock(st: BubbleStageState, x: Float, y: Float) {
+        if (!dockGroupRect.contains(x, y)) {
+            target = Target.SCRIM
+            return
+        }
+        dockCellRects.forEachIndexed { index, rect ->
+            if (rect.contains(x, y)) {
+                if (index < dockSlice.visible.size) {
+                    downKey = dockSlice.visible[index].key
+                    target = Target.DOCK_ICON
+                } else {
+                    target = Target.DOCK_MORE
                 }
+                return
             }
-            else -> {
-                when (target) {
-                    Target.DOCK_ICON -> downKey?.let(host::onDockIconTap)
-                    Target.DOCK_MORE -> host.onDockExpandAll()
-                    Target.DOCK_BLANK -> host.onDockCollapse()
-                    Target.BUBBLE -> downKey?.let(host::onBubbleTap)
-                    Target.SCRIM -> host.onScrimTap()
-                    else -> Unit
-                }
-            }
+        }
+        target = Target.DOCK_GROUP
+    }
+
+    private fun dispatchDockTap(st: BubbleStageState) {
+        when (target) {
+            Target.DOCK_ICON -> downKey?.let { host.onDockIconTap(it) }
+            Target.DOCK_MORE -> host.onDockExpandAll()
+            Target.DOCK_GROUP, Target.SCRIM -> beginDockCollapse(st)
+            else -> Unit
         }
     }
 
-    private fun handlePanelUp(st: BubbleStageState, dx: Float, dy: Float) {
-        if (swiping) {
-            val card = cards.getOrNull(swipeIndex)
-            if (card != null && swipeDx <= -dp(64f)) {
-                host.onMessageClear(card.item)
-            }
-            swipeDx = 0f
-            return
+    private fun beginDockCollapse(st: BubbleStageState) {
+        if (moved || dockCloseStart >= 0L) return
+        dockCloseNotified = false
+        if (st.cfg.motion) {
+            dockCloseStart = SystemClock.uptimeMillis()
+            postInvalidateOnAnimation()
+        } else {
+            host.onDockCollapse()
         }
-        if (scrolling || moved) return
+    }
+
+    private fun hitHeaderDialogue(st: BubbleStageState, x: Float, y: Float): Target =
+        when {
+            dialogueLayout.growRect.contains(x, y) -> Target.DIALOGUE_EXPAND
+            dialogueLayout.closeRect.contains(x, y) -> Target.DIALOGUE_CLOSE
+            !dialogueLayout.rect.contains(x, y) -> Target.NONE
+            else -> Target.NONE
+        }
+
+    private fun hitHeaderFull(st: BubbleStageState, x: Float, y: Float): Target =
+        when {
+            fullLayout.shrinkRect.contains(x, y) -> Target.FULL_SHRINK
+            fullLayout.dockRect.contains(x, y) -> Target.FULL_DOCK
+            fullLayout.closeRect.contains(x, y) -> Target.FULL_CLOSE
+            else -> Target.NONE
+        }
+
+    private fun dispatchDialogueTap(st: BubbleStageState) {
         when (target) {
-            Target.DIALOGUE_ALL -> host.onDialogueAll()
-            Target.DIALOGUE_DOCK -> host.onDialogueDock()
+            Target.DIALOGUE_EXPAND -> host.onDialogueAll()
             Target.DIALOGUE_CLOSE -> host.onDialogueClose()
-            Target.FULL_COLLAPSE -> host.onFullCollapse()
+            Target.BUBBLE -> downKey?.let { host.onBubbleTap(it) }
+            Target.SCRIM -> if (st.cfg.scrimClose) host.onDialogueClose()
+            Target.ROW -> downItem?.let { host.onMessageTap(it) }
+            Target.ROW_X -> downItem?.let { host.onMessageDismiss(it) }
+            else -> Unit
+        }
+    }
+
+    private fun dispatchFullTap(st: BubbleStageState) {
+        when (target) {
+            Target.FULL_SHRINK -> host.onFullCollapse()
             Target.FULL_DOCK -> host.onFullDock()
-            Target.FULL_REMOVE -> host.onSourceRemove()
-            Target.CARD, Target.CARD_X -> {
-                val card = cards.getOrNull(downIndex) ?: return
-                if (target == Target.CARD_X) host.onMessageDismiss(card.item) else host.onMessageTap(card.item)
-            }
-            Target.BUBBLE -> downKey?.let(host::onBubbleTap)
-            Target.SCRIM -> {
-                if (st.mode == BubbleStageMode.FULL) host.onFullCollapse() else if (cfg.scrimClose) host.onDialogueClose()
+            Target.FULL_CLOSE -> host.onFullClose()
+            Target.BUBBLE -> downKey?.let { host.onBubbleTap(it) }
+            Target.SCRIM -> if (st.cfg.scrimClose) host.onFullClose()
+            Target.CARD -> downItem?.let { host.onMessageTap(it) }
+            Target.CARD_X -> downItem?.let { host.onMessageDismiss(it) }
+            Target.CHIP -> {
+                val item = downItem ?: return
+                val chip = downChip ?: return
+                when (chip.kind) {
+                    ChipKind.REPLY, ChipKind.OPEN -> host.onReplyTap(item)
+                    ChipKind.ACTION -> host.onNotificationAction(item, chip.actionIndex)
+                }
             }
             else -> Unit
         }
     }
 
-    private fun resetTouchAfterUp() {
-        target = Target.NONE
-        downKey = null
-        downIndex = -1
-        moved = false
-        decided = false
-        scrolling = false
-        swiping = false
-        draggingDock = false
-        longPressFired = false
-        swipeIndex = -1
-        swipeDx = 0f
-    }
-
-    private fun scrollBy(delta: Float) {
-        val next = (scrollY + delta).coerceIn(0f, maxScroll)
-        if (next != scrollY) {
-            scrollY = next
-            invalidate()
-        }
-    }
-
-    override fun performClick(): Boolean {
-        super.performClick()
-        return true
-    }
-
     private companion object {
         const val LONG_PRESS_MS = 420L
+        const val DOCK_CLOSE_MS = 240
+        const val FLASH_MS = 900f
         const val BREATHE_TOTAL_MS = 900f
-        const val COLOR_SCRIM_FULL = 0x42150F1C
-        const val COLOR_SCRIM_DIALOGUE = 0x2B150F1C
-        const val COLOR_SCRIM_DOCK = 0x0A150F1C
+        const val COLOR_TEXT = 0xFF1C1C22.toInt()
+        const val COLOR_SUB = 0xFF666672.toInt()
+        const val COLOR_META = 0xFF858590.toInt()
+        const val COLOR_BODY = 0xFF545460.toInt()
+        const val COLOR_BLUE = 0xFF007BFF.toInt()
+        const val COLOR_RED = 0xFFFF3B30.toInt()
     }
 }

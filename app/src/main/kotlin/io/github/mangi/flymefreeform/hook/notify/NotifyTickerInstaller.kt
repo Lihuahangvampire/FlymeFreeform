@@ -1,13 +1,16 @@
 package io.github.mangi.flymefreeform.hook.notify
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.mangi.flymefreeform.config.BubblePosition
 import io.github.mangi.flymefreeform.config.GameModeSilence
+import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.hook.GameModeWatcher
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
 import io.github.mangi.flymefreeform.hook.notify.bubble.BubbleController
@@ -60,9 +63,20 @@ internal class NotifyTickerInstaller(
                 runCatching { bubble?.clearSilently() }
             }
         }
-        val bubbleController = BubbleController(context, TAG) {
+        val bubbleController = BubbleController(context, TAG, silenced = {
             GameModeSilence.shouldSilence(configuration.snapshot.bubbleSilencedInGameMode, silenced())
-        }
+        }, onPositionChanged = { position ->
+            runCatching {
+                context.sendBroadcast(
+                    Intent(SharedStateProtocol.ACTION)
+                        .setPackage(SharedStateProtocol.MODULE_PACKAGE)
+                        .putExtra(SharedStateProtocol.EXTRA_KIND, SharedStateProtocol.KIND_BUBBLE_POSITION)
+                        .putExtra(SharedStateProtocol.EXTRA_DOCK_SIDE, position.dockSide)
+                        .putExtra(SharedStateProtocol.EXTRA_STACK_Y_PERCENT, position.stackYPercent)
+                        .putExtra(SharedStateProtocol.EXTRA_DOCK_ANCHOR_PERCENT, position.dockAnchorPercent),
+                )
+            }.onFailure { module.log(Log.WARN, TAG, "BUBBLE_POSITION_BROADCAST_FAILED", it) }
+        })
         bubble = bubbleController
         // 即时建议借气泡的位置显示，所以它的出口就是气泡控制器。
         val suggestions =

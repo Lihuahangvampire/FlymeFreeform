@@ -282,29 +282,167 @@ internal fun BubbleCard(
                 },
             )
         }
-        item {
-            SettingSlider(
-                icon = Icons.Rounded.Straighten,
-                title = stringResource(R.string.bubble_dock_height_title),
-                summary = stringResource(R.string.bubble_dock_height_summary),
-                value = v.dockHandleHeightDp,
-                range = BubbleV4Settings.MIN_DOCK_HANDLE_HEIGHT_DP..BubbleV4Settings.MAX_DOCK_HANDLE_HEIGHT_DP,
-                enabled = enabled && v.dockHandleStyle != BubbleV4Settings.DOCK_STYLE_BAR,
-                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
-                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_HEIGHT, number = it)) },
-            )
-        }
-        item {
-            SettingSlider(
-                icon = Icons.Rounded.OpenWith,
-                title = stringResource(R.string.bubble_dock_width_title),
-                summary = stringResource(R.string.bubble_dock_width_summary),
-                value = v.dockHandleWidthDp,
-                range = BubbleV4Settings.MIN_DOCK_HANDLE_WIDTH_DP..BubbleV4Settings.MAX_DOCK_HANDLE_WIDTH_DP,
-                enabled = enabled && v.dockHandleStyle == BubbleV4Settings.DOCK_STYLE_CAPSULE,
-                valueLabel = { res.getString(R.string.bubble_value_dp, it) },
-                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_WIDTH, number = it)) },
-            )
+        when (v.dockHandleStyle) {
+            BubbleV4Settings.DOCK_STYLE_CAPSULE -> {
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.Straighten,
+                        title = stringResource(R.string.bubble_dock_height_title),
+                        summary = stringResource(R.string.bubble_dock_height_summary),
+                        value = v.dockHandleHeightDp,
+                        range = BubbleV4Settings.MIN_DOCK_HANDLE_HEIGHT_DP..BubbleV4Settings.MAX_DOCK_HANDLE_HEIGHT_DP,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_HEIGHT, number = it)) },
+                    )
+                }
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.OpenWith,
+                        title = stringResource(R.string.bubble_dock_width_title),
+                        summary = stringResource(R.string.bubble_dock_width_summary),
+                        value = v.dockHandleWidthDp,
+                        range = BubbleV4Settings.MIN_DOCK_HANDLE_WIDTH_DP..BubbleV4Settings.MAX_DOCK_HANDLE_WIDTH_DP,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_WIDTH, number = it)) },
+                    )
+                }
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.Opacity,
+                        title = stringResource(R.string.bubble_capsule_opacity_title),
+                        summary = stringResource(R.string.bubble_capsule_opacity_summary),
+                        value = v.capsuleOpacity,
+                        range = BubbleV4Settings.MIN_DOCK_HANDLE_OPACITY..100,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_percent, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.CAPSULE_OPACITY, number = it)) },
+                    )
+                }
+                item {
+                    SettingPick(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.bubble_dock_color_title),
+                        summary = stringResource(R.string.bubble_dock_color_summary),
+                        entries =
+                            listOf(
+                                stringResource(R.string.bubble_dock_color_gray),
+                                stringResource(R.string.bubble_dock_color_app),
+                                stringResource(R.string.bubble_dock_color_dark),
+                            ),
+                        selectedIndex = indexOf(v.dockColor, BubbleV4Settings.DOCK_COLORS),
+                        enabled = enabled,
+                        onSelect = { index ->
+                            BubbleV4Settings.DOCK_COLORS.getOrNull(index)?.let {
+                                onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_COLOR, text = it))
+                            }
+                        },
+                    )
+                }
+            }
+            BubbleV4Settings.DOCK_STYLE_ICON -> {
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.Straighten,
+                        title = stringResource(R.string.bubble_icon_handle_size_title),
+                        summary = stringResource(R.string.bubble_icon_handle_size_summary),
+                        value = v.iconHandleSizeDp,
+                        range = BubbleV4Settings.MIN_ICON_HANDLE_SIZE_DP..BubbleV4Settings.MAX_ICON_HANDLE_SIZE_DP,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.ICON_HANDLE_SIZE, number = it)) },
+                    )
+                }
+                item {
+                    SettingPick(
+                        icon = Icons.Rounded.Layers,
+                        title = stringResource(R.string.bubble_icon_handle_peek_title),
+                        summary = stringResource(R.string.bubble_icon_handle_peek_summary),
+                        entries =
+                            BubbleV4Settings.ICON_HANDLE_PEEK_OPTIONS.map { percent ->
+                                res.getString(R.string.bubble_icon_handle_peek_value, percent)
+                            },
+                        selectedIndex = BubbleV4Settings.ICON_HANDLE_PEEK_OPTIONS.indexOf(v.iconHandlePeekPercent),
+                        enabled = enabled,
+                        onSelect = { index ->
+                            BubbleV4Settings.ICON_HANDLE_PEEK_OPTIONS.getOrNull(index)?.let {
+                                onSettingChange(BubbleSettingChange(BubbleSettingKey.ICON_HANDLE_PEEK, number = it))
+                            }
+                        },
+                    )
+                }
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.Opacity,
+                        title = stringResource(R.string.bubble_icon_handle_opacity_title),
+                        summary = stringResource(R.string.bubble_icon_handle_opacity_summary),
+                        value = v.iconHandleOpacity,
+                        range = BubbleV4Settings.MIN_DOCK_HANDLE_OPACITY..100,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_percent, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.ICON_OPACITY, number = it)) },
+                    )
+                }
+            }
+            else -> {
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.OpenWith,
+                        title = stringResource(R.string.bubble_bar_width_title),
+                        summary = stringResource(R.string.bubble_bar_width_summary),
+                        value = v.barWidthDp,
+                        range = BubbleV4Settings.MIN_BAR_WIDTH_DP..BubbleV4Settings.MAX_BAR_WIDTH_DP,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.BAR_WIDTH, number = it)) },
+                    )
+                }
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.Straighten,
+                        title = stringResource(R.string.bubble_bar_height_title),
+                        summary = stringResource(R.string.bubble_bar_height_summary),
+                        value = v.barHeightDp,
+                        range = BubbleV4Settings.MIN_BAR_HEIGHT_DP..BubbleV4Settings.MAX_BAR_HEIGHT_DP,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_dp, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.BAR_HEIGHT, number = it)) },
+                    )
+                }
+                item {
+                    SettingSlider(
+                        icon = Icons.Rounded.Opacity,
+                        title = stringResource(R.string.bubble_bar_opacity_title),
+                        summary = stringResource(R.string.bubble_bar_opacity_summary),
+                        value = v.barOpacity,
+                        range = BubbleV4Settings.MIN_DOCK_HANDLE_OPACITY..100,
+                        enabled = enabled,
+                        valueLabel = { res.getString(R.string.bubble_value_percent, it) },
+                        onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.BAR_OPACITY, number = it)) },
+                    )
+                }
+                item {
+                    SettingPick(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.bubble_bar_color_title),
+                        summary = stringResource(R.string.bubble_bar_color_summary),
+                        entries =
+                            listOf(
+                                stringResource(R.string.bubble_bar_color_gray),
+                                stringResource(R.string.bubble_bar_color_white),
+                                stringResource(R.string.bubble_bar_color_app),
+                            ),
+                        selectedIndex = indexOf(v.barColor, BubbleV4Settings.BAR_COLORS),
+                        enabled = enabled,
+                        onSelect = { index ->
+                            BubbleV4Settings.BAR_COLORS.getOrNull(index)?.let {
+                                onSettingChange(BubbleSettingChange(BubbleSettingKey.BAR_COLOR, text = it))
+                            }
+                        },
+                    )
+                }
+            }
         }
         item {
             SettingSlider(
@@ -321,45 +459,13 @@ internal fun BubbleCard(
         item {
             SettingSlider(
                 icon = Icons.Rounded.Layers,
-                title = stringResource(R.string.bubble_dock_overlap_title),
-                summary = stringResource(R.string.bubble_dock_overlap_summary),
-                value = v.dockOverlapDp,
-                range = BubbleV4Settings.MIN_DOCK_OVERLAP_DP..BubbleV4Settings.MAX_DOCK_OVERLAP_DP,
+                title = stringResource(R.string.bubble_dock_spacing_title),
+                summary = stringResource(R.string.bubble_dock_spacing_summary),
+                value = v.dockIconSpacingDp,
+                range = BubbleV4Settings.MIN_DOCK_ICON_SPACING_DP..BubbleV4Settings.MAX_DOCK_ICON_SPACING_DP,
                 enabled = enabled,
                 valueLabel = { res.getString(R.string.bubble_value_dp, it) },
-                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_OVERLAP, number = it)) },
-            )
-        }
-        item {
-            SettingSlider(
-                icon = Icons.Rounded.Opacity,
-                title = stringResource(R.string.bubble_dock_opacity_title),
-                summary = stringResource(R.string.bubble_dock_opacity_summary),
-                value = v.dockOpacity,
-                range = BubbleV4Settings.MIN_DOCK_OPACITY..100,
-                enabled = enabled,
-                valueLabel = { res.getString(R.string.bubble_value_percent, it) },
-                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_OPACITY, number = it)) },
-            )
-        }
-        item {
-            SettingPick(
-                icon = Icons.Rounded.Palette,
-                title = stringResource(R.string.bubble_dock_color_title),
-                summary = stringResource(R.string.bubble_dock_color_summary),
-                entries =
-                    listOf(
-                        stringResource(R.string.bubble_dock_color_gray),
-                        stringResource(R.string.bubble_dock_color_app),
-                        stringResource(R.string.bubble_dock_color_dark),
-                    ),
-                selectedIndex = indexOf(v.dockColor, BubbleV4Settings.DOCK_COLORS),
-                enabled = enabled && v.dockHandleStyle != BubbleV4Settings.DOCK_STYLE_ICON,
-                onSelect = { index ->
-                    BubbleV4Settings.DOCK_COLORS.getOrNull(index)?.let {
-                        onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_COLOR, text = it))
-                    }
-                },
+                onCommit = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DOCK_SPACING, number = it)) },
             )
         }
         item {
@@ -401,9 +507,66 @@ internal fun BubbleCard(
                 },
             )
         }
+        item {
+            val sideLabel =
+                stringResource(
+                    if (v.dockOnLeft) R.string.bubble_dock_side_left else R.string.bubble_dock_side_right,
+                )
+            CouiArrow(
+                icon = Icons.Rounded.TouchApp,
+                title = stringResource(R.string.bubble_reset_position_title),
+                summary = stringResource(R.string.bubble_reset_position_summary),
+                valueText = res.getString(R.string.bubble_position_value, sideLabel, v.stackYPercent, v.dockAnchorPercent),
+                onClick = { onSettingChange(BubbleSettingChange(BubbleSettingKey.RESET_POSITION)) },
+                enabled = enabled,
+            )
+        }
     }
 
     CouiCardGroup(title = stringResource(R.string.bubble_group_panel)) {
+        item {
+            SettingPick(
+                icon = Icons.Rounded.Layers,
+                title = stringResource(R.string.bubble_dialogue_visible_title),
+                summary = stringResource(R.string.bubble_dialogue_visible_summary),
+                entries =
+                    listOf(
+                        stringResource(R.string.bubble_dialogue_visible_1),
+                        stringResource(R.string.bubble_dialogue_visible_2),
+                    ),
+                selectedIndex = (v.dialogueVisibleRows - 1).coerceIn(0, 1),
+                enabled = enabled,
+                onSelect = { index ->
+                    onSettingChange(BubbleSettingChange(BubbleSettingKey.DIALOGUE_VISIBLE, number = index + 1))
+                },
+            )
+        }
+        item {
+            CouiSwitch(
+                icon = Icons.Rounded.Speed,
+                title = stringResource(R.string.bubble_dialogue_auto_scroll_title),
+                summary = stringResource(R.string.bubble_dialogue_auto_scroll_summary),
+                checked = v.dialogueAutoScroll,
+                enabled = enabled,
+                onCheckedChange = { onSettingChange(BubbleSettingChange(BubbleSettingKey.DIALOGUE_AUTO_SCROLL, flag = it)) },
+            )
+        }
+        item {
+            val intervalOptions = BubbleV4Settings.DIALOGUE_SCROLL_INTERVALS
+            SettingPick(
+                icon = Icons.Rounded.Timer,
+                title = stringResource(R.string.bubble_dialogue_scroll_ms_title),
+                summary = stringResource(R.string.bubble_dialogue_scroll_ms_summary),
+                entries = intervalOptions.map { ms -> res.getString(R.string.bubble_value_seconds, ms / 1000) },
+                selectedIndex = intervalOptions.indexOf(v.dialogueScrollIntervalMs).coerceAtLeast(0),
+                enabled = enabled && v.dialogueAutoScroll,
+                onSelect = { index ->
+                    intervalOptions.getOrNull(index)?.let {
+                        onSettingChange(BubbleSettingChange(BubbleSettingKey.DIALOGUE_SCROLL_MS, number = it))
+                    }
+                },
+            )
+        }
         item {
             SettingSlider(
                 icon = Icons.Rounded.OpenInFull,

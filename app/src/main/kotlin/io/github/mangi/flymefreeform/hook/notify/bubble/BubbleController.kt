@@ -15,9 +15,12 @@
 package io.github.mangi.flymefreeform.hook.notify.bubble
 
 import android.app.Notification
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.res.Resources
 import android.graphics.PixelFormat
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -28,6 +31,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
+import io.github.mangi.flymefreeform.config.BubblePosition
 import io.github.mangi.flymefreeform.config.BubbleV4Settings
 import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
 import io.github.mangi.flymefreeform.hook.notify.NotifyPayloadFactory
@@ -43,6 +47,8 @@ internal class BubbleController(
      * 「此刻该不该保持全静默」（游戏模式 + 配置的合流）。所有通知入口都先过这一关。
      */
     private val silenced: () -> Boolean = { false },
+    /** 拖动松手/换边后广播给模块 App 落盘的位置记忆（Hook 进程对 RemotePreferences 只读）。 */
+    private val onPositionChanged: (BubblePosition) -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager: WindowManager? =
@@ -61,6 +67,15 @@ internal class BubbleController(
     private var panelSourceKey: String? = null
     private var panelMode: BubbleStageMode? = null
     private var pendingNewKey: String? = null
+    private var dialogueScrollIndex = 0
+    private var dialogueHeld = false
+    private var replyItemKey: String? = null
+    private var imeInsetPx = 0
+    private var dockMorphStyle: String? = null
+    private var dockMorphCenterY = 0f
+    private var dockMorphStartMs = -1L
+    private var lastDockTop = -1f
+    private var lastDockHandleH = 0f
 
     private var breatheKey: String? = null
     private var breatheStartMs = -1L
@@ -81,6 +96,7 @@ internal class BubbleController(
     private var dockParams: WindowManager.LayoutParams? = null
     private var stageView: BubbleStageView? = null
     private var stageParams: WindowManager.LayoutParams? = null
+    private var replyWindow: BubbleReplyWindow? = null
 
     // ---------------------------------------------------------------- 通知监听（左滑清除系统通知用）
 
@@ -90,6 +106,13 @@ internal class BubbleController(
 
     private val autoDockRunnable = Runnable { autoDockNow() }
     private val panelAutoRunnable = Runnable { autoCollapsePanel() }
+    private val dialogueTickRunnable = Runnable { advanceDialogueTick() }
+    private val dialogueResumeRunnable =
+        Runnable {
+            if (panelMode == BubbleStageMode.DIALOGUE && !dialogueHeld) {
+                scheduleDialogueTick(cfg.dialogueScrollIntervalMs.toLong())
+            }
+        }
 
     // ================================================================ 事件入口
 
@@ -132,9 +155,15 @@ internal class BubbleController(
             }
             cleanupPhases(sourcesNow())
             ensurePanelValid()
+            if (panelMode == BubbleStageMode.DIALOGUE) clampDialogueScroll()
             renderAll()
             rescheduleTimers()
         }
+    }
+
+    private fun clampDialogueScroll() {
+        val count = sourcesNow().firstOrNull { it.key == panelSourceKey }?.items?.size ?: 0
+        dialogueScrollIndex = BubbleV41Math.clampDialogueScrollIndex(dialogueScrollIndex, count, cfg.dialogueVisibleRows)
     }
 
     /** 新通知。白名单、常备/组摘要排除、自身应用都在这层兜底。 */
@@ -232,6 +261,9 @@ internal class BubbleController(
     /** 进程退出前收干净。 */
     fun release() {
         mainHandler.removeCallbacksAndMessages(null)
+        runCatching { closeReplyState(render = false) }
+        replyWindow?.release()
+        replyWindow = null
         runCatching { dismissAllWindows() }
         queue.clear()
         phases.clear()
@@ -252,9 +284,27 @@ internal class BubbleController(
                 payload = payloadFactory.build(sbn),
                 contentIntent = sbn.notification?.contentIntent,
                 autoCancel = (flags and Notification.FLAG_AUTO_CANCEL) != 0,
+                actions = extractBubbleActions(sbn.notification),
             )
         }.getOrNull()
     }
+
+    /** 从通知自带 actions 提取操作条与 RemoteInput 元数据；不支持的字段一律跳过。 */
+    private fun extractBubbleActions(notification: Notification?): List<BubbleAction> =
+        notification?.actions?.mapNotNull { action ->
+            val label = action.title?.toString()?.trim().orEmpty()
+            val pending = action.actionIntent ?: return@mapNotNull null
+            if (label.isEmpty()) return@mapNotNull null
+            val remote =
+                action.remoteInputs?.firstOrNull { it.allowFreeFormInput }?.let { input ->
+                    BubbleRemoteInput(
+                        resultKey = input.resultKey ?: "",
+                        allowFreeFormInput = input.allowFreeFormInput,
+                        choices = input.choices?.map { it?.toString().orEmpty() }.orEmpty(),
+                    )
+                }
+            BubbleAction(label = label, pendingIntent = pending, remoteInput = remote?.takeIf { it.resultKey.isNotEmpty() })
+        }.orEmpty()
 
     private fun enqueueItem(item: BubbleItem, incoming: Boolean = true) {
         val key = item.identityKey
@@ -288,6 +338,7 @@ internal class BubbleController(
         }
         if (phaseOf(key) == BubbleSourcePhase.BUBBLE && panelSourceKey == key) {
             pendingNewKey = item.notificationKey
+            dialogueScrollIndex = 0
         }
     }
 
@@ -307,6 +358,8 @@ internal class BubbleController(
             panelSourceKey = null
             panelMode = null
             pendingNewKey = null
+            dialogueHeld = false
+            closeReplyState(render = false)
             cancelPanelAuto()
             Log.i(tag, "BUBBLE_V4_PANEL_SOURCE_GONE_$reason")
         }
@@ -319,8 +372,9 @@ internal class BubbleController(
             return
         }
         ensurePanelValid()
+        if (panelMode == BubbleStageMode.DIALOGUE) clampDialogueScroll()
         renderAll()
-        if (panelMode == null) scheduleAutoDock() else schedulePanelAuto()
+        if (panelMode == null) scheduleAutoDock() else rescheduleTimers()
     }
 
     private fun clearAllState() {
@@ -338,6 +392,12 @@ internal class BubbleController(
         pendingNewKey = null
         breatheKey = null
         breatheStartMs = -1L
+        dialogueScrollIndex = 0
+        dialogueHeld = false
+        dockMorphStyle = null
+        dockMorphCenterY = 0f
+        dockMorphStartMs = -1L
+        closeReplyState()
     }
 
     private fun cleanupPhases(sources: List<BubbleSource>) {
@@ -361,6 +421,8 @@ internal class BubbleController(
             panelSourceKey = null
             panelMode = null
             pendingNewKey = null
+            dialogueHeld = false
+            closeReplyState()
             cancelPanelAuto()
         }
     }
@@ -392,8 +454,28 @@ internal class BubbleController(
         panelSourceKey = null
         panelMode = null
         pendingNewKey = null
+        dialogueHeld = false
+        closeReplyState()
         renderAll()
         scheduleAutoDock()
+    }
+
+    private fun scheduleDialogueTick(delayMs: Long = cfg.dialogueScrollIntervalMs.toLong()) {
+        mainHandler.removeCallbacks(dialogueTickRunnable)
+        if (panelMode != BubbleStageMode.DIALOGUE || dialogueHeld || !cfg.dialogueAutoScroll) return
+        if (replyItemKey != null) return
+        val count = sourcesNow().firstOrNull { it.key == panelSourceKey }?.items?.size ?: return
+        if (count <= cfg.dialogueVisibleRows) return
+        mainHandler.postDelayed(dialogueTickRunnable, delayMs.coerceAtLeast(500L))
+    }
+
+    private fun advanceDialogueTick() {
+        if (panelMode != BubbleStageMode.DIALOGUE || dialogueHeld || !cfg.dialogueAutoScroll) return
+        val count = sourcesNow().firstOrNull { it.key == panelSourceKey }?.items?.size ?: return
+        dialogueScrollIndex = BubbleV41Math.nextDialogueScrollIndex(dialogueScrollIndex, count, cfg.dialogueVisibleRows)
+        Log.i(tag, "BUBBLE_V4_DIALOGUE_SCROLL_$dialogueScrollIndex/$count")
+        renderAll()
+        scheduleDialogueTick()
     }
 
     private fun scheduleAutoDock() {
@@ -409,7 +491,7 @@ internal class BubbleController(
     private fun schedulePanelAuto() {
         mainHandler.removeCallbacks(panelAutoRunnable)
         val seconds = cfg.panelAutoCollapseSeconds
-        if (panelMode == null || seconds <= 0) return
+        if (panelMode == null || replyItemKey != null || seconds <= 0) return
         mainHandler.postDelayed(panelAutoRunnable, seconds * 1000L)
     }
 
@@ -424,20 +506,30 @@ internal class BubbleController(
     private fun cancelTimers() {
         mainHandler.removeCallbacks(autoDockRunnable)
         mainHandler.removeCallbacks(panelAutoRunnable)
+        mainHandler.removeCallbacks(dialogueTickRunnable)
+        mainHandler.removeCallbacks(dialogueResumeRunnable)
     }
 
     private fun rescheduleTimers() {
         if (panelMode != null) {
             cancelAutoDock()
             schedulePanelAuto()
+            if (panelMode == BubbleStageMode.DIALOGUE) scheduleDialogueTick() else mainHandler.removeCallbacks(dialogueTickRunnable)
         } else {
             cancelPanelAuto()
+            mainHandler.removeCallbacks(dialogueTickRunnable)
+            mainHandler.removeCallbacks(dialogueResumeRunnable)
             scheduleAutoDock()
         }
     }
 
     private fun touchActivity() {
-        if (panelMode != null) schedulePanelAuto() else scheduleAutoDock()
+        if (panelMode != null) {
+            schedulePanelAuto()
+            if (panelMode == BubbleStageMode.DIALOGUE && !dialogueHeld) scheduleDialogueTick()
+        } else {
+            scheduleAutoDock()
+        }
     }
 
     // ================================================================ 渲染与窗口布局
@@ -487,6 +579,20 @@ internal class BubbleController(
                 } else {
                     sources.firstOrNull { it.key == panelSourceKey && phaseOf(it.key) == BubbleSourcePhase.BUBBLE }
                 }
+            if (stageMode == BubbleStageMode.DIALOGUE) {
+                dialogueScrollIndex =
+                    BubbleV41Math.clampDialogueScrollIndex(
+                        dialogueScrollIndex,
+                        panelSource?.items?.size ?: 0,
+                        cfg.dialogueVisibleRows,
+                    )
+            }
+            if (replyItemKey != null) {
+                val valid =
+                    stageMode == BubbleStageMode.FULL &&
+                        panelSource?.items?.any { it.notificationKey == replyItemKey } == true
+                if (!valid) closeReplyState(render = false)
+            }
             val state =
                 BubbleStageState(
                     mode = stageMode,
@@ -504,6 +610,12 @@ internal class BubbleController(
                     newItemKey = pendingNewKey,
                     breatheKey = breatheKey,
                     breatheStartMs = breatheStartMs,
+                    dockMorphStyle = dockMorphStyle,
+                    dockMorphCenterY = dockMorphCenterY,
+                    dockMorphStartMs = dockMorphStartMs,
+                    dialogueScrollIndex = dialogueScrollIndex,
+                    replyItemKey = replyItemKey,
+                    imeInsetPx = imeInsetPx,
                 )
             showOrUpdateStage(state, screen)
             pendingNewKey = null
@@ -514,6 +626,7 @@ internal class BubbleController(
         if (docked.isEmpty()) globalDockExpanded = false
         val geom = painter.stackGeometry(cfg, bubbles.size)
         val handleH = painter.dockHandleSize(cfg).second
+        lastDockHandleH = handleH
         val layout =
             computeLayout(
                 screen = screen,
@@ -522,6 +635,7 @@ internal class BubbleController(
                 hasBubbles = bubbles.isNotEmpty(),
                 hasDock = docked.isNotEmpty(),
             )
+        lastDockTop = layout.dockTop
         pendingNewKey = null
         if (bubbles.isNotEmpty()) showOrUpdateStack(bubbles, layout, screen) else removeStackView()
         if (docked.isNotEmpty()) showOrUpdateDock(docked, layout, screen) else removeDockView()
@@ -656,6 +770,9 @@ internal class BubbleController(
             }
         }
         v.render(state)
+        if (replyItemKey != null && replyWindow?.isShowing() == true) {
+            v.replyBarRect()?.let { replyWindow?.moveTo(it) }
+        }
     }
 
     private fun updateWindow(
@@ -702,12 +819,16 @@ internal class BubbleController(
     }
 
     private fun dismissAllWindows() {
+        closeReplyState(render = false)
+        replyWindow?.release()
+        replyWindow = null
         removeStageView()
         removeStackView()
         removeDockView()
     }
 
-    private fun hasAnyWindow(): Boolean = stackView != null || dockView != null || stageView != null
+    private fun hasAnyWindow(): Boolean =
+        stackView != null || dockView != null || stageView != null || replyWindow?.isShowing() == true
 
     private fun screenInfo(): ScreenInfo {
         val wm = windowManager
@@ -757,24 +878,43 @@ internal class BubbleController(
     private fun openDialogue(key: String) {
         val src = sourcesNow().firstOrNull { it.key == key } ?: return
         if (phaseOf(key) == BubbleSourcePhase.DOCK) phases[key] = BubbleSourcePhase.BUBBLE
+        val changed = panelSourceKey != key || panelMode != BubbleStageMode.DIALOGUE
+        if (changed) {
+            closeReplyState(render = false)
+            dialogueScrollIndex = 0
+        }
         globalDockExpanded = false
+        dockMorphStyle = null
+        dockMorphStartMs = -1L
         panelSourceKey = key
         panelMode = BubbleStageMode.DIALOGUE
         pendingNewKey = null
+        dialogueHeld = false
+        mainHandler.removeCallbacks(dialogueResumeRunnable)
         cancelAutoDock()
         cancelPanelAuto()
         Log.i(tag, "BUBBLE_V4_DIALOGUE_OPEN_${src.packageName}_${src.count}")
         renderAll()
         schedulePanelAuto()
+        scheduleDialogueTick()
     }
 
     private fun openFull(key: String) {
         val src = sourcesNow().firstOrNull { it.key == key } ?: return
         if (phaseOf(key) == BubbleSourcePhase.DOCK) phases[key] = BubbleSourcePhase.BUBBLE
+        if (panelSourceKey != key) {
+            closeReplyState(render = false)
+            dialogueScrollIndex = 0
+        }
         globalDockExpanded = false
+        dockMorphStyle = null
+        dockMorphStartMs = -1L
         panelSourceKey = key
         panelMode = BubbleStageMode.FULL
         pendingNewKey = null
+        dialogueHeld = false
+        mainHandler.removeCallbacks(dialogueTickRunnable)
+        mainHandler.removeCallbacks(dialogueResumeRunnable)
         cancelAutoDock()
         cancelPanelAuto()
         Log.i(tag, "BUBBLE_V4_FULL_OPEN_${src.packageName}_${src.count}")
@@ -790,6 +930,11 @@ internal class BubbleController(
         panelSourceKey = null
         panelMode = null
         pendingNewKey = null
+        dialogueHeld = false
+        dialogueScrollIndex = 0
+        closeReplyState(render = false)
+        mainHandler.removeCallbacks(dialogueTickRunnable)
+        mainHandler.removeCallbacks(dialogueResumeRunnable)
         cancelPanelAuto()
         renderAll()
         scheduleAutoDock()
@@ -798,19 +943,38 @@ internal class BubbleController(
     private fun openDockStage() {
         val docked = sourcesNow().filter { phaseOf(it.key) == BubbleSourcePhase.DOCK }
         if (docked.isEmpty()) return
+        closeReplyState(render = false)
         globalDockExpanded = true
         panelSourceKey = null
         panelMode = null
         pendingNewKey = null
         cancelAutoDock()
         cancelPanelAuto()
-        Log.i(tag, "BUBBLE_V4_DOCK_OPEN_n${docked.size}")
+        menuMorphStateForDock(docked)
+        Log.i(tag, "BUBBLE_V4_DOCK_OPEN_n${docked.size}_${cfg.dockHandleStyle}")
         renderAll()
+    }
+
+    private fun menuMorphStateForDock(docked: List<BubbleSource>) {
+        val screen = screenInfo()
+        val handleH = painter.dockHandleSize(cfg).second
+        val centerBase =
+            if (lastDockTop > 0f) {
+                lastDockTop + handleH / 2f
+            } else {
+                screen.height * dockAnchorPercent / 100f
+            }
+        dockMorphStyle = cfg.dockHandleStyle
+        dockMorphCenterY = centerBase
+        dockMorphStartMs = if (cfg.motion) SystemClock.uptimeMillis() else -1L
+        if (docked.isEmpty()) dockMorphStyle = null
     }
 
     private fun closeDockStage() {
         if (!globalDockExpanded) return
         globalDockExpanded = false
+        dockMorphStyle = null
+        dockMorphStartMs = -1L
         Log.i(tag, "BUBBLE_V4_DOCK_CLOSE")
         renderAll()
         scheduleAutoDock()
@@ -821,6 +985,8 @@ internal class BubbleController(
         if (docked.isEmpty()) return
         docked.forEach { phases[it.key] = BubbleSourcePhase.BUBBLE }
         globalDockExpanded = false
+        dockMorphStyle = null
+        dockMorphStartMs = -1L
         Log.i(tag, "BUBBLE_V4_DOCK_EXPAND_ALL_n${docked.size}")
         renderAll()
         scheduleAutoDock()
@@ -847,6 +1013,10 @@ internal class BubbleController(
         panelSourceKey = null
         panelMode = null
         pendingNewKey = null
+        dialogueHeld = false
+        closeReplyState(render = false)
+        mainHandler.removeCallbacks(dialogueTickRunnable)
+        mainHandler.removeCallbacks(dialogueResumeRunnable)
         cancelPanelAuto()
         if (src != null) {
             phases[key] = BubbleSourcePhase.DOCK
@@ -864,6 +1034,10 @@ internal class BubbleController(
         panelSourceKey = null
         panelMode = null
         pendingNewKey = null
+        dialogueHeld = false
+        closeReplyState(render = false)
+        mainHandler.removeCallbacks(dialogueTickRunnable)
+        mainHandler.removeCallbacks(dialogueResumeRunnable)
         cancelPanelAuto()
         Log.i(tag, "BUBBLE_V4_SOURCE_REMOVE_${src?.packageName ?: key}")
         val sources = sourcesNow()
@@ -908,12 +1082,14 @@ internal class BubbleController(
         if (item.suggestionId == null && item.autoCancel) {
             cancelSystemNotification(item.notificationKey)
         }
+        if (replyItemKey == item.notificationKey) closeReplyState(render = false)
         queue.remove(item.notificationKey)
         dockAllRemaining("MSG_TAP")
     }
 
     private fun onMessageDismiss(item: BubbleItem) {
         Log.i(tag, "BUBBLE_ROW_DISMISS_${item.packageName}")
+        if (replyItemKey == item.notificationKey) closeReplyState(render = false)
         queue.remove(item.notificationKey)
         afterRemoval(item.identityKey, "DISMISS")
     }
@@ -921,8 +1097,113 @@ internal class BubbleController(
     private fun onMessageClear(item: BubbleItem) {
         Log.i(tag, "BUBBLE_V4_MSG_CLEAR_${item.packageName}")
         if (item.suggestionId == null) cancelSystemNotification(item.notificationKey)
+        if (replyItemKey == item.notificationKey) closeReplyState(render = false)
         queue.remove(item.notificationKey)
         afterRemoval(item.identityKey, "CLEAR")
+    }
+
+    // ---------------------------------------------------------------- 展开详情动作 / 浮窗回复
+
+    private fun onNotificationAction(item: BubbleItem, actionIndex: Int) {
+        val action = item.actions.getOrNull(actionIndex) ?: return
+        val pending = action.pendingIntent ?: return
+        val ok = runCatching { pending.send() }.isSuccess
+        Log.i(tag, "BUBBLE_V4_ACTION_${item.packageName}_idx${actionIndex}_ok$ok")
+    }
+
+    private fun onReplyTap(item: BubbleItem) {
+        val reply = item.replyAction
+        if (reply == null) {
+            Log.i(tag, "BUBBLE_V4_REPLY_FALLBACK_no_remote_${item.packageName}")
+            onMessageTap(item)
+            return
+        }
+        if (panelMode != BubbleStageMode.FULL) return
+        closeReplyState(render = false)
+        replyItemKey = item.notificationKey
+        imeInsetPx = 0
+        mainHandler.removeCallbacks(panelAutoRunnable)
+        renderAll()
+        val rect = stageView?.replyBarRect()
+        val window = replyWindow ?: BubbleReplyWindow(context, replyHost).also { replyWindow = it }
+        val ok = rect != null && window.show(rect)
+        val remote = reply.remoteInput
+        Log.i(tag, "BUBBLE_V4_REPLY_OPEN_${item.packageName}_key=${remote?.resultKey}_ok=$ok")
+        if (!ok) {
+            closeReplyState(render = false)
+            renderAll()
+            Log.i(tag, "BUBBLE_V4_REPLY_FALLBACK_window_${item.packageName}")
+            onMessageTap(item)
+        }
+    }
+
+    private fun sendRemoteReply(item: BubbleItem, text: String) {
+        val action = item.replyAction
+        val remote = action?.remoteInput
+        val pending = action?.pendingIntent
+        if (remote == null || pending == null) {
+            Log.w(tag, "BUBBLE_V4_REPLY_SEND_NO_ACTION")
+            closeReplyState()
+            return
+        }
+        val ok =
+            runCatching {
+                val fillIn = Intent()
+                val result = Bundle().apply { putCharSequence(remote.resultKey, text) }
+                val inputs = arrayOf(android.app.RemoteInput.Builder(remote.resultKey).build())
+                android.app.RemoteInput.addResultsToIntent(inputs, fillIn, result)
+                pending.send(context, 0, fillIn)
+                true
+            }.getOrElse {
+                Log.w(tag, "BUBBLE_V4_REPLY_SEND_FAIL_${item.packageName}", it)
+                false
+            }
+        Log.i(tag, "BUBBLE_V4_REPLY_SEND_${item.packageName}_len${text.length}_ok=$ok")
+        closeReplyState(render = false)
+        pendingNewKey = item.notificationKey
+        renderAll()
+        schedulePanelAuto()
+    }
+
+    private fun closeReplyState(render: Boolean = true) {
+        val had = replyItemKey != null || replyWindow?.isShowing() == true
+        if (!had) return
+        replyItemKey = null
+        imeInsetPx = 0
+        replyWindow?.hide()
+        mainHandler.removeCallbacks(panelAutoRunnable)
+        if (render) {
+            renderAll()
+            if (panelMode != null) schedulePanelAuto()
+        }
+    }
+
+    private val replyHost =
+        object : BubbleReplyWindow.Host {
+            override fun onReplySend(text: String) {
+                val item = currentReplyItem() ?: run {
+                    closeReplyState()
+                    return
+                }
+                sendRemoteReply(item, text)
+            }
+            override fun onReplyCancel() {
+                Log.i(tag, "BUBBLE_V4_REPLY_CANCEL")
+                closeReplyState()
+            }
+            override fun onImeInsetChanged(insetPx: Int) {
+                if (replyItemKey == null) return
+                if (insetPx == imeInsetPx) return
+                imeInsetPx = insetPx.coerceAtLeast(0)
+                Log.i(tag, "BUBBLE_V4_REPLY_IME_$imeInsetPx")
+                renderAll()
+            }
+        }
+
+    private fun currentReplyItem(): BubbleItem? {
+        val key = replyItemKey ?: return null
+        val srcKey = panelSourceKey ?: return null
+        return sourcesNow().firstOrNull { it.key == srcKey }?.items?.firstOrNull { it.notificationKey == key }
     }
 
     /** 点任意消息后：所有剩余来源收为贴边、关闭面板。 */
@@ -931,9 +1212,14 @@ internal class BubbleController(
         phases.keys.retainAll(sources.map { it.key }.toSet())
         sources.forEach { phases[it.key] = BubbleSourcePhase.DOCK }
         globalDockExpanded = false
+        dockMorphStyle = null
+        dockMorphStartMs = -1L
         panelSourceKey = null
         panelMode = null
         pendingNewKey = null
+        dialogueHeld = false
+        dialogueScrollIndex = 0
+        closeReplyState(render = false)
         breatheKey = null
         breatheStartMs = -1L
         cancelTimers()
@@ -1001,7 +1287,6 @@ internal class BubbleController(
                 cancelTimers()
                 Log.i(tag, "BUBBLE_V4_STACK_DRAG_START_$stackYPercent")
             }
-
             override fun onGroupDragBy(dy: Float) {
                 val raw = dragStartStackY + dy / dragUsablePx * 100f
                 val clamped =
@@ -1014,28 +1299,24 @@ internal class BubbleController(
                     renderAll()
                 }
             }
-
             override fun onGroupDragEnd() {
                 Log.i(tag, "BUBBLE_V4_STACK_DRAG_END_$stackYPercent")
                 touchActivity()
                 renderAll()
+                savePosition()
             }
-
             override fun onGroupDragCancel() {
                 stackYPercent = dragStartStackY
                 renderAll()
             }
-
             override fun onBubbleTap(key: String) {
                 openDialogue(key)
             }
-
             override fun onBubbleLongPress(key: String) {
                 haptic()
                 Log.i(tag, "BUBBLE_V4_BUBBLE_LONGPRESS")
                 openFull(key)
             }
-
             override fun onBubbleFlingDown(key: String) {
                 stackYPercent = dragStartStackY
                 phases[key] = BubbleSourcePhase.DOCK
@@ -1050,23 +1331,18 @@ internal class BubbleController(
             override fun onDockTap() {
                 openDockStage()
             }
-
             override fun onDockExpandAll() {
                 expandAllDocked()
             }
-
             override fun onDockDragStart() {
                 beginAnchorDrag()
             }
-
             override fun onDockDragBy(dy: Float) {
                 dragAnchorBy(dy)
             }
-
             override fun onDockDragEnd() {
                 endAnchorDrag()
             }
-
             override fun onDockDragCancel() {
                 cancelAnchorDrag()
             }
@@ -1077,11 +1353,6 @@ internal class BubbleController(
             override fun onUserInteraction() {
                 touchActivity()
             }
-
-            override fun onScrimTap() {
-                closeDockStage()
-            }
-
             override fun onBubbleTap(key: String) {
                 if (panelMode != null) {
                     if (key == panelSourceKey) closePanel() else openDialogue(key)
@@ -1089,82 +1360,89 @@ internal class BubbleController(
                     openDialogue(key)
                 }
             }
-
             override fun onDockIconTap(key: String) {
                 popDockSource(key, openDialogueAfter = false)
             }
-
             override fun onDockIconLongPress(key: String) {
                 haptic()
                 Log.i(tag, "BUBBLE_V4_DOCK_LONGPRESS")
                 phases[key] = BubbleSourcePhase.BUBBLE
                 globalDockExpanded = false
+                dockMorphStyle = null
+                dockMorphStartMs = -1L
                 openDialogue(key)
             }
-
             override fun onDockExpandAll() {
                 expandAllDocked()
             }
-
             override fun onDockCollapse() {
                 closeDockStage()
             }
-
             override fun onDockDragStart() {
                 beginAnchorDrag()
             }
-
             override fun onDockDragBy(dy: Float) {
                 dragAnchorBy(dy)
             }
-
             override fun onDockDragEnd() {
                 endAnchorDrag()
             }
-
             override fun onDockDragCancel() {
                 cancelAnchorDrag()
             }
-
             override fun onDialogueAll() {
                 if (panelMode == null) return
                 panelMode = BubbleStageMode.FULL
                 pendingNewKey = null
+                dialogueHeld = false
+                mainHandler.removeCallbacks(dialogueTickRunnable)
+                mainHandler.removeCallbacks(dialogueResumeRunnable)
                 Log.i(tag, "BUBBLE_V4_FULL_FROM_DIALOGUE")
                 renderAll()
                 schedulePanelAuto()
             }
-
-            override fun onDialogueDock() {
-                dockPanelSource()
-            }
-
             override fun onDialogueClose() {
                 closePanel()
             }
-
-            override fun onFullCollapse() {
-                closePanel()
+            override fun onDialogueHoldChanged(hold: Boolean) {
+                dialogueHeld = hold
+                mainHandler.removeCallbacks(dialogueTickRunnable)
+                mainHandler.removeCallbacks(dialogueResumeRunnable)
+                if (!hold && panelMode == BubbleStageMode.DIALOGUE) {
+                    mainHandler.postDelayed(dialogueResumeRunnable, DIALOGUE_RESUME_MS)
+                }
             }
-
+            override fun onFullCollapse() {
+                if (panelMode != BubbleStageMode.FULL) return
+                closeReplyState(render = false)
+                panelMode = BubbleStageMode.DIALOGUE
+                pendingNewKey = null
+                dialogueHeld = false
+                Log.i(tag, "BUBBLE_V4_FULL_TO_DIALOGUE")
+                renderAll()
+                schedulePanelAuto()
+                scheduleDialogueTick(cfg.dialogueScrollIntervalMs.toLong())
+            }
             override fun onFullDock() {
                 dockPanelSource()
             }
-
-            override fun onSourceRemove() {
-                removePanelSource()
+            override fun onFullClose() {
+                closePanel()
             }
-
             override fun onMessageTap(item: BubbleItem) {
                 this@BubbleController.onMessageTap(item)
             }
-
             override fun onMessageDismiss(item: BubbleItem) {
                 this@BubbleController.onMessageDismiss(item)
             }
-
             override fun onMessageClear(item: BubbleItem) {
                 this@BubbleController.onMessageClear(item)
+            }
+            override fun onReplyTap(item: BubbleItem) {
+                this@BubbleController.onReplyTap(item)
+            }
+            override fun onNotificationAction(item: BubbleItem, actionIndex: Int) {
+                this@BubbleController.onNotificationAction(item, actionIndex)
             }
         }
 
@@ -1192,6 +1470,19 @@ internal class BubbleController(
         Log.i(tag, "BUBBLE_V4_DOCK_DRAG_END_$dockAnchorPercent")
         touchActivity()
         renderAll()
+        savePosition()
+    }
+
+    private fun savePosition() {
+        val position =
+            BubblePosition(
+                dockSide = if (dockOnLeft) BubbleV4Settings.SIDE_LEFT else BubbleV4Settings.SIDE_RIGHT,
+                stackYPercent = stackYPercent,
+                dockAnchorPercent = dockAnchorPercent,
+            ).normalized()
+        Log.i(tag, "BUBBLE_V4_POSITION_SAVE_${position.dockSide}_${position.stackYPercent}_${position.dockAnchorPercent}")
+        runCatching { onPositionChanged(position) }
+            .onFailure { Log.w(tag, "BUBBLE_V4_POSITION_CALLBACK_FAIL", it) }
     }
 
     private fun cancelAnchorDrag() {
@@ -1202,5 +1493,6 @@ internal class BubbleController(
     private companion object {
         /** 建议的 notificationKey 前缀：与系统通知 key（`0|包名|id|tag|uid`）不会撞。 */
         const val SUGGESTION_KEY_PREFIX = "suggestion:"
+        const val DIALOGUE_RESUME_MS = 1500L
     }
 }

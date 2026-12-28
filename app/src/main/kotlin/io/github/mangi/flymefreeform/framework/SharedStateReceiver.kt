@@ -49,6 +49,16 @@ internal class SharedStateReceiver : BroadcastReceiver() {
                 if (ToolCatalogCodec.decode(catalog).isEmpty()) return
                 RadialIconCache.write(context, catalog)
             }
+            SharedStateProtocol.KIND_BUBBLE_POSITION -> {
+                val side = intent.getStringExtra(SharedStateProtocol.EXTRA_DOCK_SIDE) ?: return
+                val position =
+                    io.github.mangi.flymefreeform.config.BubblePosition(
+                        dockSide = side,
+                        stackYPercent = intent.getIntExtra(SharedStateProtocol.EXTRA_STACK_Y_PERCENT, -1),
+                        dockAnchorPercent = intent.getIntExtra(SharedStateProtocol.EXTRA_DOCK_ANCHOR_PERCENT, -1),
+                    ).normalized()
+                repository.setBubblePosition(position)
+            }
         }
     }
 

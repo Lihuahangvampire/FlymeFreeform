@@ -53,6 +53,7 @@ internal class FrameworkConnectionRepository(
     /** 连接建立前排队等待落盘的共享状态（单线程 worker 内访问）。 */
     private val pendingRecent = ArrayDeque<ComponentName>()
     private var pendingCatalog: String? = null
+    private var pendingBubblePosition: io.github.mangi.flymefreeform.config.BubblePosition? = null
 
     private val mutableState = MutableStateFlow(FrameworkConnectionState())
     val state: StateFlow<FrameworkConnectionState> = mutableState.asStateFlow()
@@ -663,6 +664,22 @@ internal class FrameworkConnectionRepository(
             pendingRecent.clear()
             // 队列头部是最新的，倒序补写才能保持"最近的在最前"。
             deferred.reversed().forEach { component -> writeRecent(component, preferences) }
+            val position = pendingBubblePosition
+            pendingBubblePosition = null
+            if (position != null) {
+                applySettingsNow { snapshot ->
+                    snapshot.copy(
+                        bubbleV4 =
+                            snapshot.bubbleV4
+                                .copy(
+                                    dockSide = position.dockSide,
+                                    stackYPercent = position.stackYPercent,
+                                    dockAnchorPercent = position.dockAnchorPercent,
+                                )
+                                .normalized(),
+                    )
+                }
+            }
             if (catalog != null || deferred.isNotEmpty()) {
                 Log.i(TAG, "SHARED_STATE_FLUSHED recent=${deferred.size} catalog=${catalog != null}")
             }
@@ -705,26 +722,52 @@ internal class FrameworkConnectionRepository(
     }
 
     internal fun updateSettings(transform: (ModuleSettingsSnapshot) -> ModuleSettingsSnapshot) {
+        worker.execute { applySettingsNow(transform) }
+    }
+
+    /** 气泡拖动/换边后的位置记忆：未连接时排队，连上后在 [flushPendingSharedState] 补写。 */
+    fun setBubblePosition(position: io.github.mangi.flymefreeform.config.BubblePosition) {
         worker.execute {
-            val connection = activeConnection ?: return@execute
-            val previous = mutableState.value
-            if (!previous.canChangeSettings) return@execute
-            val next = transform(previous.settings)
-            if (next == previous.settings) return@execute
-            mutableState.value = previous.copy(isUpdating = true, issue = null)
-            val committed = commitSettings(connection.preferences, next)
-            if (activeConnection?.service !== connection.service) return@execute
-            if (committed) {
-                val confirmed = previous.copy(settings = next, isUpdating = false, issue = null)
-                activeConnection = connection.copy(confirmedState = confirmed)
-                mutableState.value = confirmed
-                // @author bomo 落盘后立刻推给 Hook 进程：那边读远端偏好是进程内缓存，不推就得重启才生效。
-                pushConfigToHooks(next)
-                DiagnosticsLog.info("SETTINGS_COMMITTED")
-            } else {
-                DiagnosticsLog.warn("SETTINGS_COMMIT_FAILED")
-                isolateFailedConnection(connection, previous)
+            if (activeConnection == null) {
+                pendingBubblePosition = position.normalized()
+                Log.i(TAG, "SHARED_STATE_POSITION_DEFERRED")
+                return@execute
             }
+            val normalized = position.normalized()
+            applySettingsNow { snapshot ->
+                snapshot.copy(
+                    bubbleV4 =
+                        snapshot.bubbleV4
+                            .copy(
+                                dockSide = normalized.dockSide,
+                                stackYPercent = normalized.stackYPercent,
+                                dockAnchorPercent = normalized.dockAnchorPercent,
+                            )
+                            .normalized(),
+                )
+            }
+        }
+    }
+
+    private fun applySettingsNow(transform: (ModuleSettingsSnapshot) -> ModuleSettingsSnapshot) {
+        val connection = activeConnection ?: return
+        val previous = mutableState.value
+        if (!previous.canChangeSettings) return
+        val next = transform(previous.settings)
+        if (next == previous.settings) return
+        mutableState.value = previous.copy(isUpdating = true, issue = null)
+        val committed = commitSettings(connection.preferences, next)
+        if (activeConnection?.service !== connection.service) return
+        if (committed) {
+            val confirmed = previous.copy(settings = next, isUpdating = false, issue = null)
+            activeConnection = connection.copy(confirmedState = confirmed)
+            mutableState.value = confirmed
+            // @author bomo 落盘后立刻推给 Hook 进程：那边读远端偏好是进程内缓存，不推就得重启才生效。
+            pushConfigToHooks(next)
+            DiagnosticsLog.info("SETTINGS_COMMITTED")
+        } else {
+            DiagnosticsLog.warn("SETTINGS_COMMIT_FAILED")
+            isolateFailedConnection(connection, previous)
         }
     }
 

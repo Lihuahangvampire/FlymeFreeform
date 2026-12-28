@@ -143,30 +143,67 @@ internal class BubblePainter(context: Context) {
         return StackGeometry(contentW, y, boxes)
     }
 
-    fun dockHandleSize(cfg: BubbleV4Settings): Pair<Float, Float> {
-        val h = dp(cfg.dockHandleHeightDp.toFloat())
-        val w = dp(cfg.dockHandleWidthDp.toFloat())
-        return if (cfg.dockHandleStyle == BubbleV4Settings.DOCK_STYLE_ICON) (w + dp(12f)) to h else w to h
-    }
+    /** 把手的可见包围盒：图标把手只算露出屏幕的那一条，胶囊/细条算完整视觉尺寸。 */
+    fun dockHandleSize(cfg: BubbleV4Settings): Pair<Float, Float> =
+        when (cfg.dockHandleStyle) {
+            BubbleV4Settings.DOCK_STYLE_ICON -> {
+                val size = dp(cfg.iconHandleSizeDp.toFloat())
+                (size * cfg.iconHandlePeekPercent / 100f) to size
+            }
+            BubbleV4Settings.DOCK_STYLE_BAR ->
+                dp(cfg.barWidthDp.toFloat()) to dp(cfg.barHeightDp.toFloat())
+            else ->
+                dp(cfg.dockHandleWidthDp.toFloat()) to dp(cfg.dockHandleHeightDp.toFloat())
+        }
 
+    /** 把手内侧柔和阴影留白。 */
     fun dockEdgePad(): Float = dp(10f)
 
     fun dockVerticalPad(): Float = dp(8f)
 
+    fun iconPeekWidth(cfg: BubbleV4Settings): Float {
+        val size = dp(cfg.iconHandleSizeDp.toFloat())
+        return size * cfg.iconHandlePeekPercent / 100f
+    }
+
     fun dockWindowSize(cfg: BubbleV4Settings): Pair<Int, Int> {
+        val vPad = dockVerticalPad()
+        if (cfg.dockHandleStyle == BubbleV4Settings.DOCK_STYLE_ICON) {
+            val size = dp(cfg.iconHandleSizeDp.toFloat())
+            val peek = iconPeekWidth(cfg)
+            // 露出部分 + 内侧叠影（两层各偏移 11%/22%）+ 阴影；主图标在该窗口边缘继续向外被裁掉。
+            val w = peek + size * 0.24f + dp(8f)
+            val h = size + size * 0.14f + vPad * 2f
+            return w.toInt() to h.toInt()
+        }
         val (w, h) = dockHandleSize(cfg)
-        return ((w + dockEdgePad()).toInt()) to ((h + dockVerticalPad() * 2f).toInt())
+        return (w + dockEdgePad()).toInt() to (h + vPad * 2f).toInt()
     }
 
     fun dockHandleRectInWindow(cfg: BubbleV4Settings, onLeft: Boolean, out: RectF): RectF {
-        val (w, h) = dockHandleSize(cfg)
+        val winW = dockWindowSize(cfg).first.toFloat()
         val vPad = dockVerticalPad()
-        if (onLeft) {
-            out.set(0f, vPad, w, vPad + h)
-        } else {
-            out.set(dockEdgePad(), vPad, dockEdgePad() + w, vPad + h)
+        return when (cfg.dockHandleStyle) {
+            BubbleV4Settings.DOCK_STYLE_ICON -> {
+                val size = dp(cfg.iconHandleSizeDp.toFloat())
+                val peek = iconPeekWidth(cfg)
+                if (onLeft) {
+                    out.set(peek - size, vPad, peek, vPad + size)
+                } else {
+                    out.set(winW - peek, vPad, winW - peek + size, vPad + size)
+                }
+                out
+            }
+            else -> {
+                val (w, h) = dockHandleSize(cfg)
+                if (onLeft) {
+                    out.set(0f, vPad, w, vPad + h)
+                } else {
+                    out.set(winW - w, vPad, winW, vPad + h)
+                }
+                out
+            }
         }
-        return out
     }
 
     fun dockGroupCells(cfg: BubbleV4Settings, sourceCount: Int): Int {
@@ -178,9 +215,9 @@ internal class BubblePainter(context: Context) {
         val cells = dockGroupCells(cfg, sourceCount)
         if (cells <= 0) return 0f to 0f
         val icon = dp(cfg.dockIconSizeDp.toFloat())
-        val overlap = dp(cfg.dockOverlapDp.toFloat())
+        val spacing = dp(cfg.dockIconSpacingDp.toFloat())
         val w = icon + dp(14f)
-        val h = dp(16f) + cells * icon - (cells - 1) * overlap
+        val h = dp(16f) + cells * icon + (cells - 1) * spacing
         return w to h
     }
 
@@ -188,11 +225,11 @@ internal class BubblePainter(context: Context) {
         val cells = dockGroupCells(cfg, sourceCount)
         if (cells <= 0) return emptyList()
         val icon = dp(cfg.dockIconSizeDp.toFloat())
-        val overlap = dp(cfg.dockOverlapDp.toFloat())
+        val spacing = dp(cfg.dockIconSpacingDp.toFloat())
         val left = groupRect.left + dp(7f)
         val top = groupRect.top + dp(8f)
         return List(cells) { index ->
-            val y = top + index * (icon - overlap)
+            val y = top + index * (icon + spacing)
             RectF(left, y, left + icon, y + icon)
         }
     }
@@ -258,7 +295,7 @@ internal class BubblePainter(context: Context) {
         }.getOrNull()
     }
 
-    private fun blend(from: Int, to: Int, ratio: Float): Int {
+    fun blend(from: Int, to: Int, ratio: Float): Int {
         val t = ratio.coerceIn(0f, 1f)
         val r = (Color.red(from) * (1 - t) + Color.red(to) * t).toInt()
         val g = (Color.green(from) * (1 - t) + Color.green(to) * t).toInt()
@@ -437,7 +474,7 @@ internal class BubblePainter(context: Context) {
         drawCountBadge(canvas, count, cx, cy, dp(18f), sp(10.5f), maxText = 99)
     }
 
-    private fun drawCountBadge(
+    fun drawCountBadge(
         canvas: Canvas,
         count: Int,
         cx: Float,
@@ -512,53 +549,18 @@ internal class BubblePainter(context: Context) {
         breatheT: Float = -1f,
     ) {
         if (sources.isEmpty()) return
-        val layerAlpha = (255 * cfg.dockOpacity / 100f).toInt().coerceIn(0, 255)
+        val layerAlpha = (255 * cfg.handleOpacity() / 100f).toInt().coerceIn(0, 255)
         canvas.saveLayerAlpha(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), layerAlpha)
         val pulse = if (cfg.motion) breathePulse(breatheT) else 0f
         val inward = if (onLeft) 1f else -1f
         val save = canvas.save()
         if (pulse > 0f) canvas.translate(inward * dp(10f) * pulse, 0f)
-
         val latest = sources.first()
-        val accent = dockAccent(cfg, latest)
-        val style = cfg.dockHandleStyle
-        if (style == BubbleV4Settings.DOCK_STYLE_BAR) {
-            fillPaint.shader = null
-            fillPaint.color = withAlpha(accent, (0.52f * 255).toInt())
-            val barW = dp(5f)
-            val barRect = RectF(handle.centerX() - barW / 2f, handle.top, handle.centerX() + barW / 2f, handle.bottom)
-            canvas.drawRoundRect(barRect, barW / 2f, barW / 2f, fillPaint)
-        } else {
-            val radii =
-                if (onLeft) {
-                    floatArrayOf(0f, 0f, dp(16f), dp(16f), dp(16f), dp(16f), 0f, 0f)
-                } else {
-                    floatArrayOf(dp(16f), dp(16f), 0f, 0f, 0f, 0f, dp(16f), dp(16f))
-                }
-            // 柔和阴影
-            fillPaint.shader = null
-            fillPaint.color = 0x240F121C
-            tmpRect.set(handle.left + inward * dp(2f), handle.top + dp(5f), handle.right + inward * dp(2f), handle.bottom + dp(5f))
-            canvas.drawRoundRect(tmpRect, dp(16f), dp(16f), fillPaint)
-            val base = if (style == BubbleV4Settings.DOCK_STYLE_ICON) 0xF0F8F8FC.toInt() else 0xD9F8F8FC.toInt()
-            val bgColor = if (pulse > 0f) blend(base or 0xFF000000.toInt(), 0xFF007BFF.toInt(), 0.86f * pulse).let { withAlpha(it, (255 * (0.72f + 0.2f * pulse)).toInt().coerceIn(0, 255)) } else base
-            fillPaint.color = bgColor
-            path.reset()
-            path.addRoundRect(handle, radii, Path.Direction.CW)
-            canvas.drawPath(path, fillPaint)
-            strokePaint.color = 0xD9FFFFFF.toInt()
-            strokePaint.strokeWidth = dp(1f)
-            canvas.drawPath(path, strokePaint)
-            if (style == BubbleV4Settings.DOCK_STYLE_CAPSULE) drawCapsuleHandle(canvas, handle, sources, accent, cfg, onLeft)
-            else drawIconHandle(canvas, handle, latest, accent)
-        }
-        if (cfg.dockBadge) {
-            val total = totalDockCount(sources)
-            if (total > 0) {
-                val cx = if (onLeft) handle.right - dp(4f) else handle.left + dp(4f)
-                val cy = handle.top + dp(4f)
-                drawCountBadge(canvas, total, cx, cy, dp(18f), sp(10.5f), maxText = 99)
-            }
+        val total = totalDockCount(sources)
+        when (cfg.dockHandleStyle) {
+            BubbleV4Settings.DOCK_STYLE_ICON -> drawIconHandle(canvas, handle, sources, cfg, onLeft, total)
+            BubbleV4Settings.DOCK_STYLE_BAR -> drawBarHandle(canvas, handle, latest, cfg, onLeft)
+            else -> drawCapsuleHandle(canvas, handle, sources, dockAccent(cfg, latest), cfg, onLeft, total)
         }
         canvas.restoreToCount(save)
         canvas.restore()
@@ -571,18 +573,43 @@ internal class BubblePainter(context: Context) {
         accent: Int,
         cfg: BubbleV4Settings,
         onLeft: Boolean,
+        total: Int,
     ) {
+        val radii =
+            if (onLeft) {
+                floatArrayOf(0f, 0f, dp(16f), dp(16f), dp(16f), dp(16f), 0f, 0f)
+            } else {
+                floatArrayOf(dp(16f), dp(16f), 0f, 0f, 0f, 0f, dp(16f), dp(16f))
+            }
+        // 柔和阴影只留在屏幕内侧，不往屏幕外溢。
+        fillPaint.shader = null
+        fillPaint.color = 0x240F121C
+        tmpRect.set(
+            if (onLeft) handle.left else handle.left - dp(2f),
+            handle.top + dp(3f),
+            if (onLeft) handle.right + dp(2f) else handle.right,
+            handle.bottom + dp(3f),
+        )
+        canvas.drawRoundRect(tmpRect, dp(16f), dp(16f), fillPaint)
+        fillPaint.color = 0xF2F8F8FC.toInt()
+        path.reset()
+        path.addRoundRect(handle, radii, Path.Direction.CW)
+        canvas.drawPath(path, fillPaint)
+        strokePaint.color = 0xD9FFFFFF.toInt()
+        strokePaint.strokeWidth = dp(1f)
+        canvas.drawPath(path, strokePaint)
+
         // 内侧强调线（靠屏幕内侧的那条细线）。
         val lineW = dp(2.5f)
         val lineLeft = if (onLeft) handle.right - lineW else handle.left
         val lineRect = RectF(lineLeft, handle.top + dp(12f), lineLeft + lineW, handle.bottom - dp(12f))
         fillPaint.shader = null
         fillPaint.color = withAlpha(accent, (0.85f * 255).toInt())
-        val radii =
+        val lineRadii =
             if (onLeft) floatArrayOf(dp(2f), dp(2f), 0f, 0f, 0f, 0f, dp(2f), dp(2f))
             else floatArrayOf(0f, 0f, dp(2f), dp(2f), dp(2f), dp(2f), 0f, 0f)
         path.reset()
-        path.addRoundRect(lineRect, radii, Path.Direction.CW)
+        path.addRoundRect(lineRect, lineRadii, Path.Direction.CW)
         canvas.drawPath(path, fillPaint)
 
         val gripW = dp(4f)
@@ -608,16 +635,85 @@ internal class BubblePainter(context: Context) {
                 y += dotSize + dp(2f)
             }
         }
+        if (cfg.dockBadge && total > 0) {
+            val cx = if (onLeft) handle.right - dp(4f) else handle.left + dp(4f)
+            drawCountBadge(canvas, total, cx, handle.top + dp(4f), dp(18f), sp(10.5f), maxText = 99)
+        }
     }
 
-    private fun drawIconHandle(canvas: Canvas, handle: RectF, latest: BubbleSource, accent: Int) {
-        val iconSize = dp(26f)
-        val cx = handle.centerX()
-        val cy = handle.centerY()
-        val rect = RectF(cx - iconSize / 2f, cy - iconSize / 2f, cx + iconSize / 2f, cy + iconSize / 2f)
-        fillPaint.color = withAlpha(accent, 0xCC)
-        canvas.drawRoundRect(RectF(rect.left - dp(2f), rect.top - dp(2f), rect.right + dp(2f), rect.bottom + dp(2f)), dp(10f), dp(10f), fillPaint)
-        drawAppIcon(canvas, rect, latest.latest.payload, latest.appName, dp(8f), iconSize * 0.46f)
+    private fun drawBarHandle(
+        canvas: Canvas,
+        handle: RectF,
+        latest: BubbleSource,
+        cfg: BubbleV4Settings,
+        onLeft: Boolean,
+    ) {
+        val color =
+            when (cfg.barColor) {
+                BubbleV4Settings.BAR_COLOR_WHITE -> 0xFFFFFFFF.toInt()
+                BubbleV4Settings.BAR_COLOR_APP -> appColor(latest)
+                else -> 0xFF9A9AA6.toInt()
+            }
+        val barW = dp(cfg.barWidthDp.toFloat()).coerceAtMost(handle.width())
+        val cx = if (onLeft) handle.left + barW / 2f else handle.right - barW / 2f
+        val bar = RectF(cx - barW / 2f, handle.top, cx + barW / 2f, handle.bottom)
+        fillPaint.shader = null
+        fillPaint.color = withAlpha(COLOR_SHADOW, 0x30)
+        canvas.drawRoundRect(RectF(bar.left, bar.top + dp(2f), bar.right, bar.bottom + dp(2f)), barW / 2f, barW / 2f, fillPaint)
+        fillPaint.color = color
+        canvas.drawRoundRect(bar, barW / 2f, barW / 2f, fillPaint)
+    }
+
+    /** 图标把手：大图标只露 peek（默认 1/3），其余被屏幕边缘裁掉；多应用时背后叠两层深色底板。 */
+    private fun drawIconHandle(
+        canvas: Canvas,
+        handle: RectF,
+        sources: List<BubbleSource>,
+        cfg: BubbleV4Settings,
+        onLeft: Boolean,
+        total: Int,
+    ) {
+        val size = handle.width()
+        val latest = sources.first()
+        val inward = if (onLeft) 1f else -1f
+        val radius = size * 0.27f
+        // 背后叠影：第 2 个应用 / 第 3+ 个应用依次往屏幕内侧、向下偏移。
+        if (sources.size > 2) drawIconLayer(canvas, handle, inward * size * 0.22f, size * 0.14f, radius, 0x52141C28)
+        if (sources.size > 1) drawIconLayer(canvas, handle, inward * size * 0.11f, size * 0.07f, radius, 0x73141C28)
+        // 主图标阴影 + 白色底板 + 铺满的应用图标。
+        fillPaint.shader = null
+        fillPaint.color = 0x330F121C
+        tmpRect.set(handle.left + dp(2f), handle.top + dp(4f), handle.right + dp(2f), handle.bottom + dp(4f))
+        canvas.drawRoundRect(tmpRect, radius, radius, fillPaint)
+        fillPaint.color = 0xFFFFFFFF.toInt()
+        canvas.drawRoundRect(handle, radius, radius, fillPaint)
+        strokePaint.color = 0xEBFFFFFF.toInt()
+        strokePaint.strokeWidth = dp(1.2f)
+        canvas.drawRoundRect(handle, radius, radius, strokePaint)
+        val inset = dp(2f)
+        tmpRect.set(handle.left + inset, handle.top + inset, handle.right - inset, handle.bottom - inset)
+        drawAppIcon(canvas, tmpRect, latest.latest.payload, latest.appName, radius - inset, size * 0.44f)
+        if (cfg.dockBadge && total > 0) {
+            val cx = if (onLeft) handle.right - dp(5f) else handle.left + dp(5f)
+            drawCountBadge(canvas, total, cx, handle.top + dp(5f), dp(19f), sp(10.5f), maxText = 99)
+        }
+    }
+
+    private fun drawIconLayer(
+        canvas: Canvas,
+        main: RectF,
+        dx: Float,
+        dy: Float,
+        radius: Float,
+        color: Int,
+    ) {
+        val layer = RectF(main.left + dx, main.top + dy, main.right + dx, main.bottom + dy)
+        fillPaint.shader = null
+        fillPaint.color = color
+        canvas.drawRoundRect(layer, radius, radius, fillPaint)
+        strokePaint.color = 0x40FFFFFF
+        strokePaint.strokeWidth = dp(1f)
+        canvas.drawRoundRect(layer, radius, radius, strokePaint)
     }
 
     // ---------------------------------------------------------------- 重叠图标组
@@ -634,7 +730,7 @@ internal class BubblePainter(context: Context) {
     ) {
         if (docked.isEmpty()) return
         val slice = sliceDockGroup(docked)
-        val layerAlpha = (255 * cfg.dockOpacity / 100f).toInt().coerceIn(0, 255)
+        val layerAlpha = (255 * cfg.handleOpacity() / 100f).toInt().coerceIn(0, 255)
         canvas.saveLayerAlpha(0f, 0f, canvas.width.toFloat(), canvas.height.toFloat(), layerAlpha)
         val radii =
             if (onLeft) {
@@ -676,7 +772,7 @@ internal class BubblePainter(context: Context) {
         canvas.restore()
     }
 
-    private fun drawDockCell(
+    fun drawDockCell(
         canvas: Canvas,
         cell: RectF,
         source: BubbleSource,
@@ -712,14 +808,14 @@ internal class BubblePainter(context: Context) {
         val top = cell.centerY() - iconSize / 2f
         tmpRect.set(left, top, left + iconSize, top + iconSize)
         drawAppIcon(canvas, tmpRect, source.latest.payload, source.appName, iconSize * 0.27f, iconSize * 0.46f)
-        if (cfg.dockBadge && source.count > 0) {
+        if (cfg.dockBadge && source.count > 1) {
             val cx = if (onLeft) cell.left + dp(4f) else cell.right - dp(4f)
             val cy = cell.top + dp(4f)
             drawCountBadge(canvas, source.count, cx, cy, dp(17f), sp(10f), maxText = 9)
         }
     }
 
-    private fun drawDockMoreCell(canvas: Canvas, cell: RectF, overflow: Int, cfg: BubbleV4Settings, onLeft: Boolean) {
+    fun drawDockMoreCell(canvas: Canvas, cell: RectF, overflow: Int, cfg: BubbleV4Settings, onLeft: Boolean) {
         val radius = cell.width() * 0.30f
         fillPaint.shader = null
         fillPaint.color = 0x330F121C
@@ -736,11 +832,12 @@ internal class BubblePainter(context: Context) {
         canvas.drawText(text, cell.centerX(), baseline, badgeTextPaint)
     }
 
-    private fun withAlpha(color: Int, alpha: Int): Int =
+    fun withAlpha(color: Int, alpha: Int): Int =
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
     companion object {
         const val COLOR_TEXT_PRIMARY = 0xFF1C1C22.toInt()
+        const val COLOR_SHADOW = 0xFF0F121C.toInt()
         const val COLOR_ACCENT_RED = 0xFFFF3B30.toInt()
         const val COLOR_ACCENT_BLUE = 0xFF007BFF.toInt()
         const val COLOR_ACCENT_BLUE_SOFT = 0xFF0071E3.toInt()

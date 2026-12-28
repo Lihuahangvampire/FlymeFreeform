@@ -60,7 +60,11 @@ internal class BubbleDockView(
     fun setData(newSources: List<BubbleSource>, newCfg: BubbleV4Settings) {
         val sizeChanged = cfg.dockHandleStyle != newCfg.dockHandleStyle ||
             cfg.dockHandleHeightDp != newCfg.dockHandleHeightDp ||
-            cfg.dockHandleWidthDp != newCfg.dockHandleWidthDp
+            cfg.dockHandleWidthDp != newCfg.dockHandleWidthDp ||
+            cfg.iconHandleSizeDp != newCfg.iconHandleSizeDp ||
+            cfg.iconHandlePeekPercent != newCfg.iconHandlePeekPercent ||
+            cfg.barWidthDp != newCfg.barWidthDp ||
+            cfg.barHeightDp != newCfg.barHeightDp
         sources = newSources
         cfg = newCfg
         if (sizeChanged) requestLayout()

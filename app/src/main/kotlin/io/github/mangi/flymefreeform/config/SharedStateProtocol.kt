@@ -30,6 +30,12 @@ internal object SharedStateProtocol {
      */
     const val KIND_RADIAL_CATALOG = 3
 
+    /** 气泡/贴边位置记忆：拖动松手或左右换边后由 Hook 广播，App 写入 bubble_v4 位置字段。 */
+    const val KIND_BUBBLE_POSITION = 4
+    const val EXTRA_DOCK_SIDE = "dock_side"
+    const val EXTRA_STACK_Y_PERCENT = "stack_y_percent"
+    const val EXTRA_DOCK_ANCHOR_PERCENT = "dock_anchor_percent"
+
     /**
      * App 主动向 system_server 索要工具目录。
      * 被动等中继会被 ColorOS 的启动延迟策略拖住（实测 BootPressureHolder delay start），

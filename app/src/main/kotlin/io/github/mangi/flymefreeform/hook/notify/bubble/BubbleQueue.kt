@@ -23,6 +23,27 @@ internal data class BubblePayload(
 )
 
 /**
+ * 通知 Action 里的 RemoteInput 元数据（纯数据，便于单测）。
+ * 真正发送时按 [resultKey] 重建 RemoteInput 把文本写回 fill-in Intent。
+ */
+internal data class BubbleRemoteInput(
+    val resultKey: String,
+    val allowFreeFormInput: Boolean,
+    val choices: List<String> = emptyList(),
+)
+
+/**
+ * 通知自带的 Action 快照：展开详情态最多展示 2 个自定义动作，带自由输入的作为「浮窗回复」。
+ */
+internal data class BubbleAction(
+    val label: String,
+    val pendingIntent: PendingIntent?,
+    val remoteInput: BubbleRemoteInput? = null,
+) {
+    val isReply: Boolean get() = remoteInput != null && remoteInput.allowFreeFormInput && pendingIntent != null
+}
+
+/**
  * 队列条目：身份 + 内容 + 打开入口。
  *
  * @param identityKey 名单键（主应用 `包名`，分身 `包名#userId`），与通知 key 分开：
@@ -42,7 +63,15 @@ internal data class BubbleItem(
     val action: (() -> Unit)? = null,
     /** 通知是否带 FLAG_AUTO_CANCEL：点消息直达来源后需要同步清掉这条系统通知。 */
     val autoCancel: Boolean = true,
+    /** 通知自带 actions（展开详情态的操作条与浮窗回复来源）。 */
+    val actions: List<BubbleAction> = emptyList(),
 ) {
+    /** 可用于浮窗回复的 Action：含允许自由输入的 RemoteInput 且带 PendingIntent。 */
+    val replyAction: BubbleAction? get() = actions.firstOrNull { it.isReply }
+
+    /** 自定义通知动作（排除回复 action），最多 2 个。 */
+    val customActions: List<BubbleAction>
+        get() = actions.filter { !it.isReply && it.pendingIntent != null && it.label.isNotBlank() }.take(2)
     /** 同一条通知的更新要替换旧条目，而不是叠出第二颗；建议按 suggestionId 去重。 */
     fun sameNotification(other: BubbleItem): Boolean =
         if (suggestionId != null || other.suggestionId != null) {

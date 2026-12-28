@@ -7,25 +7,35 @@ import org.junit.Test
 
 class BubbleV4SettingsTest {
     @Test
-    fun defaultsMatchProductDesign() {
+    fun defaultsMatchV41ProductDesign() {
         val cfg = BubbleV4Settings()
         assertEquals("squircle", cfg.bubbleShape)
         assertEquals(62, cfg.bubbleSizeDp)
-        assertEquals(12, cfg.bubbleGapDp)
+        assertEquals(10, cfg.bubbleGapDp)
         assertEquals(92, cfg.bubbleOpacity)
         assertEquals("glass", cfg.bubbleSurface)
         assertTrue(cfg.showBubbleBadge)
-        assertEquals("capsule", cfg.dockHandleStyle)
+        assertEquals("icon", cfg.dockHandleStyle)
         assertEquals(54, cfg.dockHandleHeightDp)
         assertEquals(22, cfg.dockHandleWidthDp)
-        assertEquals(42, cfg.dockIconSizeDp)
-        assertEquals(10, cfg.dockOverlapDp)
-        assertEquals(90, cfg.dockOpacity)
+        assertEquals(90, cfg.capsuleOpacity)
+        assertEquals(56, cfg.iconHandleSizeDp)
+        assertEquals(33, cfg.iconHandlePeekPercent)
+        assertEquals(90, cfg.iconHandleOpacity)
+        assertEquals(4, cfg.barWidthDp)
+        assertEquals(48, cfg.barHeightDp)
+        assertEquals(90, cfg.barOpacity)
+        assertEquals("gray", cfg.barColor)
         assertEquals("gray", cfg.dockColor)
+        assertEquals(48, cfg.dockIconSizeDp)
+        assertEquals(8, cfg.dockIconSpacingDp)
         assertTrue(cfg.dockBadge)
         assertTrue(cfg.dockBreathe)
-        assertEquals(246, cfg.dialogueWidthDp)
-        assertEquals(68, cfg.fullHeightPercent)
+        assertEquals(236, cfg.dialogueWidthDp)
+        assertEquals(2, cfg.dialogueVisibleRows)
+        assertTrue(cfg.dialogueAutoScroll)
+        assertEquals(3000, cfg.dialogueScrollIntervalMs)
+        assertEquals(62, cfg.fullHeightPercent)
         assertEquals("3", cfg.fullLines)
         assertTrue(cfg.scrimClose)
         assertEquals(6, cfg.autoDockSeconds)
@@ -39,6 +49,15 @@ class BubbleV4SettingsTest {
         assertFalse(cfg.dockOnLeft)
         assertTrue(cfg.badgeOnTop)
         assertEquals(3, cfg.fullBodyMaxLines)
+        assertEquals(90, cfg.handleOpacity())
+    }
+
+    @Test
+    fun handleOpacityIsStyleSpecific() {
+        val cfg = BubbleV4Settings(capsuleOpacity = 51, iconHandleOpacity = 62, barOpacity = 73)
+        assertEquals(51, cfg.copy(dockHandleStyle = BubbleV4Settings.DOCK_STYLE_CAPSULE).handleOpacity())
+        assertEquals(62, cfg.copy(dockHandleStyle = BubbleV4Settings.DOCK_STYLE_ICON).handleOpacity())
+        assertEquals(73, cfg.copy(dockHandleStyle = BubbleV4Settings.DOCK_STYLE_BAR).handleOpacity())
     }
 
     @Test
@@ -55,11 +74,20 @@ class BubbleV4SettingsTest {
                 dockHandleStyle = "weird",
                 dockHandleHeightDp = 1,
                 dockHandleWidthDp = 99,
+                capsuleOpacity = 1,
+                iconHandleSizeDp = 999,
+                iconHandlePeekPercent = 40,
+                iconHandleOpacity = 2,
+                barWidthDp = 99,
+                barHeightDp = 1,
+                barOpacity = 0,
+                barColor = "pink",
                 dockIconSizeDp = 1,
-                dockOverlapDp = 99,
-                dockOpacity = 1,
+                dockIconSpacingDp = 99,
                 dockColor = "neon",
                 dialogueWidthDp = 999,
+                dialogueVisibleRows = 9,
+                dialogueScrollIntervalMs = 1,
                 fullHeightPercent = 1,
                 fullLines = "9",
                 autoDockSeconds = 99,
@@ -77,14 +105,23 @@ class BubbleV4SettingsTest {
         assertEquals(8, normalized.bubbleGapDp)
         assertEquals(75, normalized.bubbleOpacity)
         assertEquals("glass", normalized.bubbleSurface)
-        assertEquals("capsule", normalized.dockHandleStyle)
+        assertEquals("icon", normalized.dockHandleStyle)
         assertEquals(40, normalized.dockHandleHeightDp)
         assertEquals(32, normalized.dockHandleWidthDp)
-        assertEquals(36, normalized.dockIconSizeDp)
-        assertEquals(18, normalized.dockOverlapDp)
-        assertEquals(70, normalized.dockOpacity)
+        assertEquals(40, normalized.capsuleOpacity)
+        assertEquals(68, normalized.iconHandleSizeDp)
+        assertEquals(33, normalized.iconHandlePeekPercent)
+        assertEquals(40, normalized.iconHandleOpacity)
+        assertEquals(8, normalized.barWidthDp)
+        assertEquals(32, normalized.barHeightDp)
+        assertEquals(40, normalized.barOpacity)
+        assertEquals("gray", normalized.barColor)
+        assertEquals(40, normalized.dockIconSizeDp)
+        assertEquals(16, normalized.dockIconSpacingDp)
         assertEquals("gray", normalized.dockColor)
         assertEquals(280, normalized.dialogueWidthDp)
+        assertEquals(2, normalized.dialogueVisibleRows)
+        assertEquals(2000, normalized.dialogueScrollIntervalMs)
         assertEquals(45, normalized.fullHeightPercent)
         assertEquals("3", normalized.fullLines)
         assertEquals(15, normalized.autoDockSeconds)
@@ -93,6 +130,20 @@ class BubbleV4SettingsTest {
         assertEquals("right", normalized.dockSide)
         assertEquals(12, normalized.stackYPercent)
         assertEquals(86, normalized.dockAnchorPercent)
+    }
+
+    @Test
+    fun peekPercentSnapsToAllowedOptions() {
+        assertEquals(25, BubbleV4Settings(iconHandlePeekPercent = 20).normalized().iconHandlePeekPercent)
+        assertEquals(33, BubbleV4Settings(iconHandlePeekPercent = 40).normalized().iconHandlePeekPercent)
+        assertEquals(50, BubbleV4Settings(iconHandlePeekPercent = 80).normalized().iconHandlePeekPercent)
+    }
+
+    @Test
+    fun scrollIntervalSnapsToOfferedOptions() {
+        assertEquals(2000, BubbleV4Settings(dialogueScrollIntervalMs = 2200).normalized().dialogueScrollIntervalMs)
+        assertEquals(3000, BubbleV4Settings(dialogueScrollIntervalMs = 3100).normalized().dialogueScrollIntervalMs)
+        assertEquals(4000, BubbleV4Settings(dialogueScrollIntervalMs = 3900).normalized().dialogueScrollIntervalMs)
     }
 
     @Test
@@ -107,6 +158,23 @@ class BubbleV4SettingsTest {
         assertEquals(2, BubbleV4Settings(fullLines = BubbleV4Settings.LINES_2).fullBodyMaxLines)
         assertEquals(3, BubbleV4Settings(fullLines = BubbleV4Settings.LINES_3).fullBodyMaxLines)
         assertEquals(0, BubbleV4Settings(fullLines = BubbleV4Settings.LINES_FULL).fullBodyMaxLines)
+    }
+
+    @Test
+    fun resetPositionRestoresDefaults() {
+        val base =
+            ModuleSettingsSnapshot(
+                bubbleV4 =
+                    BubbleV4Settings(
+                        dockSide = BubbleV4Settings.SIDE_LEFT,
+                        stackYPercent = 70,
+                        dockAnchorPercent = 80,
+                    ),
+            )
+        val reset = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.RESET_POSITION))
+        assertEquals("right", reset.bubbleV4.dockSide)
+        assertEquals(36, reset.bubbleV4.stackYPercent)
+        assertEquals(40, reset.bubbleV4.dockAnchorPercent)
     }
 
     @Test
@@ -129,6 +197,21 @@ class BubbleV4SettingsTest {
         val side = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.DOCK_SIDE, text = BubbleV4Settings.SIDE_LEFT))
         assertEquals(BubbleV4Settings.SIDE_LEFT, side.bubbleV4.dockSide)
         assertTrue(side.bubbleV4.dockOnLeft)
+
+        val spacing = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.DOCK_SPACING, number = 12))
+        assertEquals(12, spacing.bubbleV4.dockIconSpacingDp)
+
+        val visible = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.DIALOGUE_VISIBLE, number = 1))
+        assertEquals(1, visible.bubbleV4.dialogueVisibleRows)
+
+        val scroll = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.DIALOGUE_SCROLL_MS, number = 4000))
+        assertEquals(4000, scroll.bubbleV4.dialogueScrollIntervalMs)
+
+        val autoScroll = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.DIALOGUE_AUTO_SCROLL, flag = false))
+        assertFalse(autoScroll.bubbleV4.dialogueAutoScroll)
+
+        val bar = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.BAR_COLOR, text = BubbleV4Settings.BAR_COLOR_WHITE))
+        assertEquals(BubbleV4Settings.BAR_COLOR_WHITE, bar.bubbleV4.barColor)
 
         val badge = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.SHOW_BADGE, flag = false))
         assertFalse(badge.bubbleV4.showBubbleBadge)
@@ -153,16 +236,26 @@ class BubbleV4SettingsTest {
                 bubbleOpacity = 80,
                 bubbleSurface = BubbleV4Settings.SURFACE_TINT,
                 showBubbleBadge = false,
-                dockHandleStyle = BubbleV4Settings.DOCK_STYLE_ICON,
+                dockHandleStyle = BubbleV4Settings.DOCK_STYLE_BAR,
                 dockHandleHeightDp = 66,
                 dockHandleWidthDp = 30,
+                capsuleOpacity = 77,
+                iconHandleSizeDp = 64,
+                iconHandlePeekPercent = 50,
+                iconHandleOpacity = 66,
+                barWidthDp = 6,
+                barHeightDp = 60,
+                barOpacity = 55,
+                barColor = BubbleV4Settings.BAR_COLOR_WHITE,
                 dockIconSizeDp = 50,
-                dockOverlapDp = 4,
-                dockOpacity = 75,
+                dockIconSpacingDp = 12,
                 dockColor = BubbleV4Settings.DOCK_COLOR_APP,
                 dockBadge = false,
                 dockBreathe = false,
                 dialogueWidthDp = 270,
+                dialogueVisibleRows = 1,
+                dialogueAutoScroll = false,
+                dialogueScrollIntervalMs = 4000,
                 fullHeightPercent = 75,
                 fullLines = BubbleV4Settings.LINES_FULL,
                 scrimClose = false,
@@ -180,5 +273,14 @@ class BubbleV4SettingsTest {
         editor.apply()
 
         assertEquals(custom, BubbleV4Settings.readFrom(preferences))
+    }
+
+    @Test
+    fun bubblePositionNormalizesSideAndRanges() {
+        val pos = BubblePosition("left", 5, 120).normalized()
+        assertEquals("left", pos.dockSide)
+        assertEquals(12, pos.stackYPercent)
+        assertEquals(86, pos.dockAnchorPercent)
+        assertEquals("right", BubblePosition("top", 40, 40).normalized().dockSide)
     }
 }
