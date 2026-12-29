@@ -57,6 +57,26 @@
 - `BubbleModelTest`：7
 - `BubbleQueueTest`：8
 
+## 同来源通知回归修复（自动贴边后不再二次弹出）
+
+问题：消息提示 4 秒自动收为贴边把手后，同一来源（如 QQ 同一会话）再次回调 `onNotificationPosted` 时，`BubbleController.onPosted` 无条件走 `afterIncoming()` → `showHintFor()`，导致提示条重新从底部弹出并再收一次。
+
+修复（`BubbleController.kt`）：
+
+1. `onPosted` 入队前记录 `sourceAlreadyTracked`（该来源是否已在队列/把手/提示里）；`queue.add(item)` 后若为已跟踪来源，交给 `updateTrackedSourceInPlace` 原地消化。
+2. `Mode.HINT` 且当前提示来源相同时：`setSourcesOnly` 刷新内容 + `restartHintProgress()` 重算停留时间，不重播入场动画。
+3. `Mode.EDGE`：`showEdgeFor(sources, pulse = false)` 原位刷新图标与底部叠影，几何不变、不脉冲、不重新弹提示。
+4. `Mode.EXPANDED`：原位刷新展开图标组，不收起也不重弹；`DOCKING / COLLAPSING / EXPANDING` 过渡态不打断动画。
+5. `showDockHandle=false`（把手隐藏）时不拦截，仍按新消息正常弹提示。
+
+真机回归（C16，07:12–07:13）：
+
+| 场景 | logcat 关键序列 | 结果 |
+| --- | --- | --- |
+| 提示态同来源 550ms 内连发两条（id 6031） | `POST_1` → `HINT_OPEN` → `POST_1` → `HINT_UPDATE_n1` → 3.9s 后 `DOCK_START_n1` → `EDGE_READY_n1` | 通过：只入场一次，计时从第二条重算，只收一次 |
+| 已在贴边把手态再收同来源新消息（id 6032） | `POST_2` → `EDGE_UPDATE_n1`（无 `HINT_OPEN` / `DOCK_START`） | 通过：把手保持原位，见 `bubble-v5-0.4.5-edge-update-c16.png` |
+| 提示态点开旧来源清理（点图标打开小窗） | `OPEN_FREEFORM` → `HANDLE_ICON_TAP_remaining_0` → `ALL_HANDLED` → `OVERLAY_HIDDEN` | 通过：原有主链路无回归 |
+
 ## 尚未覆盖 / 已知限制
 
 - 仅在 C16 验证，未在 C17（OPPO PKJ110，ColorOS 17）回归。

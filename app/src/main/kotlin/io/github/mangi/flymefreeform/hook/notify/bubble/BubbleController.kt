@@ -175,13 +175,63 @@ internal class BubbleController(
             if (silenced()) return@post
             if (!snapshot.bubbleActive) return@post
             if (!snapshot.acceptsBubble(packageName)) return@post
+            val sourceAlreadyTracked = sourcesNow().any { it.key == item.identityKey }
             queue.add(item)
             Log.i(
                 tag,
                 "BUBBLE_V5_POST_${queue.size}_$packageName" +
                     (item.payload.title.takeIf { it.isNotEmpty() }?.let { "_" + it.take(24) } ?: ""),
             )
+            if (sourceAlreadyTracked && updateTrackedSourceInPlace(item.identityKey)) return@post
             afterIncoming()
+        }
+    }
+
+    /**
+     * 同一来源已在把手/提示里时，新消息只原地刷新内容，不重新播放入场动画，也不从贴边态再次弹回消息提示。
+     * 返回 true 表示已消化；false 表示仍按「新来源」走 [afterIncoming]。
+     */
+    private fun updateTrackedSourceInPlace(sourceKey: String): Boolean {
+        if (!cfg.showDockHandle) return false
+        return when (mode) {
+            Mode.HINT -> {
+                if (activeHintKey != sourceKey) return false
+                val sources = sourcesNow()
+                overlayView?.setSourcesOnly(sources, activeHintKey)
+                overlayView?.restartHintProgress()
+                Log.i(tag, "BUBBLE_V5_HINT_UPDATE_n${sources.size}")
+                true
+            }
+
+            Mode.EDGE -> {
+                val sources = sourcesNow()
+                if (sources.isNotEmpty()) {
+                    // 不脉冲、不重播入场，直接原位刷新图标与底部叠影。
+                    showEdgeFor(sources, pulse = false)
+                    Log.i(tag, "BUBBLE_V5_EDGE_UPDATE_n${sources.size}")
+                }
+                true
+            }
+
+            Mode.EXPANDED -> {
+                val sources = sourcesNow()
+                if (sources.isNotEmpty()) {
+                    val screen = screenInfo()
+                    val m = metricsFor(screen)
+                    val frame = BubbleOverlayMath.expandedFrame(m, screen, sources)
+                    if (overlayView != null) {
+                        applyWindowBounds(BubbleOverlayMath.windowBounds(frame, screen, density))
+                        overlayView?.showExpanded(m, screen, sources)
+                    }
+                    Log.i(tag, "BUBBLE_V5_EXPANDED_UPDATE_n${sources.size}")
+                }
+                true
+            }
+
+            // 过渡态不打断动画：落位回调会从队列重新取最新来源，提示也不会重新弹出。
+            Mode.DOCKING, Mode.COLLAPSING, Mode.EXPANDING -> true
+
+            Mode.HIDING, Mode.NONE -> false
         }
     }
 
