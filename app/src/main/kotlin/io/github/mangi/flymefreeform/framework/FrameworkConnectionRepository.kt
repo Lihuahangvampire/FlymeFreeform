@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.util.Log
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
+import io.github.mangi.flymefreeform.config.BubblePosition
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
 import io.github.mangi.flymefreeform.config.MoreButtonStyle
 import io.github.mangi.flymefreeform.diagnostics.DiagnosticsLog
@@ -53,7 +54,7 @@ internal class FrameworkConnectionRepository(
     /** 连接建立前排队等待落盘的共享状态（单线程 worker 内访问）。 */
     private val pendingRecent = ArrayDeque<ComponentName>()
     private var pendingCatalog: String? = null
-    private var pendingBubblePosition: io.github.mangi.flymefreeform.config.BubblePosition? = null
+    private var pendingBubblePosition: BubblePosition? = null
 
     private val mutableState = MutableStateFlow(FrameworkConnectionState())
     val state: StateFlow<FrameworkConnectionState> = mutableState.asStateFlow()
@@ -90,6 +91,18 @@ internal class FrameworkConnectionRepository(
             }
         }
 
+    // @author bomo 监听气泡位置（Settings.Global）变化 → 拖动/换边后 App 若在运行就即时落盘并刷新设置页。
+    // ColorOS 会拦截发往后台/未启动 App 的广播，所以 Settings.Global 才是真源，广播只算即时提醒。
+    private val bubblePositionObserver =
+        object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                worker.execute {
+                    val position = SharedSettings.readBubblePosition(context) ?: return@execute
+                    applyBubblePosition(position)
+                }
+            }
+        }
+
     fun start() {
         check(started.compareAndSet(false, true)) { "Xposed Service listener is already registered" }
         XposedServiceHelper.registerListener(serviceListener)
@@ -98,6 +111,11 @@ internal class FrameworkConnectionRepository(
                 Settings.Global.getUriFor(SharedSettings.KEY_MORE_PANEL_GEOMETRY),
                 false,
                 morePanelGeometryObserver,
+            )
+            context.contentResolver.registerContentObserver(
+                Settings.Global.getUriFor(SharedSettings.KEY_BUBBLE_POSITION),
+                false,
+                bubblePositionObserver,
             )
         }
     }
@@ -725,27 +743,36 @@ internal class FrameworkConnectionRepository(
         worker.execute { applySettingsNow(transform) }
     }
 
-    /** 气泡拖动/换边后的位置记忆：未连接时排队，连上后在 [flushPendingSharedState] 补写。 */
-    fun setBubblePosition(position: io.github.mangi.flymefreeform.config.BubblePosition) {
-        worker.execute {
-            if (activeConnection == null) {
-                pendingBubblePosition = position.normalized()
-                Log.i(TAG, "SHARED_STATE_POSITION_DEFERRED")
-                return@execute
-            }
-            val normalized = position.normalized()
-            applySettingsNow { snapshot ->
-                snapshot.copy(
-                    bubbleV4 =
-                        snapshot.bubbleV4
-                            .copy(
-                                dockSide = normalized.dockSide,
-                                stackYPercent = normalized.stackYPercent,
-                                dockAnchorPercent = normalized.dockAnchorPercent,
-                            )
-                            .normalized(),
-                )
-            }
+    /** 气泡拖动/换边后的位置记忆：App 没启动时广播会被 ColorOS 拦下，真正兜底的是 Settings.Global。 */
+    fun setBubblePosition(position: BubblePosition) {
+        worker.execute { applyBubblePosition(position) }
+    }
+
+    private fun applyBubblePosition(position: BubblePosition) {
+        if (activeConnection == null) {
+            pendingBubblePosition = position.normalized()
+            Log.i(TAG, "SHARED_STATE_POSITION_DEFERRED")
+            return
+        }
+        val normalized = position.normalized()
+        val before = mutableState.value.settings.bubbleV4
+        applySettingsNow { snapshot ->
+            snapshot.copy(
+                bubbleV4 =
+                    snapshot.bubbleV4
+                        .copy(
+                            dockSide = normalized.dockSide,
+                            stackYPercent = normalized.stackYPercent,
+                            dockAnchorPercent = normalized.dockAnchorPercent,
+                        )
+                        .normalized(),
+            )
+        }
+        if (before.dockSide != normalized.dockSide ||
+            before.stackYPercent != normalized.stackYPercent ||
+            before.dockAnchorPercent != normalized.dockAnchorPercent
+        ) {
+            Log.i(TAG, "SHARED_STATE_POSITION_APPLIED_${normalized.dockSide}_${normalized.dockAnchorPercent}")
         }
     }
 
@@ -879,7 +906,7 @@ internal class FrameworkConnectionRepository(
                     )
                     // @author bomo 合并「更多」面板拖拽几何：面板内拖拽以 Settings.Global 为真源，
                     // 连接建立时覆盖本地偏好，保证设置页滑条与面板拖拽结果同步。
-                    val mergedSettings =
+                    val mergedGeometry =
                         SharedSettings.readMorePanelGeometry(context)?.let { geo ->
                             settings.copy(
                                 morePanelWidthPercent = geo[0],
@@ -888,6 +915,25 @@ internal class FrameworkConnectionRepository(
                                 morePanelOffsetYDp = geo[3],
                             )
                         } ?: settings
+                    // @author bomo 合并气泡拖动位置：拖动落盘走 Settings.Global（ColorOS 会拦下唤醒
+                    // 未启动 App 的广播），连接建立时覆盖本地偏好，并补写回远端偏好供下次 Hook 启动读取。
+                    val sharedPosition = SharedSettings.readBubblePosition(context)
+                    val mergedSettings =
+                        sharedPosition?.let { position ->
+                            mergedGeometry.copy(
+                                bubbleV4 =
+                                    mergedGeometry.bubbleV4
+                                        .copy(
+                                            dockSide = position.dockSide,
+                                            stackYPercent = position.stackYPercent,
+                                            dockAnchorPercent = position.dockAnchorPercent,
+                                        )
+                                        .normalized(),
+                            )
+                        } ?: mergedGeometry
+                    if (mergedSettings != settings && !commitSettings(preferences, mergedSettings)) {
+                        return ProbeResult.error(frameworkName, frameworkVersion, apiVersion)
+                    }
                     val scopes = service.scope.filterTo(linkedSetOf()) { it in FrameworkConnectionState.REQUIRED_SCOPES }
                     ProbeResult.connected(service, preferences, frameworkName, frameworkVersion, apiVersion, mergedSettings, scopes)
                 }

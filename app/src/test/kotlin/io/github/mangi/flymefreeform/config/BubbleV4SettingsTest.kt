@@ -2,6 +2,7 @@ package io.github.mangi.flymefreeform.config
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,8 +28,11 @@ class BubbleV4SettingsTest {
         assertEquals(90, cfg.barOpacity)
         assertEquals("gray", cfg.barColor)
         assertEquals("gray", cfg.dockColor)
-        assertEquals(48, cfg.dockIconSizeDp)
+        assertEquals(52, cfg.dockIconSizeDp)
         assertEquals(8, cfg.dockIconSpacingDp)
+        assertEquals(4, cfg.hintDurationSeconds)
+        assertEquals(50, cfg.dockIconSpacingPercent)
+        assertTrue(cfg.showDockHandle)
         assertTrue(cfg.dockBadge)
         assertTrue(cfg.dockBreathe)
         assertEquals(236, cfg.dialogueWidthDp)
@@ -45,7 +49,7 @@ class BubbleV4SettingsTest {
         assertTrue(cfg.haptic)
         assertEquals("right", cfg.dockSide)
         assertEquals(36, cfg.stackYPercent)
-        assertEquals(40, cfg.dockAnchorPercent)
+        assertEquals(78, cfg.dockAnchorPercent)
         assertFalse(cfg.dockOnLeft)
         assertTrue(cfg.badgeOnTop)
         assertEquals(3, cfg.fullBodyMaxLines)
@@ -96,6 +100,9 @@ class BubbleV4SettingsTest {
                 dockSide = "top",
                 stackYPercent = 0,
                 dockAnchorPercent = 100,
+                hintDurationSeconds = 99,
+                dockIconSpacingPercent = -99,
+                showDockHandle = false,
             ).normalized()
 
         assertEquals("squircle", normalized.bubbleShape)
@@ -130,6 +137,11 @@ class BubbleV4SettingsTest {
         assertEquals("right", normalized.dockSide)
         assertEquals(12, normalized.stackYPercent)
         assertEquals(86, normalized.dockAnchorPercent)
+        assertEquals(10, normalized.hintDurationSeconds)
+        assertEquals(-50, normalized.dockIconSpacingPercent)
+        assertFalse(normalized.showDockHandle)
+        assertEquals(52, BubbleV4Settings(dockAnchorPercent = 0).normalized().dockAnchorPercent)
+        assertEquals(100, BubbleV4Settings(dockIconSpacingPercent = 999).normalized().dockIconSpacingPercent)
     }
 
     @Test
@@ -174,7 +186,7 @@ class BubbleV4SettingsTest {
         val reset = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.RESET_POSITION))
         assertEquals("right", reset.bubbleV4.dockSide)
         assertEquals(36, reset.bubbleV4.stackYPercent)
-        assertEquals(40, reset.bubbleV4.dockAnchorPercent)
+        assertEquals(78, reset.bubbleV4.dockAnchorPercent)
     }
 
     @Test
@@ -221,6 +233,19 @@ class BubbleV4SettingsTest {
 
         val motion = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.MOTION, flag = false))
         assertFalse(motion.bubbleV4.motion)
+
+        val anchor = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.DOCK_ANCHOR, number = 60))
+        assertEquals(60, anchor.bubbleV4.dockAnchorPercent)
+
+        val hint = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.HINT_DURATION, number = 8))
+        assertEquals(8, hint.bubbleV4.hintDurationSeconds)
+
+        val spacingPercent =
+            applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.ICON_SPACING_PERCENT, number = -20))
+        assertEquals(-20, spacingPercent.bubbleV4.dockIconSpacingPercent)
+
+        val hideHandle = applyBubbleSetting(base, BubbleSettingChange(BubbleSettingKey.SHOW_DOCK_HANDLE, flag = false))
+        assertFalse(hideHandle.bubbleV4.showDockHandle)
     }
 
     @Test
@@ -267,6 +292,9 @@ class BubbleV4SettingsTest {
                 dockSide = BubbleV4Settings.SIDE_LEFT,
                 stackYPercent = 60,
                 dockAnchorPercent = 70,
+                hintDurationSeconds = 7,
+                dockIconSpacingPercent = -25,
+                showDockHandle = false,
             )
         val editor = preferences.edit()
         custom.writeTo(editor)
@@ -276,11 +304,42 @@ class BubbleV4SettingsTest {
     }
 
     @Test
+    fun readFromIgnoresLegacyAnchorKeyAndFallsBackToDefaultForInvalidAnchor() {
+        val legacy = InMemoryPreferences()
+        legacy.edit().putInt("bubble_v4_dock_anchor_percent_v1", 40).apply()
+        assertEquals(BubbleV4Settings.DEFAULT_DOCK_ANCHOR_PERCENT, BubbleV4Settings.readFrom(legacy).dockAnchorPercent)
+
+        val invalid = InMemoryPreferences()
+        invalid.edit().putInt(BubbleV4Settings.KEY_DOCK_ANCHOR, 100).apply()
+        assertEquals(BubbleV4Settings.DEFAULT_DOCK_ANCHOR_PERCENT, BubbleV4Settings.readFrom(invalid).dockAnchorPercent)
+
+        val valid = InMemoryPreferences()
+        valid.edit().putInt(BubbleV4Settings.KEY_DOCK_ANCHOR, 56).apply()
+        assertEquals(56, BubbleV4Settings.readFrom(valid).dockAnchorPercent)
+    }
+
+    @Test
     fun bubblePositionNormalizesSideAndRanges() {
         val pos = BubblePosition("left", 5, 120).normalized()
         assertEquals("left", pos.dockSide)
         assertEquals(12, pos.stackYPercent)
         assertEquals(86, pos.dockAnchorPercent)
         assertEquals("right", BubblePosition("top", 40, 40).normalized().dockSide)
+    }
+
+    @Test
+    fun sharedBubblePositionCodecRoundTripsAndRejectsCorruptValues() {
+        val position = BubblePosition("right", 36, 62)
+        assertEquals("right,36,62", SharedSettings.encodeBubblePosition(position))
+        assertEquals(position, SharedSettings.decodeBubblePosition("right,36,62"))
+        assertEquals(BubblePosition("left", 50, 86), SharedSettings.decodeBubblePosition("left,50,86"))
+
+        assertNull(SharedSettings.decodeBubblePosition(null))
+        assertNull(SharedSettings.decodeBubblePosition(""))
+        assertNull(SharedSettings.decodeBubblePosition("right,36"))
+        assertNull(SharedSettings.decodeBubblePosition("top,36,62"))
+        assertNull(SharedSettings.decodeBubblePosition("right,x,62"))
+        assertNull(SharedSettings.decodeBubblePosition("right,5,62"))
+        assertNull(SharedSettings.decodeBubblePosition("right,36,120"))
     }
 }

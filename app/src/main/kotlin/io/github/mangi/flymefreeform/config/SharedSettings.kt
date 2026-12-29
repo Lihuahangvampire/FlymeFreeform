@@ -34,6 +34,49 @@ internal object SharedSettings {
     /** @author bomo 通知收纳箱：被我们按掉的横幅（编码见 [NotifBox]）。 */
     const val KEY_NOTIFICATION_BOX = "flymefreeform_notification_box_v1"
 
+    /** @author bomo 气泡/贴边把手拖动后的位置记忆：`dockSide,stackYPercent,dockAnchorPercent`。 */
+    const val KEY_BUBBLE_POSITION = "flymefreeform_bubble_position_v1"
+
+    /** 把气泡位置编码成 Settings.Global 的单值文本。 */
+    fun encodeBubblePosition(position: BubblePosition): String {
+        val normalized = position.normalized()
+        return "${normalized.dockSide},${normalized.stackYPercent},${normalized.dockAnchorPercent}"
+    }
+
+    /** 解析气泡位置文本；格式或取值不合法时返回 null。 */
+    fun decodeBubblePosition(raw: String?): BubblePosition? {
+        val parts = raw?.trim()?.split(',')?.takeIf { it.size == 3 } ?: return null
+        val side = parts[0].trim()
+        if (side != BubbleV4Settings.SIDE_LEFT && side != BubbleV4Settings.SIDE_RIGHT) return null
+        val stackY = parts[1].trim().toIntOrNull() ?: return null
+        val anchor = parts[2].trim().toIntOrNull() ?: return null
+        if (stackY !in BubbleV4Settings.MIN_STACK_Y_PERCENT..BubbleV4Settings.MAX_STACK_Y_PERCENT) return null
+        if (anchor !in BubbleV4Settings.MIN_DOCK_ANCHOR_PERCENT..BubbleV4Settings.MAX_DOCK_ANCHOR_PERCENT) return null
+        return BubblePosition(side, stackY, anchor)
+    }
+
+    /** 写入气泡位置（SystemUI 拖动松手 / 换边时调用；App 没有写权限，所以只能由 Hook 侧写）。 */
+    fun writeBubblePosition(
+        context: Context,
+        position: BubblePosition,
+    ) {
+        runCatching {
+            Settings.Global.putString(
+                context.contentResolver,
+                KEY_BUBBLE_POSITION,
+                encodeBubblePosition(position),
+            )
+        }
+    }
+
+    /** 读取 SystemUI 最近一次保存的气泡位置；未写入或损坏时返回 null。 */
+    fun readBubblePosition(context: Context): BubblePosition? =
+        decodeBubblePosition(
+            runCatching {
+                Settings.Global.getString(context.contentResolver, KEY_BUBBLE_POSITION)
+            }.getOrNull(),
+        )
+
     /** @author bomo 读取通知收纳箱（最新的在前）；未写入或损坏时返回空列表。 */
     fun readNotificationBox(context: Context): List<NotifBoxEntry> =
         runCatching {

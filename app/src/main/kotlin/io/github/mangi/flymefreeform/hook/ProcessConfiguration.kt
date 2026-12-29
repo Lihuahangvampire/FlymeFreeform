@@ -61,13 +61,18 @@ internal class ProcessConfiguration(
      * @return 是否发生了实际变更（未变化时不打扰监听者）
      */
     fun applyExternal(next: ModuleSettingsSnapshot): Boolean {
-        if (next == snapshot) return false
+        val changed = next != snapshot
         snapshot = next
         isAvailable = true
-        log(Log.INFO, if (next.enabled) "MODULE_STATE_ENABLED" else "MODULE_STATE_DISABLED", null)
-        log(Log.INFO, "MODULE_STATE_RELOADED_EXTERNAL", null)
+        if (changed) {
+            log(Log.INFO, if (next.enabled) "MODULE_STATE_ENABLED" else "MODULE_STATE_DISABLED", null)
+            log(Log.INFO, "MODULE_STATE_RELOADED_EXTERNAL", null)
+        }
+        // 即使快照没变也要通知监听者：气泡位置可能被 Settings.Global 覆盖过，
+        // 例如 Hook 启动时合并了 Global 的 62%，App 随后推回默认 78% 时快照仍是 78%，
+        // 若不通知气泡控制器就会停在 62% 不跟随重置。
         listeners.forEach { listener -> listener(next) }
-        return true
+        return changed
     }
 
     fun removeObserver(listener: (ModuleSettingsSnapshot) -> Unit) {

@@ -1,9 +1,9 @@
 /*
- * FlymeFreeform — 通知域：气泡通知 v4.1（四态：消息气泡 / 贴边把手与图标组 / 轻量对话态 / 展开详情态）。
+ * FlymeFreeform — 通知域：气泡通知 v5（单容器三形态：消息提示长条 / 贴边把手 / 展开图标组）。
  *
  * 独立成一个设置块挂在 ModuleSettingsSnapshot.bubbleV4 下，读写规则全部收在这里：
  *  - 枚举字符串只接受白名单值，数字统一钳制；
- *  - 三种贴边把手各自保留专属参数（胶囊 / 图标把手 / 极简细条），互不串值；
+ *  - 早期 v4.1 的样式/位置字段仍保留读写以兼容旧配置结构，v5 实际消费的字段为提示时长、图标大小、间距百分比、把手显隐、锚点与贴边方向；
  *  - writeTo/readFrom 与 ConfigSnapshotCodec 的整份快照广播天然兼容（跨进程立即生效）。
  */
 
@@ -57,6 +57,10 @@ internal data class BubbleV4Settings(
     val dockSide: String = DEFAULT_DOCK_SIDE,
     val stackYPercent: Int = DEFAULT_STACK_Y_PERCENT,
     val dockAnchorPercent: Int = DEFAULT_DOCK_ANCHOR_PERCENT,
+    // v5 消息提示 / 贴边把手 / 展开图标组
+    val hintDurationSeconds: Int = DEFAULT_HINT_DURATION_SECONDS,
+    val dockIconSpacingPercent: Int = DEFAULT_ICON_SPACING_PERCENT,
+    val showDockHandle: Boolean = DEFAULT_SHOW_DOCK_HANDLE,
 ) {
     val dockOnLeft: Boolean get() = dockSide == SIDE_LEFT
 
@@ -114,6 +118,8 @@ internal data class BubbleV4Settings(
             dockSide = pick(dockSide, SIDES, DEFAULT_DOCK_SIDE),
             stackYPercent = stackYPercent.coerceIn(MIN_STACK_Y_PERCENT, MAX_STACK_Y_PERCENT),
             dockAnchorPercent = dockAnchorPercent.coerceIn(MIN_DOCK_ANCHOR_PERCENT, MAX_DOCK_ANCHOR_PERCENT),
+            hintDurationSeconds = coerceHintDuration(hintDurationSeconds),
+            dockIconSpacingPercent = dockIconSpacingPercent.coerceIn(MIN_ICON_SPACING_PERCENT, MAX_ICON_SPACING_PERCENT),
         )
 
     fun writeTo(editor: SharedPreferences.Editor) {
@@ -158,6 +164,9 @@ internal data class BubbleV4Settings(
             .putString(KEY_DOCK_SIDE, v.dockSide)
             .putInt(KEY_STACK_Y, v.stackYPercent)
             .putInt(KEY_DOCK_ANCHOR, v.dockAnchorPercent)
+            .putInt(KEY_HINT_DURATION, v.hintDurationSeconds)
+            .putInt(KEY_ICON_SPACING_PERCENT, v.dockIconSpacingPercent)
+            .putBoolean(KEY_SHOW_DOCK_HANDLE, v.showDockHandle)
     }
 
     companion object {
@@ -200,7 +209,11 @@ internal data class BubbleV4Settings(
         const val KEY_HAPTIC = KEY_PREFIX + "haptic_v1"
         const val KEY_DOCK_SIDE = KEY_PREFIX + "dock_side_v1"
         const val KEY_STACK_Y = KEY_PREFIX + "stack_y_percent_v1"
-        const val KEY_DOCK_ANCHOR = KEY_PREFIX + "dock_anchor_percent_v1"
+        // v2 键：旧版 v4.1 的 40% 等锚点值不属于 v5 的 52..86 区间，不能沿用，否则会被钳到边界 52 而不是回落到默认 78。
+        const val KEY_DOCK_ANCHOR = KEY_PREFIX + "dock_anchor_percent_v2"
+        const val KEY_HINT_DURATION = KEY_PREFIX + "hint_duration_seconds_v1"
+        const val KEY_ICON_SPACING_PERCENT = KEY_PREFIX + "icon_spacing_percent_v1"
+        const val KEY_SHOW_DOCK_HANDLE = KEY_PREFIX + "show_dock_handle_v1"
 
         const val SHAPE_SQUIRCLE = "squircle"
         const val SHAPE_CIRCLE = "circle"
@@ -295,12 +308,19 @@ internal data class BubbleV4Settings(
         const val DEFAULT_BAR_OPACITY = 90
         const val DEFAULT_BAR_COLOR = BAR_COLOR_GRAY
 
-        const val DEFAULT_DOCK_ICON_SIZE_DP = 48
+        const val DEFAULT_DOCK_ICON_SIZE_DP = 52
         const val MIN_DOCK_ICON_SIZE_DP = 40
-        const val MAX_DOCK_ICON_SIZE_DP = 56
+        const val MAX_DOCK_ICON_SIZE_DP = 66
         const val DEFAULT_DOCK_ICON_SPACING_DP = 8
         const val MIN_DOCK_ICON_SPACING_DP = 0
         const val MAX_DOCK_ICON_SPACING_DP = 16
+        const val DEFAULT_HINT_DURATION_SECONDS = 4
+        const val MIN_HINT_DURATION_SECONDS = 1
+        const val MAX_HINT_DURATION_SECONDS = 10
+        const val DEFAULT_ICON_SPACING_PERCENT = 50
+        const val MIN_ICON_SPACING_PERCENT = -50
+        const val MAX_ICON_SPACING_PERCENT = 100
+        const val DEFAULT_SHOW_DOCK_HANDLE = true
         const val DEFAULT_DOCK_BADGE = true
         const val DEFAULT_DOCK_BREATHE = true
 
@@ -332,9 +352,12 @@ internal data class BubbleV4Settings(
         const val DEFAULT_STACK_Y_PERCENT = 36
         const val MIN_STACK_Y_PERCENT = 12
         const val MAX_STACK_Y_PERCENT = 82
-        const val DEFAULT_DOCK_ANCHOR_PERCENT = 40
-        const val MIN_DOCK_ANCHOR_PERCENT = 12
+        const val DEFAULT_DOCK_ANCHOR_PERCENT = 78
+        const val MIN_DOCK_ANCHOR_PERCENT = 52
         const val MAX_DOCK_ANCHOR_PERCENT = 86
+
+        fun coerceHintDuration(value: Int): Int =
+            value.coerceIn(MIN_HINT_DURATION_SECONDS, MAX_HINT_DURATION_SECONDS)
 
         fun coerceAutoDock(value: Int): Int =
             value.coerceIn(MIN_AUTO_DOCK_SECONDS, MAX_AUTO_DOCK_SECONDS)
@@ -354,6 +377,12 @@ internal data class BubbleV4Settings(
 
         private fun pick(value: String, allowed: List<String>, fallback: String): String =
             if (value in allowed) value else fallback
+
+        /** 读盘时越界/旧值直接回落到默认锚点，不把非法值钳成区间边界。 */
+        private fun readAnchorPercent(preferences: SharedPreferences): Int {
+            val stored = preferences.getInt(KEY_DOCK_ANCHOR, DEFAULT_DOCK_ANCHOR_PERCENT)
+            return if (stored in MIN_DOCK_ANCHOR_PERCENT..MAX_DOCK_ANCHOR_PERCENT) stored else DEFAULT_DOCK_ANCHOR_PERCENT
+        }
 
         fun readFrom(preferences: SharedPreferences): BubbleV4Settings =
             BubbleV4Settings(
@@ -395,7 +424,10 @@ internal data class BubbleV4Settings(
                 haptic = preferences.getBoolean(KEY_HAPTIC, DEFAULT_HAPTIC),
                 dockSide = preferences.getString(KEY_DOCK_SIDE, DEFAULT_DOCK_SIDE) ?: DEFAULT_DOCK_SIDE,
                 stackYPercent = preferences.getInt(KEY_STACK_Y, DEFAULT_STACK_Y_PERCENT),
-                dockAnchorPercent = preferences.getInt(KEY_DOCK_ANCHOR, DEFAULT_DOCK_ANCHOR_PERCENT),
+                dockAnchorPercent = readAnchorPercent(preferences),
+                hintDurationSeconds = preferences.getInt(KEY_HINT_DURATION, DEFAULT_HINT_DURATION_SECONDS),
+                dockIconSpacingPercent = preferences.getInt(KEY_ICON_SPACING_PERCENT, DEFAULT_ICON_SPACING_PERCENT),
+                showDockHandle = preferences.getBoolean(KEY_SHOW_DOCK_HANDLE, DEFAULT_SHOW_DOCK_HANDLE),
             ).normalized()
     }
 }
@@ -440,7 +472,11 @@ internal enum class BubbleSettingKey {
     MOTION,
     HAPTIC,
     DOCK_SIDE,
+    DOCK_ANCHOR,
     RESET_POSITION,
+    HINT_DURATION,
+    ICON_SPACING_PERCENT,
+    SHOW_DOCK_HANDLE,
 }
 
 internal data class BubbleSettingChange(
@@ -518,6 +554,10 @@ internal fun applyBubbleSetting(
             BubbleSettingKey.MOTION -> current.copy(motion = change.flag)
             BubbleSettingKey.HAPTIC -> current.copy(haptic = change.flag)
             BubbleSettingKey.DOCK_SIDE -> current.copy(dockSide = change.text)
+            BubbleSettingKey.DOCK_ANCHOR -> current.copy(dockAnchorPercent = change.number)
+            BubbleSettingKey.HINT_DURATION -> current.copy(hintDurationSeconds = change.number)
+            BubbleSettingKey.ICON_SPACING_PERCENT -> current.copy(dockIconSpacingPercent = change.number)
+            BubbleSettingKey.SHOW_DOCK_HANDLE -> current.copy(showDockHandle = change.flag)
             BubbleSettingKey.RESET_POSITION ->
                 current.copy(
                     dockSide = BubbleV4Settings.DEFAULT_DOCK_SIDE,

@@ -309,7 +309,7 @@
         <string name="heads_up_silenced_title">Suppress floating banners</string>
     <string name="heads_up_silenced_summary">New notifications no longer pop down from the top of the screen but still reach the shade and still ring and vibrate. Call banners are kept so you do not miss calls.</string>
     <string name="bubble_title">Bubble notifications</string>
-    <string name="bubble_summary">When a selected app posts a notification, a sugar-cube bubble floats just inside the screen edge. Bubbles dock into an edge handle when due, multiple apps stack into an icon group, and tapping opens a message panel.</string>
+    <string name="bubble_summary">When a selected app posts a notification, a message hint rises from the default anchor. After its timeout or an inward swipe it collapses into an equal-height edge handle; multiple apps share the handle, tapping expands the icon group, and tapping an app opens it in a freeform window and removes all state for that app.</string>
     <string name="bubble_apps_row">Apps that show bubbles</string>
     <string name="bubble_apps_row_summary">Bubbles only for the selected apps; the feature stays off while nothing is selected</string>
     <string name="bubble_apps_title">Select apps</string>
@@ -420,7 +420,7 @@
     <string name="bubble_dock_breathe_title">Breathe hint for new messages</string>
     <string name="bubble_dock_breathe_summary">When a docked app stays docked on a new message, pulse inward in blue for three rounds.</string>
     <string name="bubble_dock_side_title">Dock side</string>
-    <string name="bubble_dock_side_summary">Whether bubbles, the dock handle and panels sit on the right or left edge by default.</string>
+    <string name="bubble_dock_side_summary">Whether the hint, edge handle and expanded icon group sit on the right or left edge by default.</string>
     <string name="bubble_dock_side_right">Right</string>
     <string name="bubble_dock_side_left">Left</string>
     <string name="bubble_capsule_opacity_title">Capsule opacity</string>
@@ -448,7 +448,7 @@
     <string name="bubble_dock_spacing_title">Icon group spacing</string>
     <string name="bubble_dock_spacing_summary">Gap between app icons in the expanded icon group; icons no longer overlap.</string>
     <string name="bubble_reset_position_title">Restore default position</string>
-    <string name="bubble_reset_position_summary" formatted="false">Bubbles and the dock handle remember where you dragged them. Tap to reset to the right side, 36% / 40%.</string>
+    <string name="bubble_reset_position_summary" formatted="false">Shared position for the hint, edge handle and expanded icon group. The handle remembers where you drag it; tap to reset to the right side, 78% screen height.</string>
     <string name="bubble_position_value">%1$s · %2$d%% / %3$d%%</string>
     <string name="bubble_dialogue_visible_title">Visible rows</string>
     <string name="bubble_dialogue_visible_summary">Notification rows shown at once in the light dialogue panel.</string>
@@ -470,9 +470,20 @@
     <string name="bubble_scrim_close_title">Tap outside to close</string>
     <string name="bubble_scrim_close_summary">Close the dialogue or full panel when tapping the scrim outside it. When off, leave only via panel buttons.</string>
     <string name="bubble_motion_title">Motion</string>
-    <string name="bubble_motion_summary">New message highlight and dock breathing animations.</string>
+    <string name="bubble_motion_summary">Transitions for the message hint, docking, expanding and collapsing the icon group.</string>
     <string name="bubble_haptic_title">Haptic feedback</string>
-    <string name="bubble_haptic_summary">Vibrate briefly when long-pressing a bubble or icon to switch panels.</string>
+    <string name="bubble_haptic_summary">Vibrate briefly when tapping the message hint or an app icon in the expanded group.</string>
+    <string name="bubble_group_motion">Motion &amp; haptics</string>
+    <string name="bubble_hint_duration_title">Hint display duration</string>
+    <string name="bubble_hint_duration_summary">How long a new message hint stays up before docking into the edge handle; swipe inward to dock earlier.</string>
+    <string name="bubble_handle_show_title">Show edge handle</string>
+    <string name="bubble_handle_show_summary">When off, the hint fades away after docking instead of staying at the screen edge; new messages still show a hint.</string>
+    <string name="bubble_icon_size_title">Icon size</string>
+    <string name="bubble_icon_size_summary">Base size of app icons in the edge handle, expanded icon group and message hint.</string>
+    <string name="bubble_icon_spacing_title">Expanded icon spacing</string>
+    <string name="bubble_icon_spacing_summary">Gap between adjacent icons as a percentage of the original icon size: 0% just touches, positive spreads icons apart, negative brings them closer and allows overlap.</string>
+    <string name="bubble_anchor_title">Default anchor position</string>
+    <string name="bubble_anchor_summary">Height on screen as a percentage for the hint and handle; dragging the handle remembers its new position.</string>
     <string name="suggestion_title">Instant suggestions</string>
     <string name="suggestion_summary">When the flashlight is still on, headphones are plugged in or an app has just been installed, a tap-to-act suggestion appears where bubbles show.</string>
     <string name="suggestion_torch_title">Flashlight is still on</string>

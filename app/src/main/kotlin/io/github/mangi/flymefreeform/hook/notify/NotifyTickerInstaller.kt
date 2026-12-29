@@ -10,6 +10,8 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.flymefreeform.config.BubblePosition
 import io.github.mangi.flymefreeform.config.GameModeSilence
+import io.github.mangi.flymefreeform.config.ModuleSettingsSnapshot
+import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 import io.github.mangi.flymefreeform.hook.GameModeWatcher
 import io.github.mangi.flymefreeform.hook.ProcessConfiguration
@@ -66,6 +68,11 @@ internal class NotifyTickerInstaller(
         val bubbleController = BubbleController(context, TAG, silenced = {
             GameModeSilence.shouldSilence(configuration.snapshot.bubbleSilencedInGameMode, silenced())
         }, onPositionChanged = { position ->
+            // 真源写 Settings.Global：ColorOS 的 OplusAppStartupManager 会拦下 SystemUI
+            // 发往后台/未启动模块 App 的广播（实测 prevent start），只靠广播位置记忆会丢。
+            runCatching { SharedSettings.writeBubblePosition(context, position) }
+                .onFailure { module.log(Log.WARN, TAG, "BUBBLE_POSITION_WRITE_FAILED", it) }
+            // 广播仅作为前台 App 的即时提醒；App 不在时由启动后读 Settings.Global 补齐。
             runCatching {
                 context.sendBroadcast(
                     Intent(SharedStateProtocol.ACTION)
@@ -101,7 +108,7 @@ internal class NotifyTickerInstaller(
             runCatching { recentContacts?.applyPackages(snapshot.contactBarPackages) }
                 .onFailure { module.log(Log.WARN, TAG, "CONTACT_BAR_PACKAGES_FAILED", it) }
             runCatching { ticker.applySettings(snapshot) }
-            runCatching { bubbleController.applySnapshot(snapshot) }
+            runCatching { bubbleController.applySnapshot(snapshot.withSharedBubblePosition(context)) }
                 .onFailure { module.log(Log.WARN, TAG, "BUBBLE_SETTINGS_FAILED", it) }
             runCatching { suggestions.applySnapshot(snapshot) }
                 .onFailure { module.log(Log.WARN, TAG, "SUGGESTION_SETTINGS_FAILED", it) }
@@ -259,4 +266,29 @@ internal class NotifyTickerInstaller(
                 "com.oplus.systemui.statusbar.notification.NotificationListener",
             )
     }
+}
+
+/**
+ * Hook 进程读到的远端配置是进程启动时的缓存；气泡拖动位置落在 Settings.Global，
+ * 这里把最新位置合并进快照，SystemUI 重启后即使 App 没来得及落盘也能回到拖到的位置。
+ */
+private fun ModuleSettingsSnapshot.withSharedBubblePosition(context: Context): ModuleSettingsSnapshot {
+    val position = SharedSettings.readBubblePosition(context) ?: return this
+    val current = bubbleV4
+    if (current.dockSide == position.dockSide &&
+        current.stackYPercent == position.stackYPercent &&
+        current.dockAnchorPercent == position.dockAnchorPercent
+    ) {
+        return this
+    }
+    return copy(
+        bubbleV4 =
+            current
+                .copy(
+                    dockSide = position.dockSide,
+                    stackYPercent = position.stackYPercent,
+                    dockAnchorPercent = position.dockAnchorPercent,
+                )
+                .normalized(),
+    )
 }

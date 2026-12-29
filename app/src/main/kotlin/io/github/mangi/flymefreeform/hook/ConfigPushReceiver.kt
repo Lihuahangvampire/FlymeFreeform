@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.util.Log
+import io.github.mangi.flymefreeform.config.BubblePosition
 import io.github.mangi.flymefreeform.config.ConfigSnapshotCodec
+import io.github.mangi.flymefreeform.config.SharedSettings
 import io.github.mangi.flymefreeform.config.SharedStateProtocol
 
 /**
@@ -39,6 +41,21 @@ internal object ConfigPushReceiver {
                     if (next == null) {
                         log(Log.WARN, "CONFIG_PUSH_PAYLOAD_REJECTED", null)
                         return
+                    }
+                    // 位置字段以 Settings.Global 为跨进程真源：App 推送新配置（尤其是「恢复默认位置」）时，
+                    // 先把 Global 镜像到同一份位置，再通知监听者，避免 Hook 侧合并到旧位置。
+                    receiverContext?.let { ctx ->
+                        val bubble = next.bubbleV4
+                        runCatching {
+                            SharedSettings.writeBubblePosition(
+                                ctx,
+                                BubblePosition(
+                                    dockSide = bubble.dockSide,
+                                    stackYPercent = bubble.stackYPercent,
+                                    dockAnchorPercent = bubble.dockAnchorPercent,
+                                ),
+                            )
+                        }
                     }
                     // 未变化时 applyExternal 自己会短路，这里只负责记一行「确实收到了」。
                     val changed = configuration.applyExternal(next)
