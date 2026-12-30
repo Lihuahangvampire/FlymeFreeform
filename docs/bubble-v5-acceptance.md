@@ -84,3 +84,35 @@
 - 本轮未重新验证：贴边方向切换左侧及左边界拖动、设置页图标大小/间距滑块热更新当前形态、系统通知被移除（onRemoved）时各形态更新、`contentIntent.send(...)` 全屏兜底路径、提示竖向拖动取消路径、脉冲动画观感。
 - 仅跑了 4 个 bubble 单测类，未跑全量 `testDebugUnitTest`；未运行 `tools/check-kotlin-file-size.ps1`（历史已有超限文件）。
 - 旧 v4.1 样式/位置字段与旧字符串资源仍保留在配置与文案中，未做清理。
+
+## C17 0.4.6 修复：状态切换闪跳（换窗不改尺寸）
+
+问题（C17 实测）：消息提示到点自动收为贴边把手后仍会“再弹一下”；展开态点外部收起时把手“整体外移一下再回去”。
+
+根因：`BubbleController` 在提示紧包围盒、贴边把手、展开态之间切换时，对正在显示的 overlay 窗口调用 `updateViewLayout` 修改宽高（如 `1368x449 → 180x442`、`346x442 ↔ 180x442`），SurfaceFlinger 用上一帧旧 buffer 按新窗口尺寸缩放一帧，形成瞬态弹跳/位移。
+
+修复（0.4.6 / versionCode 119）：
+
+1. `BubbleController` 新增 `swapOverlayWindow`：按目标包围盒直接 `addView` 新 `BubbleOverlayView`（viewport 设到新窗口原点），切换 `overlayView/overlayParams` 后再配置内容；旧窗口取消动画、仅加 `FLAG_NOT_TOUCHABLE`，新窗口首帧后保留 24ms 再移除（180ms 兜底），整个过程不修改可见窗口的宽高。
+2. 提示入场→长条紧包围盒、提示/展开→贴边、贴边→展开都改走换窗；`showHintBar` 继承当前剩余倒计时进度；`ensureOverlay(bounds)` 直接按目标尺寸创建窗口。
+3. 展开态来源减少时不再缩窗口，容器的上边界收敛仍落在原窗口内。
+4. `applyWindowBounds` 对实际宽高变化保留 `BUBBLE_V5_WINDOW_RESIZE_<old>_to_<new>` 排查日志；正常主链路应只出现 `WINDOW_SWAP_*`。
+
+C17 真机复测（干净重启后单次计时器通知，SystemUI pid 27321）：
+
+| 时间 | 日志 | 说明 |
+| --- | --- | --- |
+| 06:15:44.807 | `BUBBLE_V5_POST_1_com.coloros.alarmclock_计时` | 计时通知进入气泡 |
+| 06:15:44.850 | `BUBBLE_V5_HINT_OPEN_com.coloros.alarmclock_1` | 提示长条按新窗口打开 |
+| 06:15:45.368 | `BUBBLE_V5_WINDOW_SWAP_1368x601_to_1368x449` | 入场结束换紧包围盒窗口 |
+| 06:15:49.116 | `BUBBLE_V5_DOCK_START_n1` | 4s 到点自动收贴边开始 |
+| 06:15:49.604 | `BUBBLE_V5_WINDOW_SWAP_1368x449_to_180x442` + `EDGE_READY_n1` | 换贴边窗口，未缩旧窗口 |
+| 06:16:35.909 | `BUBBLE_V5_WINDOW_SWAP_180x442_to_346x442` + `EXPAND_n1_spacing50` | 点把手展开换窗，从贴边帧起跑 |
+| 06:16:36.422 | `BUBBLE_V5_EXPANDED` | 展开完成 |
+| 06:16:41.400 | `BUBBLE_V5_COLLAPSE_n1` | 点外部空白收起 |
+| 06:16:41.935 | `BUBBLE_V5_WINDOW_SWAP_346x442_to_180x442` + `EDGE_READY_n1` | 换贴边窗口，无外移弹跳帧 |
+
+- 全过程 `BUBBLE_V5_WINDOW_RESIZE_*` 为 0 条；展开/收回后 `dumpsys window` 仅保留一个 FlymeFreeform 气泡窗（贴边 `(1260,2266)(180x442)`）。
+- 证据截图：`bubble-v5-0.4.6-c17-hint.png`（提示长条，约 06:15:45 抓帧）、`bubble-v5-0.4.6-c17-edge.png`（贴边把手，切割裁剪图同名 `.jpg`）。
+- 已测：上述 hint→edge、edge→expand→expanded、expanded→collapse→edge 三组切换及窗口唯一性。
+- 未测/待用户体感确认：动画瞬态无逐帧录屏；多来源叠影/多应用展开、同来源二次消息、拖动持久化、把手显隐开关等在 C17 0.4.6 未回归；提示条完整入场画面已由 `bubble-v5-0.4.6-c17-hint.png` 覆盖。
