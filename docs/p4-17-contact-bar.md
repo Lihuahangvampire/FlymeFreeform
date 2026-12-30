@@ -228,3 +228,21 @@ barScale    = s
 - 圆角项仅在「圆角」形状下可点，避免选了没效果。
 
 **验证**：设置页改形状 → `CONTACT_BAR_CONFIG_APPLIED_circle_c8_wtrue_ktrue_a0` 出现，条子在下一帧按新形状重建。
+
+### 10.9 C17 小窗时 SystemUI 偶发崩溃（2026-12-31 定位）
+
+**现象**：C17（PKJ110，ColorOS 17，安装模块 0.3.8）开小窗时偶发界面重启（SystemUI 重启，不是整机重启），横屏/小窗放大时更明显；3 天内多次。
+
+**证据**：`/data/system/dropbox` 有 8 条 `system_app_crash`（12-28 17:56/18:00/18:03、12-29 22:12/22:14/22:15），全部是 `com.android.systemui` 的 `java.lang.StackOverflowError`，235 帧里 225 帧是同一个 `e00.m`，顶部调用来自 `wz.run`。该堆栈的 `r8-map-id-f6fb3b05…` 与 C17 上安装的 FlymeFreeform 0.3.8 APK 的 `classes.dex` 完全一致，`e00` 即 `ContactBarController`。
+
+**根因**：`900c84dc` 按行数门禁把首字头像绘制拆到 `ContactBarSurface.kt` 的顶层 `initialBitmap(name, size)` 后，`ContactBarController` 里误留了一个同签名的私有转发桩：
+
+```kotlin
+private fun initialBitmap(name: String, size: Int): android.graphics.Bitmap = initialBitmap(name, size)
+```
+
+成员函数遮蔽了同包顶层函数，调用变成自递归；小窗联系人条渲染到「没有缓存头像」的联系人时走到兜底首字头像，立即在 SystemUI 主线程 `StackOverflowError` → SystemUI 重启（界面重启）。小窗放大/横竖屏切换会触发联系人条重新渲染，所以看起来与横屏小窗有关。
+
+**修复**：删除 `ContactBarController` 中的私有自递归桩，调用点直接解析到 `ContactBarSurface.kt` 的顶层 `initialBitmap`。当前分支（0.4.5）与 0.3.8 补丁包同改这一处。
+
+**验证**：补丁 0.3.8 重新打包并安装到 C17（versionCode 111 / 0.3.8，签名一致），重启 SystemUI 解锁后桌面正常；反编译补丁 APK 确认 `ContactBarController` 里已不存在返回 `Bitmap` 的自递归静态方法 `e00.m()`。受锁屏/自动化限制，未能在真机上自动复现「开小窗」路径，待实际使用确认。

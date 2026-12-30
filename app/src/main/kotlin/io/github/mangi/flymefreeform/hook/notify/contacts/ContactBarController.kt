@@ -1143,12 +1143,7 @@ internal class ContactBarController(
         return !out.isEmpty
     }
 
-    /** 没有头像时按会话名画一张「首字 + 由名字决定的底色」（见 [initialBitmap]）。 */
-    private fun initialBitmap(name: String, size: Int): android.graphics.Bitmap = initialBitmap(name, size)
-
-
-    /**
-     * 头像右下角的应用角标；拿不到图标就返回 null。
+    /** 头像右下角的应用角标；拿不到图标就返回 null。
      *
      * 分身（包名相同、uid 不同）会多一圈橙色描边：不然同一应用主空间和分身里的
      * 两个同名联系人长得一模一样，用户没法判断这个气泡属于哪个空间。
