@@ -75,6 +75,7 @@ internal class BubbleController(
 
     private var overlayView: BubbleOverlayView? = null
     private var overlayParams: WindowManager.LayoutParams? = null
+    private val retiringOverlays = mutableSetOf<BubbleOverlayView>()
     private var listener: Any? = null
 
     // ================================================================ 事件入口
@@ -387,11 +388,11 @@ internal class BubbleController(
             Mode.EXPANDED -> {
                 val screen = screenInfo()
                 val m = metricsFor(screen)
-                val frame = BubbleOverlayMath.expandedFrame(m, screen, sources)
                 if (!cfg.showDockHandle) {
                     hideOverlay(fade = true)
                 } else if (overlayView != null) {
-                    applyWindowBounds(BubbleOverlayMath.windowBounds(frame, screen, density))
+                    // 来源减少只会让展开容器的上边界向下收，仍落在现有展开窗口内；
+                    // 不在这里缩窗口，等收回贴边时再换到贴边窗口，避免缩窗闪跳。
                     overlayView?.showExpanded(m, screen, sources)
                 }
             }
@@ -426,10 +427,6 @@ internal class BubbleController(
         if (sources.none { it.key == source.key }) return
         val screen = screenInfo()
         val m = metricsFor(screen)
-        val view = ensureOverlay() ?: return
-        activeHintKey = source.key
-        mode = Mode.HINT
-        edgeDragActive = false
         val bar = BubbleOverlayMath.barFrame(m, screen, source.key)
         val start = BubbleOverlayMath.hintEnterStartFrame(m, screen, source.key)
         val bounds =
@@ -437,9 +434,20 @@ internal class BubbleController(
                 BubbleOverlayMath.windowBounds(bar, screen, density),
                 BubbleOverlayMath.windowBounds(start, screen, density),
             )
-        applyWindowBounds(bounds, force = true)
-        view.setViewport(overlayParams?.x ?: 0, overlayParams?.y ?: 0)
-        view.enterHint(m, screen, sources, source.key, cfg.hintDurationSeconds * 1000L)
+        activeHintKey = source.key
+        mode = Mode.HINT
+        edgeDragActive = false
+        // 提示从透明气泡开始入场：直接移除旧窗口（贴边/展开等），按提示包围盒新建窗口。
+        // 不在已有画面上改窗口尺寸，避免旧 surface buffer 被拉伸一帧造成“又弹一下”。
+        removeOverlay()
+        val swapped =
+            swapOverlayWindow(bounds) { fresh ->
+                fresh.enterHint(m, screen, sources, source.key, cfg.hintDurationSeconds * 1000L)
+            }
+        if (!swapped) {
+            clearAllState()
+            return
+        }
         Log.i(tag, "BUBBLE_V5_HINT_OPEN_${source.packageName}_${source.count}")
     }
 
@@ -470,12 +478,26 @@ internal class BubbleController(
         }
         val screen = screenInfo()
         val m = metricsFor(screen)
-        val view = ensureOverlay() ?: return
         val frame = BubbleOverlayMath.edgeFrame(m, screen, sources)
+        val bounds = BubbleOverlayMath.windowBounds(frame, screen, density)
         activeHintKey = null
         mode = Mode.EDGE
         edgeDragActive = false
-        applyWindowBounds(BubbleOverlayMath.windowBounds(frame, screen, density))
+        val current = overlayParams
+        val sizeChanged =
+            overlayView != null && current != null &&
+                (current.width != bounds.width() || current.height != bounds.height())
+        if (sizeChanged) {
+            // 从提示/展开态收回时旧窗口更大：保留旧画面到新窗口完成首帧，再移除旧窗口，
+            // 全程不缩小窗口尺寸，贴边把手不会因 surface 缩放“往外弹一下”。
+            val swapped =
+                swapOverlayWindow(bounds) { fresh ->
+                    fresh.showEdge(m, screen, sources, pulse)
+                }
+            if (swapped) return
+        }
+        val view = ensureOverlay(bounds) ?: return
+        applyWindowBounds(bounds)
         view.setViewport(overlayParams?.x ?: 0, overlayParams?.y ?: 0)
         view.showEdge(m, screen, sources, pulse)
     }
@@ -489,14 +511,27 @@ internal class BubbleController(
         }
         val screen = screenInfo()
         val m = metricsFor(screen)
-        val view = ensureOverlay() ?: return
+        if (overlayView == null) {
+            showEdgeFor(sources, pulse = false)
+            if (mode != Mode.EDGE) return
+        }
         val target = BubbleOverlayMath.expandedFrame(m, screen, sources)
+        val bounds = BubbleOverlayMath.windowBounds(target, screen, density)
         activeHintKey = null
         mode = Mode.EXPANDING
-        // 先把窗口扩到展开后的包围盒；View 内部仍按屏幕坐标绘制，旧把手不会跳位。
-        applyWindowBounds(BubbleOverlayMath.windowBounds(target, screen, density))
-        view.setViewport(overlayParams?.x ?: 0, overlayParams?.y ?: 0)
-        view.startExpand(m, screen, sources)
+        // 换到展开包围盒的新窗口并从同一贴边帧起跑：首帧与旧贴边把手完全重合，
+        // 旧窗口等新窗口首帧完成后再撤，避免扩大窗口瞬间把把手缩放一帧。
+        val swapped =
+            swapOverlayWindow(bounds) { fresh ->
+                fresh.showEdge(m, screen, sources, pulse = false)
+                fresh.startExpand(m, screen, sources)
+            }
+        if (!swapped) {
+            val view = ensureOverlay(bounds) ?: return
+            applyWindowBounds(bounds)
+            view.setViewport(overlayParams?.x ?: 0, overlayParams?.y ?: 0)
+            view.startExpand(m, screen, sources)
+        }
         Log.i(tag, "BUBBLE_V5_EXPAND_n${sources.size}_spacing${cfg.dockIconSpacingPercent}")
     }
 
@@ -727,11 +762,20 @@ internal class BubbleController(
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
 
-    private fun ensureOverlay(): BubbleOverlayView? {
+    private fun ensureOverlay(bounds: Rect? = null): BubbleOverlayView? {
         overlayView?.let { return it }
         val wm = windowManager ?: return null
         val created = BubbleOverlayView(context, viewHost)
-        val lp = makeParams(1, 1)
+        val w = (bounds?.width() ?: 1).coerceAtLeast(1)
+        val h = (bounds?.height() ?: 1).coerceAtLeast(1)
+        val lp =
+            makeParams(w, h).apply {
+                if (bounds != null) {
+                    x = bounds.left
+                    y = bounds.top
+                }
+            }
+        if (bounds != null) created.setViewport(bounds.left, bounds.top)
         val added = runCatching { wm.addView(created, lp) }
         if (added.isFailure) {
             Log.w(tag, "BUBBLE_V5_ADD_FAIL", added.exceptionOrNull())
@@ -740,6 +784,56 @@ internal class BubbleController(
         overlayView = created
         overlayParams = lp
         return created
+    }
+
+    /**
+     * 不改变正在显示的窗口尺寸，而是按新包围盒添加一个新窗口并把旧窗口留作首帧垫底。
+     * 新旧窗口绘制同一屏幕坐标下的画面，旧窗口在热点触摸上先置为不可点击，
+     * 等新窗口首帧画完（或兜底超时）后再移除，从而消除 updateViewLayout 改尺寸时
+     * SurfaceFlinger 用旧 buffer 缩放一帧造成的弹跳/闪动。
+     */
+    private fun swapOverlayWindow(bounds: Rect, configure: (BubbleOverlayView) -> Unit): Boolean {
+        val wm = windowManager ?: return false
+        val oldView = overlayView
+        val oldParams = overlayParams
+        val fresh = BubbleOverlayView(context, viewHost)
+        val lp =
+            makeParams(bounds.width().coerceAtLeast(1), bounds.height().coerceAtLeast(1)).apply {
+                x = bounds.left
+                y = bounds.top
+            }
+        fresh.setViewport(bounds.left, bounds.top)
+        val added = runCatching { wm.addView(fresh, lp) }
+        if (added.isFailure) {
+            Log.w(tag, "BUBBLE_V5_SWAP_ADD_FAIL", added.exceptionOrNull())
+            return false
+        }
+        overlayView = fresh
+        overlayParams = lp
+        if (oldView != null) {
+            retiringOverlays.add(oldView)
+            oldView.cancelAllAnimations()
+            oldView.onFirstFrame = null
+            if (oldParams != null) {
+                oldParams.flags = oldParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                runCatching { wm.updateViewLayout(oldView, oldParams) }
+            }
+            val releaseOld = {
+                if (retiringOverlays.remove(oldView)) {
+                    runCatching { wm.removeView(oldView) }
+                }
+            }
+            fresh.onFirstFrame = { mainHandler.postDelayed({ releaseOld() }, 24L) }
+            mainHandler.postDelayed({ releaseOld() }, 180L)
+            Log.i(
+                tag,
+                "BUBBLE_V5_WINDOW_SWAP_${oldParams?.width ?: 0}x${oldParams?.height ?: 0}" +
+                    "_to_${lp.width}x${lp.height}",
+            )
+        }
+        runCatching { configure(fresh) }
+            .onFailure { Log.w(tag, "BUBBLE_V5_SWAP_CONFIGURE_FAIL", it) }
+        return true
     }
 
     private fun applyWindowBounds(bounds: Rect, force: Boolean = false) {
@@ -751,6 +845,11 @@ internal class BubbleController(
         val x = bounds.left
         val y = bounds.top
         if (!force && lp.width == w && lp.height == h && lp.x == x && lp.y == y) return
+        val oldW = lp.width
+        val oldH = lp.height
+        if (oldW != w || oldH != h) {
+            Log.i(tag, "BUBBLE_V5_WINDOW_RESIZE_${oldW}x${oldH}_to_${w}x${h}")
+        }
         lp.width = w
         lp.height = h
         lp.x = x
@@ -761,11 +860,20 @@ internal class BubbleController(
     }
 
     private fun removeOverlay() {
-        val v = overlayView ?: return
-        v.cancelAllAnimations()
-        runCatching { windowManager?.removeView(v) }
+        val v = overlayView
+        if (v != null) {
+            v.cancelAllAnimations()
+            v.onFirstFrame = null
+            runCatching { windowManager?.removeView(v) }
+        }
         overlayView = null
         overlayParams = null
+        if (retiringOverlays.isNotEmpty()) {
+            val wm = windowManager
+            retiringOverlays.toList().forEach { old ->
+                if (retiringOverlays.remove(old)) runCatching { wm?.removeView(old) }
+            }
+        }
     }
 
     // ================================================================ 位置记忆
@@ -800,11 +908,25 @@ internal class BubbleController(
             override fun onHintEnterEnd() {
                 if (mode != Mode.HINT) return
                 val key = activeHintKey ?: return
+                val current = overlayView ?: return
+                val sources = sourcesNow()
+                if (sources.none { it.key == key }) return
                 val screen = screenInfo()
                 val m = metricsFor(screen)
                 val bar = BubbleOverlayMath.barFrame(m, screen, key)
-                applyWindowBounds(BubbleOverlayMath.windowBounds(bar, screen, density))
-                overlayView?.setViewport(overlayParams?.x ?: 0, overlayParams?.y ?: 0)
+                val barBounds = BubbleOverlayMath.windowBounds(bar, screen, density)
+                val progress = current.currentHintProgress()
+                val durationMs = cfg.hintDurationSeconds * 1000L
+                // 入场包络盒比长条本体高（起跑气泡在下方）：入场结束后换紧包围盒新窗口，
+                // 用同一进度继续倒计时，不缩小正在显示的窗口。
+                val swapped =
+                    swapOverlayWindow(barBounds) { fresh ->
+                        fresh.showHintBar(m, screen, sources, key, durationMs, progress)
+                    }
+                if (!swapped) {
+                    applyWindowBounds(barBounds)
+                    overlayView?.setViewport(overlayParams?.x ?: 0, overlayParams?.y ?: 0)
+                }
             }
 
             override fun onHintTimeout() {

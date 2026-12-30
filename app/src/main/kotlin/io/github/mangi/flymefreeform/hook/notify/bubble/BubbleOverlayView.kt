@@ -105,6 +105,8 @@ internal class BubbleOverlayView(
     private var pulseScale = 1f
     private var originX = 0f
     private var originY = 0f
+    private var firstFrameReported = false
+    var onFirstFrame: (() -> Unit)? = null
 
     private var geometryAnimator: ValueAnimator? = null
     private var progressAnimator: ValueAnimator? = null
@@ -218,6 +220,39 @@ internal class BubbleOverlayView(
             },
         )
     }
+
+    /**
+     * 入场动画结束后把窗口收紧到长条包围盒时，用新窗口接着画同一条形，
+     * 沿用当前进度继续倒计时，避免窗口尺寸变化让旧画面被缩放一帧。
+     */
+    fun showHintBar(
+        newMetrics: BubbleMetrics,
+        newScreen: BubbleScreen,
+        newSources: List<BubbleSource>,
+        activeKey: String,
+        durationMs: Long,
+        progress: Float,
+    ) {
+        if (newSources.none { it.key == activeKey }) return
+        cancelAllAnimations()
+        resetTouch()
+        metrics = newMetrics
+        screen = newScreen
+        sources = newSources
+        sourcesByKey = newSources.associateBy { it.key }
+        activeHintKey = activeKey
+        hintDurationMs = durationMs.coerceAtLeast(300L)
+        pulseScale = 1f
+        dragTx = 0f
+        dragTy = 0f
+        state = State.HINT_BAR
+        frame = BubbleOverlayMath.barFrame(newMetrics, newScreen, activeKey)
+        hintProgress = progress.coerceIn(0.001f, 1f)
+        startHintProgress(hintDurationMs, hintProgress)
+        invalidate()
+    }
+
+    fun currentHintProgress(): Float = hintProgress.coerceIn(0f, 1f)
 
     /** 提示到点 / 右滑 / 点提示打开后，同一容器收成同高贴边把手。remaining 为仍保留的来源。 */
     fun dockFromHint(
@@ -459,13 +494,21 @@ internal class BubbleOverlayView(
         if (state == State.HINT_BAR || state == State.HINT_ENTER) startHintProgress(hintDurationMs)
     }
 
-    private fun startHintProgress(durationMs: Long) {
+    private fun startHintProgress(durationMs: Long, from: Float = 1f) {
         cancelProgress()
-        hintProgress = 1f
+        val start = from.coerceIn(0f, 1f)
+        hintProgress = start
         val token = ++progressToken
-        val duration = durationMs.coerceAtLeast(300L)
-        val anim = ValueAnimator.ofFloat(1f, 0f)
-        anim.duration = duration
+        val fullDuration = durationMs.coerceAtLeast(300L)
+        val remaining = (fullDuration * start).toLong()
+        if (remaining <= 0L) {
+            hintProgress = 0f
+            invalidate()
+            if (state == State.HINT_BAR || state == State.HINT_ENTER) host.onHintTimeout()
+            return
+        }
+        val anim = ValueAnimator.ofFloat(start, 0f)
+        anim.duration = remaining
         anim.interpolator = LinearInterpolator()
         anim.addUpdateListener { va ->
             if (token != progressToken) return@addUpdateListener
@@ -828,11 +871,23 @@ internal class BubbleOverlayView(
 
     // ================================================================ 绘制
 
+    private fun notifyFirstFrame() {
+        if (firstFrameReported) return
+        firstFrameReported = true
+        val callback = onFirstFrame
+        onFirstFrame = null
+        if (callback != null) post(callback)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val f = frame ?: return
-        val m = metrics ?: return
-        if (f.containerAlpha <= 0.005f) return
+        val f = frame
+        val m = metrics
+        if (f == null || m == null || f.containerAlpha <= 0.005f) {
+            notifyFirstFrame()
+            return
+        }
+        notifyFirstFrame()
         val alpha = f.containerAlpha.coerceIn(0f, 1f)
         val d = m.density
         val left = f.left
